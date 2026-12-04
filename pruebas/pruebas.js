@@ -377,6 +377,22 @@ async function pruebaPagina() {
   await hasta(() => d.querySelector('[data-op="bRobar"]'));
   d.querySelector('[data-op="bRobar"]').click();
   igual(W('S').hand.you.length, 8, 'robar 1 desde la biblioteca');
+  // El campo no se corta (en Mac se cortaba): con 20 permanentes, todas las cartas quedan dentro del campo.
+  ['Command Tower', 'Caves of Koilos', 'Shivan Reef', 'Eldrazi Temple', 'Wastes', 'Forest', 'Plains', "Ugin's Labyrinth", 'Exotic Orchard',
+    'Sol Ring', 'Arcane Signet', 'Talisman of Dominance', 'Thran Dynamo', "Herald's Horn", 'Lightning Greaves',
+    'Matter Reshaper', 'Solemn Simulacrum', 'Glaring Fleshraker', 'Artisan of Kozilek', 'Ulamog, the Defiler'].forEach(n => w.agregarAlCampo('you', n));
+  ['Sol Ring', 'Forest', 'Island', 'Llanowar Elves', 'Plains', 'Swamp', 'Grizzly Bears'].forEach(n => w.agregarAlCampo('opp', n));
+  w.renderAll();
+  for (const lado of ['you', 'opp']) {
+    const campo = d.querySelector(`#j-${lado} .campo`);
+    igual(campo.classList.contains('desborda'), false, `el campo (${lado}) no necesita barra`);
+    const rc = campo.getBoundingClientRect();
+    const cartas = [...campo.querySelectorAll('.carta')];
+    igual(cartas.length, lado === 'you' ? 21 : 7, `cartas en el campo y la zona de mando (${lado})`);
+    const cortadas = cartas.filter(c => { const r = c.getBoundingClientRect(); return r.bottom > rc.bottom + 1 || r.top < rc.top - 1 || r.right > rc.right + 1 || r.left < rc.left - 1; });
+    igual(cortadas.map(c => c.getAttribute('aria-label')), [], `ninguna carta cortada (${lado})`);
+    cierto(parseFloat(campo.style.getPropertyValue('--cw')) >= 50, `las cartas no quedan diminutas (${lado}): ${campo.style.getPropertyValue('--cw')}`);
+  }
   localStorage.removeItem('mdj.mesa.v1'); localStorage.removeItem('mdj.mazos.v1');
   f.remove();
 }

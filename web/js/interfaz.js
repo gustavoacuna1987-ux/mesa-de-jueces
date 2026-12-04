@@ -85,6 +85,7 @@ function mostrarVista(v) {
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   if (v === 'mazos') renderMazos();
+  if (v === 'mesa' && S.log) ajustarMesa();
 }
 $$('#nav button').forEach(b => b.onclick = () => mostrarVista(b.dataset.v));
 addEventListener('hashchange', () => mostrarVista(location.hash.slice(1)));
@@ -188,15 +189,18 @@ function renderJugador(p) {
   const vidaBaja = S.life[p] <= 5;
   const mz = mazoEnMesa(p);
   const otros = !tu && S.seats > 2 ? `<span class="otros-rivales">${seatList().slice(2).map(s => `<span class="chip">${esc(pname(s))} <b data-vida-otro="${s}">${S.life[s]}</b></span>`).join('')}</span>` : '';
+  // La mano del rival va en su misma línea de encabezado, en chico: así su lado deja más alto al campo.
+  const manoRival = tu ? '' : `<span class="mano mano-rival" title="Mano del oponente · ${S.hand[p].length}"><span class="mano-et">Mano ${S.hand[p].length}</span>${S.hand[p].map((n, i) => cartaHTML(cardByName(n), { nombre: n, attrs: `data-mano="${p}" data-i="${i}"`, tam: 'small' })).join('')}<button class="agregar" data-agregar="${p}" aria-label="Agregar carta al oponente"><b>+</b></button></span>`;
   const cab = `<div class="j-cab">
       <span class="j-nombre">${tu ? 'Tú' : esc(pname('opp'))}</span>
       <span class="vida ${vidaBaja ? 'baja' : ''}" title="Vidas"><button data-vida="${p}" data-d="-1" aria-label="Restar una vida">−</button><input type="number" inputmode="numeric" value="${S.life[p]}" data-vida-in="${p}" aria-label="Vidas ${tu ? "tuyas" : "del oponente"}"><button data-vida="${p}" data-d="1" aria-label="Sumar una vida">+</button></span>
-      <label class="mana" title="Maná disponible en tu reserva">Maná <input data-pool="${p}" value="${esc(S.pool[p])}" placeholder="ej. 2CC" autocomplete="off" spellcheck="false"></label>
+      <label class="mana ${S.pool[p] ? '' : 'vacia'}" title="Maná disponible en tu reserva">Maná <input data-pool="${p}" value="${esc(S.pool[p])}" placeholder="ej. 2CC" autocomplete="off" spellcheck="false"></label>
       ${otros}
+      ${manoRival}
       <span class="espacio"></span>
-      <button class="pila-z" data-zona="gy" data-p="${p}">Cementerio <b>${S.gy[p].length}</b></button>
-      <button class="pila-z" data-zona="ex" data-p="${p}">Exilio <b>${S.ex[p].length}</b></button>
-      ${hayBiblioteca(p) ? `<button class="pila-z biblio" data-biblio="${p}" title="Robar, mirar, buscar o barajar">Biblioteca <b>${S.lib[p].length}</b></button>`
+      <button class="pila-z" data-zona="gy" data-p="${p}" aria-label="Cementerio">Cem<span class="largo">enterio</span> <b>${S.gy[p].length}</b></button>
+      <button class="pila-z" data-zona="ex" data-p="${p}" aria-label="Exilio">Ex<span class="largo">ilio</span> <b>${S.ex[p].length}</b></button>
+      ${hayBiblioteca(p) ? `<button class="pila-z biblio" data-biblio="${p}" title="Robar, mirar, buscar o barajar" aria-label="Biblioteca">Bib<span class="largo">lioteca</span> <b>${S.lib[p].length}</b></button>`
         : mz ? `<button class="pila-z" data-mazo-de="${p}" title="${esc(mz.mazo.nombre)}">Mazo</button>` : ''}
     </div>`;
   const filas = gruposDeCampo(p);
@@ -212,13 +216,18 @@ function renderJugador(p) {
       <div class="fila"><button class="btn pri" data-ir="mazos">Ir a Mazos</button><button class="btn sec" data-ejemplo="ulalek">Probar el ejemplo de Ulalek</button></div></div>`;
   }
   const mando = enZonaDeMando(p) ? `<div class="zona-mando" title="Zona de mando">${cartaHTML(cardByName(S.commander[p]), { nombre: S.commander[p], attrs: `data-mando="${p}"`, badges: `<span class="bd fi">mando${S.cmdCast[p] ? ' +' + S.cmdCast[p] * 2 : ''}</span>` })}</div>` : '';
-  const filaHTML = (lista, extra = '') => (lista.length || extra ? `<div class="fila-cartas">${extra}${lista.map(permHTML).join('')}</div>` : '');
-  campo += filaHTML(filas[0], mando) + filaHTML(filas[1]) + filaHTML(filas[2]);
+  // Carriles del campo: criaturas, otros permanentes y tierras. Tus tierras quedan cerca de tu mano y
+  // las del rival al fondo de su lado, como en una mesa real. ajustarCampo() los junta si no caben.
+  const filaHTML = (lista, k, extra = '') => (lista.length || extra ? `<div class="fila-cartas" data-carril="${k}">${extra}${lista.map(permHTML).join('')}</div>` : '');
+  const carriles = [filaHTML(filas[0], 'cri', mando), filaHTML(filas[1], 'otr'), filaHTML(filas[2], 'tie')];
+  campo += (tu ? carriles : carriles.reverse()).join('');
   campo += `</div>`;
   const mano = `<div class="mano-et">${tu ? 'Tu mano' : 'Mano del oponente'} · ${S.hand[p].length}</div>
     <div class="mano">${S.hand[p].map((n, i) => cartaHTML(cardByName(n), { nombre: n, attrs: `data-mano="${p}" data-i="${i}"`, tam: tu ? 'normal' : 'small' })).join('')}
     <button class="agregar" data-agregar="${p}"><b>+</b>Carta</button></div>`;
-  el.innerHTML = tu ? cab + campo + mano : cab + mano + campo;
+  el.innerHTML = tu ? cab + campo + mano : cab + campo;
+  if (!tu) el.classList.toggle('sin-cartas', !S.bf[p].length);
+  repartirAlto();
 
   el.querySelectorAll('[data-vida]').forEach(b => b.onclick = () => hacer(() => { S.life[p] += +b.dataset.d; }));
   el.querySelector('[data-vida-in]').onchange = e => hacer(() => { S.life[p] = +e.target.value || 0; });
@@ -234,7 +243,134 @@ function renderJugador(p) {
   el.querySelectorAll('[data-jugar]').forEach(b => b.onclick = () => abrirNuevaPartida(b.dataset.jugar || null));
   el.querySelectorAll('[data-ejemplo]').forEach(b => b.onclick = () => cargarEjemplo(b.dataset.ejemplo));
   el.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => mostrarVista(b.dataset.ir));
+  ajustarJugador(el);
 }
+
+/* ---------- que todo quepa en la mesa ----------
+   El campo es lo importante y nunca se corta. Se prueban varios acomodos (criaturas, otros
+   permanentes y tierras en 3, 2 o 1 fila; bajando a otra línea o superponiendo las cartas como
+   una mano abierta) y se queda el que deja ver más de cada carta. Solo si nada cabe ni con
+   cartas mínimas aparece la barra para desplazarse. */
+const manoAsomada = () => matchMedia('(hover: hover) and (pointer: fine) and (min-width: 861px)').matches;
+/** Superpone las cartas de una fila para que quepa a lo ancho. Devuelve cuánto se tapa (0 a 1) o null si no alcanza. */
+function solapar(fila, cw) {
+  const hijos = [...fila.children];
+  fila.style.gap = ''; hijos.forEach(h => { h.style.marginLeft = ''; });
+  if (hijos.length < 2 || fila.scrollWidth <= fila.clientWidth + 1) return 0;
+  const g = parseFloat(getComputedStyle(fila).columnGap) || 0;
+  const sobra = fila.scrollWidth - fila.clientWidth + 2;
+  const tope = cw * 0.68;                       // cada carta deja ver al menos un tercio
+  const o = (sobra + g * (hijos.length - 1)) / (hijos.length - 1);
+  fila.style.gap = '0px';
+  hijos.slice(1).forEach(h => { h.style.marginLeft = `${-Math.min(o, tope)}px`; });
+  return o <= tope ? o / cw : null;
+}
+function ajustarCampo(campo, { max, comodo, min }) {
+  campo.classList.remove('desborda', 'envuelve');
+  campo.style.removeProperty('--cw');
+  if (campo.querySelector('.panel')) return;
+  if (!campo.clientHeight) return;              // la mesa no está a la vista: se ajusta al volver
+  const orig = [...campo.querySelectorAll(':scope > .fila-cartas')].map(f => ({ k: f.dataset.carril, hijos: [...f.children] }));
+  if (!orig.length) return;
+  const nuevaFila = (k, hijos) => { const f = document.createElement('div'); f.className = 'fila-cartas'; f.dataset.carril = k; hijos.forEach(h => { h.style.marginLeft = ''; f.appendChild(h); }); return f; };
+  const armar = n => {
+    let filas;
+    if (n === 1) filas = [nuevaFila('todo', orig.flatMap(o => o.hijos))];
+    else if (n === 2) {
+      filas = [];
+      const noTierras = orig.filter(o => o.k !== 'tie').flatMap(o => o.hijos);
+      for (const o of orig) {
+        if (o.k === 'tie') filas.push(nuevaFila('tie', o.hijos));
+        else if (noTierras.length) { filas.push(nuevaFila('per', noTierras)); noTierras.length = 0; }
+      }
+    } else filas = orig.map(o => nuevaFila(o.k, o.hijos));
+    campo.replaceChildren(...filas);
+    return filas;
+  };
+  const poner = cw => campo.style.setProperty('--cw', cw + 'px');
+  const cabe = () => campo.scrollHeight <= campo.clientHeight + 1;
+  /** Mayor tamaño de carta (búsqueda binaria) con el que cabe un acomodo, y cuánto se tapa. */
+  const medir = (n, envolver) => {
+    const filas = armar(n);
+    campo.classList.toggle('envuelve', envolver);
+    const prueba = cw => {
+      poner(cw);
+      if (envolver) return cabe() ? 0 : null;
+      const t = filas.map(f => solapar(f, cw));
+      return t.includes(null) || !cabe() ? null : Math.max(...t);
+    };
+    let lo = min, hi = max, mejor = null;
+    if (prueba(lo) === null) return null;
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const t = prueba(mid);
+      if (t !== null) { mejor = { n, envolver, cw: mid, tapa: t }; lo = mid + 1; } else hi = mid - 1;
+    }
+    if (!mejor) mejor = { n, envolver, cw: min, tapa: prueba(min) };
+    mejor.puntaje = mejor.cw * (1 - 0.75 * mejor.tapa);
+    return mejor;
+  };
+  const opciones = [];
+  for (const n of [...new Set([orig.length, Math.min(2, orig.length), 1])])
+    for (const envolver of [true, false]) { const r = medir(n, envolver); if (r) opciones.push(r); }
+  const elegida = opciones.sort((a, b) => b.puntaje - a.puntaje)[0];
+  if (elegida) {
+    const filas = armar(elegida.n);
+    campo.classList.toggle('envuelve', elegida.envolver);
+    poner(elegida.cw);
+    if (!elegida.envolver) filas.forEach(f => solapar(f, elegida.cw));
+    return;
+  }
+  armar(orig.length);
+  poner(comodo);
+  campo.classList.add('envuelve', 'desborda');
+}
+function ajustarJugador(el) {
+  const campo = el.querySelector('.campo');
+  if (campo) ajustarCampo(campo, esMovil() ? { max: 64, comodo: 46, min: 34 } : { max: innerWidth >= 1600 ? 124 : 112, comodo: 66, min: 42 });
+  const mano = el.querySelector('.mano');
+  if (mano && el.id === 'j-you' && manoAsomada()) solapar(mano, parseFloat(getComputedStyle(mano).getPropertyValue('--cw')) || 60);
+}
+/* Reparte el alto según cuántos carriles tiene cada lado: un rival con pocas cartas cede espacio. */
+function repartirAlto() {
+  const o = $('#j-opp'), y = $('#j-you');
+  if (!o || !y) return;
+  const carriles = p => gruposDeCampo(p).filter(f => f.length).length;
+  o.style.flexGrow = Math.max(1, Math.min(2, carriles('opp')));
+  y.style.flexGrow = Math.min(3, Math.max(1, carriles('you'))) + 1;
+}
+function ajustarMesa() { $$('.jugador').forEach(ajustarJugador); }
+let ajustePend = null;
+addEventListener('resize', () => { clearTimeout(ajustePend); ajustePend = setTimeout(() => { if (S.log) { renderJugador('opp'); renderJugador('you'); } }, 120); });
+
+/* Vista grande al pasar el mouse: en el campo las cartas pueden quedar chicas. */
+const PREVIA = { el: null, t: null };
+function iniciarVistaPrevia() {
+  const tapete = $('#tapete');
+  if (!tapete || PREVIA.el) return;
+  PREVIA.el = document.createElement('div');
+  PREVIA.el.className = 'vista-previa'; PREVIA.el.hidden = true;
+  document.body.appendChild(PREVIA.el);
+  const ocultar = () => { clearTimeout(PREVIA.t); PREVIA.el.hidden = true; };
+  tapete.addEventListener('mouseover', e => {
+    const c = e.target.closest('.campo .carta, .rival .mano .carta');
+    if (!c || !matchMedia('(hover: hover)').matches) return ocultar();
+    const img = c.querySelector('img');
+    if (!img || c.classList.contains('sinimg') || c.getBoundingClientRect().width > 150) return ocultar();
+    clearTimeout(PREVIA.t);
+    PREVIA.t = setTimeout(() => {
+      const r = c.getBoundingClientRect(), t = tapete.getBoundingClientRect();
+      PREVIA.el.innerHTML = `<img src="${img.src.replace('/small/', '/normal/')}" alt="">`;
+      const izq = r.left + r.width / 2 > t.left + t.width / 2;
+      PREVIA.el.style.left = (izq ? t.left + 12 : t.right - 12 - 250) + 'px';
+      PREVIA.el.style.top = Math.max(t.top + 8, Math.min(t.bottom - 358, r.top + r.height / 2 - 175)) + 'px';
+      PREVIA.el.hidden = false;
+    }, 260);
+  });
+  tapete.addEventListener('mouseleave', ocultar);
+  tapete.addEventListener('click', ocultar);
+}
+iniciarVistaPrevia();
 function cargarEjemplo(k) {
   hacer(() => EJEMPLOS[k].montar());
   aviso('Ejemplo listo: toca Glaring Fleshraker en tu mano');

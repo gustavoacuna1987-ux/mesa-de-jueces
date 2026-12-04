@@ -118,10 +118,12 @@ main { min-height: 0; overflow: hidden; }
 
 .mesa { display: grid; grid-template-columns: minmax(0, 1fr) 370px; min-height: 0; }
 .tapete { display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: radial-gradient(120% 80% at 50% 45%, #172029 0%, #11161c 55%, #0e1115 100%); }
-.jugador { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.jugador.rival { flex: 0 1 auto; max-height: 44%; overflow-y: auto; }
-.jugador.tu { flex: 1 1 0; }
-.tu .campo { overflow-y: auto; min-height: 0; padding: 8px 2px 4px; }
+/* El campo manda: rival y tú se reparten el alto (2:3) y las cartas se achican para caber (ajustarCampo). */
+.jugador { padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.jugador.rival { flex: 2 1 0; }
+.jugador.rival.sin-cartas { flex: 0 0 auto; }
+.jugador.tu { flex: 3 1 0; }
+.j-cab, .mano-et, .mano, .zona-mando { flex: none; }
 .jugador.rival { border-bottom: 1px dashed #2d3644; background: linear-gradient(#1a141500, #1d141433); }
 .j-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .j-nombre { font-weight: 700; font-size: 15px; }
@@ -131,6 +133,7 @@ main { min-height: 0; overflow: hidden; }
 .vida input { width: 52px; border: 0; border-radius: 0; background: transparent; text-align: center; font-weight: 700; font-size: 18px; padding: 2px 0; }
 .vida.baja input { color: var(--err); }
 .mana { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--tx2); }
+.rival .mana.vacia { display: none; }
 .mana input { width: 92px; padding: 5px 8px; font-size: 14px; font-family: var(--mono); }
 .pila-z { border: 1px solid var(--linea2); background: var(--sup); border-radius: 9px; padding: 4px 10px; cursor: pointer; font-size: 13px; color: var(--tx2); min-height: 34px; }
 .pila-z:hover { color: var(--tx); border-color: #4a5364; }
@@ -138,16 +141,36 @@ main { min-height: 0; overflow: hidden; }
 .otros-rivales { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .j-cab .espacio { flex: 1; }
 
-.campo { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 14px 22px; flex: 1; padding-top: 6px; }
-.fila-cartas { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding-top: 6px; }
-.fila-cartas .et { width: 100%; font-size: 12px; color: var(--tx3); margin-bottom: -4px; }
+.campo { display: flex; flex-direction: column; gap: 10px; flex: 1 1 0; min-height: 0; overflow: hidden; padding: 6px 2px 2px; }
+.rival .campo > :first-child { margin-top: auto; }  /* las criaturas de ambos quedan hacia el centro */
+.campo.desborda { overflow-y: auto; }
+.campo.envuelve .fila-cartas { flex-wrap: wrap; row-gap: 10px; }
+.fila-cartas { display: flex; flex-wrap: nowrap; gap: 10px; align-items: flex-end; flex: none; }
+.ranura:hover, .zona-mando:hover { z-index: 4; }
+.zona-mando { position: relative; }
 .mano { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; scroll-snap-type: x proximity; }
 .mano .carta { scroll-snap-align: start; }
+.mano .carta:hover { z-index: 4; }
 .mano-et { font-size: 12px; color: var(--tx3); }
-.rival .mano { --cw: 58px; }
+.mano-rival { --cw: 30px; display: inline-flex; align-items: center; gap: 4px; overflow: visible; padding: 0; }
+.mano-rival .mano-et { margin-right: 4px; white-space: nowrap; }
+.mano-rival .carta { box-shadow: 0 1px 3px #0008; }
+.mano-rival .carta:hover { transform: none; }
+.vista-previa { position: fixed; z-index: 35; width: 250px; pointer-events: none; filter: drop-shadow(0 18px 40px #000c); }
+.vista-previa img { width: 100%; display: block; border-radius: 12px; }
+/* Computador: la mano asoma desde abajo y la carta sube entera al pasar el mouse. */
+@media (hover: hover) and (pointer: fine) and (min-width: 861px) {
+  .jugador.tu { padding-bottom: 0; }
+  .tu .mano { --cw: clamp(84px, 14vh, 112px); height: calc(var(--ch) * .6); overflow: visible; align-items: flex-start; padding: 2px 2px 0; }
+  .tu .mano .carta:hover, .tu .mano .carta:focus-visible { transform: translateY(calc(var(--ch) * -.4 - 12px)); box-shadow: 0 14px 34px #000c; }
+  .tu .mano .agregar { height: calc(var(--ch) * .6 - 8px); }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1600px) { .tu .mano { --cw: 124px; } }
 .zona-mando { display: flex; gap: 8px; align-items: flex-end; }
 
 /* carta */
+/* --ch se recalcula donde cambia --cw (si no, se hereda el alto calculado en :root). */
+.campo, .fila-cartas, .mano, .zona-mando, .ranura, .carta, .agregar { --ch: calc(var(--cw) * 1.397); }
 .ranura { position: relative; flex: none; width: var(--cw); height: var(--ch); }
 .ranura.girada { width: var(--ch); height: var(--cw); margin-top: calc(var(--ch) - var(--cw)); }
 .carta { position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch); padding: 0; border: 0; border-radius: calc(var(--cw) * .055); background: #222833; cursor: pointer; overflow: visible; transition: transform .2s ease, box-shadow .2s; box-shadow: 0 2px 6px #0007; }
@@ -176,7 +199,7 @@ main { min-height: 0; overflow: hidden; }
 .agregar { flex: none; width: var(--cw); height: var(--ch); border: 1.5px dashed var(--linea2); border-radius: calc(var(--cw) * .055); background: transparent; color: var(--tx3); cursor: pointer; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .agregar b { font-size: 24px; font-weight: 400; line-height: 1; }
 .agregar:hover { color: var(--oro2); border-color: var(--oro); }
-.rival .agregar { width: 58px; height: 81px; font-size: 11px; }
+.mano-rival .agregar b { font-size: 16px; }
 
 /* ---------- lateral: pila y bitácora ---------- */
 .lateral { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--linea); background: var(--sup); }
@@ -389,10 +412,16 @@ mark { background: #d6b04633; color: var(--oro2); border-radius: 3px; padding: 0
   .nav button { padding: 6px 9px; font-size: 14px; }
   #btnPartida { padding: 6px 10px; min-height: 36px; }
   .mesa { grid-template-columns: minmax(0, 1fr); }
-  .jugador.rival { max-height: 38%; }
+  .jugador.rival { flex: 1 1 0; }
+  .jugador.tu { flex: 2 1 0; }
   .jugador { padding: 8px 10px 10px; }
-  .rival .mano { --cw: 44px; }
-  .rival .agregar { width: 44px; height: 62px; }
+  .mano-rival { --cw: 22px; }
+  .pila-z .largo { display: none; }
+  .mana input { width: 70px; }
+  .j-cab { gap: 6px 8px; }
+  .pila-z { padding: 4px 8px; }
+  .vida button { width: 30px; }
+  .vida input { width: 40px; font-size: 17px; }
   .lateral { position: fixed; left: 0; right: 0; bottom: 0; height: min(78dvh, 640px); z-index: 30; border: 1px solid var(--linea2); border-radius: 16px 16px 0 0; transform: translateY(105%); transition: transform .22s ease; box-shadow: 0 -20px 60px #000b; padding-bottom: var(--seg-b); }
   .lateral.abierta { transform: none; }
   .acciones { padding: 8px 10px calc(8px + var(--seg-b)); gap: 6px; }
@@ -416,7 +445,7 @@ mark { background: #d6b04633; color: var(--oro2); border-radius: 3px; padding: 0
 }
 @media (max-width: 420px) {
   :root { --cw: 54px; }
-  .mana input { width: 74px; }
+  .mana input { width: 64px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .carta, .lateral, .btn { transition: none; }
