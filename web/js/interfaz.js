@@ -1,0 +1,856 @@
+/* =========================================================================
+   INTERFAZ — una sola mesa visual. Tocar una carta muestra lo que se puede
+   hacer con ella ahora; el motor revisa cada jugada y cita la regla.
+   ========================================================================= */
+
+const esMovil = () => matchMedia('(max-width: 860px)').matches;
+const CORTO = { untap: 'Enderezar', upkeep: 'Mantenimiento', draw: 'Robar', main1: 'Principal 1', begin: 'Inicio combate', attack: 'Atacantes', block: 'Bloqueadores', damage: 'Daño', endcbt: 'Fin combate', main2: 'Principal 2', end: 'Final', cleanup: 'Limpieza' };
+const NIVEL = { err: ['✕', 'No se puede'], warn: ['!', 'Dudoso'], note: ['✓', 'Se puede'], ok: ['✓', 'Se puede'] };
+
+/* ---------- piezas de texto ---------- */
+const reglaHTML = r => (r ? `<span class="regla" data-regla="${esc(r)}" role="button" tabindex="0">CR ${esc(r)}</span>` : '');
+const findHTML = f => `<div class="find ${f.lvl}"><span class="s">${NIVEL[f.lvl][0]}</span>${esc(f.msg)} ${reglaHTML(f.rule)}${f.why ? `<span class="why">${esc(f.why)}</span>` : ''}</div>`;
+
+function aviso(msg, tipo) {
+  const t = document.createElement('div');
+  t.className = 'aviso' + (tipo === 'err' ? ' err' : '');
+  t.textContent = msg;
+  $('#avisos').appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+const toast = aviso;   // el análisis de la pila (v5) usa este nombre
+
+/* ---------- carta como imagen (con respaldo en texto si no carga) ---------- */
+function cartaHTML(c, { nombre = '', attrs = '', clases = '', badges = '', tam = 'normal' } = {}) {
+  const src = imgURL(c, tam);
+  const n = c ? c.n : nombre;
+  return `<button class="carta ${src ? '' : 'sinimg'} ${clases}" ${attrs} aria-label="${esc(n)}">` +
+    (src ? `<img src="${src}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add('sinimg')">` : '') +
+    `<span class="cfb"><span class="n">${esc(n)}</span>${c && c.mc ? manaHTML(c.mc) : ''}<span class="t">${esc(c ? c.tl || '' : '')}</span>${c && ptOf(c) ? `<span class="t"><b>${esc(ptOf(c))}</b></span>` : ''}</span>${badges}</button>`;
+}
+
+/* =========================================================================
+   HOJA (diálogo): una pila de pantallas con «Volver»
+   ========================================================================= */
+const HOJA = { pila: [] };
+function abrirHoja(titulo, pintar, { ancha = false, nueva = false } = {}) {
+  if (nueva) HOJA.pila = [];
+  HOJA.pila.push({ titulo, pintar, ancha });
+  pintarHoja();
+}
+function pintarHoja() {
+  const h = HOJA.pila[HOJA.pila.length - 1];
+  if (!h) return cerrarHoja();
+  $('#hoja').hidden = false;
+  $('#hoja').classList.toggle('ancha', !!h.ancha);
+  $('#hojaTitulo').innerHTML = h.titulo;
+  $('#hojaAtras').hidden = HOJA.pila.length < 2;
+  const c = $('#hojaCuerpo');
+  c.scrollTop = 0;
+  h.pintar(c);
+}
+function repintarHoja() { const h = HOJA.pila[HOJA.pila.length - 1]; if (h && !$('#hoja').hidden) h.pintar($('#hojaCuerpo')); }
+function cerrarHoja() {
+  HOJA.pila = [];
+  $('#hoja').hidden = true;
+  if (PZ.playTimer) { clearInterval(PZ.playTimer); PZ.playTimer = null; }
+}
+$('#hojaAtras').onclick = () => { HOJA.pila.pop(); pintarHoja(); };
+
+/* =========================================================================
+   HACER UNA JUGADA: guarda para deshacer, ejecuta, repinta y avisa
+   ========================================================================= */
+function hacer(fn, { cerrar = true } = {}) {
+  marcarDeshacer();
+  const n0 = S.log.length;
+  MESA.loteDesde = n0;
+  let r;
+  try { r = fn(); } catch (e) { console.error(e); aviso('Algo falló: ' + e.message, 'err'); }
+  if (cerrar) cerrarHoja();
+  renderAll();
+  const nuevas = S.log.slice(n0);
+  const mala = nuevas.find(e => e.lvl === 'err');
+  if (mala) aviso('El juez dice que no: ' + (mala.findings.find(f => f.lvl === 'err') || {}).msg, 'err');
+  else if (esMovil() && nuevas.length) aviso(nuevas[0].text);
+  return r;
+}
+
+/* =========================================================================
+   NAVEGACIÓN
+   ========================================================================= */
+const VISTAS = ['mesa', 'mazos', 'consulta', 'ayuda'];
+function mostrarVista(v) {
+  if (!VISTAS.includes(v)) v = 'mesa';
+  $$('.vista').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
+  $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
+  if (v === 'mazos') renderMazos();
+}
+$$('#nav button').forEach(b => b.onclick = () => mostrarVista(b.dataset.v));
+addEventListener('hashchange', () => mostrarVista(location.hash.slice(1)));
+
+/* Clics comunes: reglas, cartas por nombre, cerrar hoja. */
+document.addEventListener('click', e => {
+  const rg = e.target.closest('[data-regla]');
+  if (rg) { e.preventDefault(); e.stopPropagation(); abrirRegla(rg.dataset.regla); return; }
+  if (e.target.closest('[data-cerrar]')) { cerrarHoja(); return; }
+  const mc = e.target.closest('.mtgcard[data-o]');
+  if (mc) { const c = DB.byOracle.get(mc.dataset.o); if (c) abrirFicha(c, { nueva: true }); return; }
+  const cn = e.target.closest('[data-carta-nombre]');
+  if (cn) { const c = cardByName(cn.dataset.cartaNombre); if (c) abrirFicha(c, { nueva: $('#hoja').hidden }); }
+}, true);
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (!$('#hoja').hidden) cerrarHoja(); else $('#lateral').classList.remove('abierta'); return; }
+  const t = e.target.tagName;
+  if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || e.altKey) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? btnRehacer() : btnDeshacer(); return; }
+  if (e.metaKey || e.ctrlKey) return;
+  if (!$('#v-mesa').classList.contains('on') || !$('#hoja').hidden) return;
+  const k = e.key.toLowerCase();
+  if (e.key === ' ') { e.preventDefault(); hacer(() => actNoResponse()); }
+  else if (k === 'v' && S.stack.length > 1) { e.preventDefault(); hacer(() => actResolveAll(1500)); }
+  else if (k === 'e') { e.preventDefault(); hacer(() => actSBA()); }
+  else if (k === 'z') { e.preventDefault(); btnDeshacer(); }
+});
+function btnDeshacer() { if (deshacer()) { renderAll(); aviso('Se deshizo la última jugada'); } else aviso('No hay nada que deshacer'); }
+function btnRehacer() { if (rehacer()) { renderAll(); aviso('Se rehízo'); } }
+
+/* =========================================================================
+   MESA
+   ========================================================================= */
+let guardarPend = null;
+function renderAll() {
+  renderTurno(); renderJugador('opp'); renderJugador('you');
+  renderPila(); renderBitacora(); renderVeredicto(); renderAcciones();
+  clearTimeout(guardarPend); guardarPend = setTimeout(guardarMesa, 400);
+}
+
+/* ---------- barra de turno ---------- */
+function renderTurno() {
+  const grupos = Object.fromEntries(GROUPS);
+  $('#turno').innerHTML = `<span class="t-num">Turno ${S.turn}</span>
+    <button class="btn sec chico t-act" id="tActivo" title="Cambiar el jugador activo">Activo: ${esc(pname(S.active))} ⇄</button>
+    <div class="fases">${STEPS.map((s, i) => (grupos[i] && i ? '<span class="fase-sep"></span>' : '') +
+      `<button class="fase ${i === S.step ? 'on' : ''} ${s.prio ? '' : 'sinprio'}" data-paso="${i}" title="${esc(s.n)} · CR ${s.r}${s.prio ? '' : ' · nadie recibe prioridad'}">${CORTO[s.k]}</button>`).join('')}</div>
+    <span class="t-prio">Prioridad: <b>${esc(pname(S.priority))}</b> · pases ${S.passes}/${passesNeeded()}</span>`;
+  $('#tActivo').onclick = () => hacer(() => {
+    S.active = OPP(S.active); S.priority = S.active; S.passes = 0;
+    push(`Ahora el jugador activo es ${pname(S.active)}`, 'note', [F('note', 'Ajuste manual del turno', '102.1', 'El jugador activo es aquel cuyo turno está en curso.')]);
+  });
+  $$('#turno [data-paso]').forEach(b => b.onclick = () => hacer(() => {
+    S.step = +b.dataset.paso; S.passes = 0; S.priority = S.active;
+    MESA.atacantes.clear(); MESA.bloqueos = [];
+  }));
+  const on = $('#turno .fase.on');
+  if (on && esMovil()) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+
+/* ---------- un jugador: cabecera, campo y mano ---------- */
+const CLAVE_ORDEN = q => (isType(q.card, 'land') ? 2 : isType(q.card, 'creature') ? 0 : 1);
+function gruposDeCampo(p) {
+  const filas = [[], [], []];
+  const porClave = new Map();
+  for (const q of S.bf[p]) {
+    const k = [q.name, q.token ? 't' : '', q.tapped ? 'g' : '', q.sick ? 's' : '', q.attacking ? 'a' : '', q.blocking ? 'b' : '',
+      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : ''].join('|');
+    const agrupar = S.grouped && (q.token || isType(q.card, 'land') || true);
+    const kk = agrupar ? k : k + '|' + q.id;
+    if (!porClave.has(kk)) { const g = []; porClave.set(kk, g); filas[CLAVE_ORDEN(q)].push(g); }
+    porClave.get(kk).push(q);
+  }
+  return filas;
+}
+function permHTML(grupo) {
+  const q = grupo[0];
+  const b = [];
+  if (grupo.length > 1) b.push(`<span class="bd n">×${grupo.length}</span>`);
+  const criatura = isType(q.card, 'creature');
+  if (q.attacking) b.push('<span class="bd at">ataca</span>');
+  else if (q.blocking) b.push('<span class="bd bl">bloquea</span>');
+  else if (q.sick && criatura && !has(q.card, 'haste')) b.push('<span class="bd zz">mareo</span>');
+  if (q.token) b.push('<span class="bd fi">ficha</span>');
+  if (criatura && !imgURL(q.card) && ptOf(q.card)) b.push(`<span class="bd pt">${esc(ptOf(q.card))}</span>`);
+  const cl = [MESA.atacantes.has(q.id) ? 'sel' : '', q.attacking ? 'atacando' : '', q.blocking || MESA.bloqueos.some(x => x[0] === q.id) ? 'bloqueando' : ''].join(' ');
+  return `<div class="ranura ${q.tapped ? 'girada' : ''}">${cartaHTML(q.card, { nombre: q.name, attrs: `data-grupo="${grupo.map(x => x.id).join(',')}"`, clases: cl, badges: b.join('') })}</div>`;
+}
+function enZonaDeMando(p) {
+  const n = S.commander[p];
+  if (!fmt().cmd || !n) return false;
+  const k = norm(n);
+  return !S.bf[p].some(q => norm(q.name) === k) && !S.stack.some(o => o.kind === 'spell' && !o.isCopy && o.card && norm(o.card.n) === k)
+    && !S.hand[p].some(x => norm(x) === k) && !S.gy[p].some(x => norm(x) === k) && !S.ex[p].some(x => norm(x) === k);
+}
+function renderJugador(p) {
+  const tu = p === 'you';
+  const el = $('#j-' + p);
+  const vidaBaja = S.life[p] <= 5;
+  const mz = mazoEnMesa(p);
+  const otros = !tu && S.seats > 2 ? `<span class="otros-rivales">${seatList().slice(2).map(s => `<span class="chip">${esc(pname(s))} <b data-vida-otro="${s}">${S.life[s]}</b></span>`).join('')}</span>` : '';
+  const cab = `<div class="j-cab">
+      <span class="j-nombre">${tu ? 'Tú' : esc(pname('opp'))}</span>
+      <span class="vida ${vidaBaja ? 'baja' : ''}" title="Vidas"><button data-vida="${p}" data-d="-1" aria-label="Restar una vida">−</button><input type="number" inputmode="numeric" value="${S.life[p]}" data-vida-in="${p}" aria-label="Vidas ${tu ? "tuyas" : "del oponente"}"><button data-vida="${p}" data-d="1" aria-label="Sumar una vida">+</button></span>
+      <label class="mana" title="Maná disponible en tu reserva">Maná <input data-pool="${p}" value="${esc(S.pool[p])}" placeholder="ej. 2CC" autocomplete="off" spellcheck="false"></label>
+      ${otros}
+      <span class="espacio"></span>
+      <button class="pila-z" data-zona="gy" data-p="${p}">Cementerio <b>${S.gy[p].length}</b></button>
+      <button class="pila-z" data-zona="ex" data-p="${p}">Exilio <b>${S.ex[p].length}</b></button>
+      ${mz ? `<button class="pila-z" data-mazo-de="${p}" title="${esc(mz.mazo.nombre)}">Mazo</button>` : ''}
+    </div>`;
+  const filas = gruposDeCampo(p);
+  const vacioTotal = !S.bf.you.length && !S.bf.opp.length && !S.hand.you.length && !S.hand.opp.length && !S.stack.length;
+  let campo = `<div class="campo">`;
+  if (tu && vacioTotal) {
+    campo += `<div class="panel" style="max-width:560px"><h2>La mesa está vacía</h2>
+      <p>Carga tu mazo en <b>Mazos</b> y luego usa <b>+ Carta</b> para ponerlo en juego, o prueba el ejemplo.</p>
+      <div class="fila"><button class="btn pri" data-ejemplo="ulalek">Probar el ejemplo de Ulalek</button><button class="btn sec" data-ir="mazos">Ir a Mazos</button></div></div>`;
+  }
+  const mando = enZonaDeMando(p) ? `<div class="zona-mando" title="Zona de mando">${cartaHTML(cardByName(S.commander[p]), { nombre: S.commander[p], attrs: `data-mando="${p}"`, badges: `<span class="bd fi">mando${S.cmdCast[p] ? ' +' + S.cmdCast[p] * 2 : ''}</span>` })}</div>` : '';
+  const filaHTML = (lista, extra = '') => (lista.length || extra ? `<div class="fila-cartas">${extra}${lista.map(permHTML).join('')}</div>` : '');
+  campo += filaHTML(filas[0], mando) + filaHTML(filas[1]) + filaHTML(filas[2]);
+  campo += `</div>`;
+  const mano = `<div class="mano-et">${tu ? 'Tu mano' : 'Mano del oponente'} · ${S.hand[p].length}</div>
+    <div class="mano">${S.hand[p].map((n, i) => cartaHTML(cardByName(n), { nombre: n, attrs: `data-mano="${p}" data-i="${i}"`, tam: tu ? 'normal' : 'small' })).join('')}
+    <button class="agregar" data-agregar="${p}"><b>+</b>Carta</button></div>`;
+  el.innerHTML = tu ? cab + campo + mano : cab + mano + campo;
+
+  el.querySelectorAll('[data-vida]').forEach(b => b.onclick = () => hacer(() => { S.life[p] += +b.dataset.d; }));
+  el.querySelector('[data-vida-in]').onchange = e => hacer(() => { S.life[p] = +e.target.value || 0; });
+  el.querySelector('[data-pool]').oninput = e => { S.pool[p] = e.target.value.toUpperCase(); };
+  el.querySelectorAll('[data-vida-otro]').forEach(b => b.parentNode.onclick = () => abrirPartida());
+  el.querySelectorAll('[data-zona]').forEach(b => b.onclick = () => abrirZona(p, b.dataset.zona));
+  el.querySelectorAll('[data-grupo]').forEach(b => b.onclick = () => abrirPermanente(b.dataset.grupo.split(',').map(Number)));
+  el.querySelectorAll('[data-mano]').forEach(b => b.onclick = () => abrirCartaMano(p, +b.dataset.i));
+  el.querySelectorAll('[data-mando]').forEach(b => b.onclick = () => abrirMando(p));
+  el.querySelectorAll('[data-agregar]').forEach(b => b.onclick = () => abrirAgregar(p));
+  el.querySelectorAll('[data-mazo-de]').forEach(b => b.onclick = () => abrirAgregar(p, { soloMazo: true }));
+  el.querySelectorAll('[data-ejemplo]').forEach(b => b.onclick = () => cargarEjemplo(b.dataset.ejemplo));
+  el.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => mostrarVista(b.dataset.ir));
+}
+function cargarEjemplo(k) {
+  hacer(() => EJEMPLOS[k].montar());
+  aviso('Ejemplo listo: toca Glaring Fleshraker en tu mano');
+}
+
+/* ---------- pila (lateral) ---------- */
+function renderPila() {
+  const t = S.tally;
+  const opps = seatList().filter(s => s !== 'you');
+  const dmg = opps.map(s => t.dmg[s] || 0);
+  const hayCuenta = t.spells || t.triggers || t.copies || t.tokens || dmg.some(d => d);
+  let h = '';
+  if (hayCuenta) {
+    const igual = dmg.every(d => d === dmg[0]);
+    h += `<div class="contador">
+      <div class="fila" style="justify-content:space-between;margin:0"><b class="chica muted">Cuenta de la secuencia</b><button class="btn sec chico" id="tallyCero">Reiniciar</button></div>
+      ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
+      <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
+  }
+  if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
+  else {
+    h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
+    h += [...S.stack].reverse().map((o, i) => {
+      const art = o.card && imgURL(o.card, 'art_crop');
+      const tag = o.isCopy ? '<span class="tag cpy">copia</span>' : o.kind === 'trigger' ? '<span class="tag trg">disparo</span>' : o.kind === 'ability' ? '<span class="tag trg">habilidad</span>' : '<span class="tag spl">hechizo</span>';
+      const nombre = o.kind === 'spell' ? o.name : (o.card ? o.card.n : o.name.split(' — ')[0]);
+      const sub = o.kind === 'spell' ? `${pname(o.ctrl)}${o.targets ? ' → ' + o.targets : ''}` : (o.effect || o.name.split(' — ')[1] || '');
+      return `<div class="obj ${i === 0 ? 'tope' : ''}" data-obj="${o.id}">
+        <span class="mini" ${art ? `style="background-image:url('${art}')"` : ''}>${art ? '' : (o.kind === 'spell' ? '◆' : '⚡')}</span>
+        <span><div class="on1">${esc(nombre)}</div><div class="on2">${esc(sub)}</div></span>${tag}
+        ${o.optional ? `<label class="pago" onclick="event.stopPropagation()"><input type="checkbox" data-paga="${o.id}" ${o.pay ? 'checked' : ''}> Pagar ${esc(o.cost || 'el coste')} al resolver</label>` : ''}
+      </div>`;
+    }).join('') + '<div class="fondo-pila">— fondo de la pila —</div>';
+  }
+  $('#panelPila').innerHTML = h;
+  $('#latPilaN').textContent = S.stack.length;
+  $('#latPilaN').classList.toggle('hot', S.stack.length > 0);
+  const tc = $('#tallyCero'); if (tc) tc.onclick = () => hacer(() => resetTally());
+  $$('#panelPila [data-obj]').forEach(e => e.onclick = () => abrirObjeto(+e.dataset.obj));
+  $$('#panelPila [data-paga]').forEach(e => e.onchange = () => { marcarDeshacer(); const o = S.stack.find(x => x.id === +e.dataset.paga); if (o) o.pay = e.checked; renderAll(); });
+}
+
+/* ---------- bitácora y veredicto ---------- */
+function renderBitacora() {
+  $('#panelBitacora').innerHTML = S.log.length ? [...S.log].reverse().slice(0, 120).map(e => `
+    <div class="ent ${e.lvl}"><div class="eh"><span class="n">${e.n}</span><span>${esc(e.text)}</span></div>
+      <div class="ep">${esc(e.phase)}</div>${e.findings.map(findHTML).join('')}</div>`).join('')
+    : '<div class="vacio">Aquí queda cada jugada con el veredicto del juez y la regla que lo respalda.</div>';
+}
+function renderVeredicto() {
+  const v = $('#veredicto');
+  const lote = S.log.slice(MESA.loteDesde != null && MESA.loteDesde < S.log.length ? MESA.loteDesde : S.log.length - 1);
+  const last = lote.find(e => e.lvl === 'err') || lote.find(e => !/^⚡/.test(e.text)) || lote[0];
+  const nDisp = lote.filter(e => /^⚡/.test(e.text)).length;
+  if (!last) { v.className = 'veredicto note'; v.innerHTML = '<span class="ic">◆</span><span><b>Lista para jugar</b><span class="det">Toca una carta para ver qué puedes hacer con ella.</span></span>'; return; }
+  const txt = { err: 'Jugada ilegal', warn: 'Revisa las advertencias', note: 'Legal, con matices', ok: 'Legal' }[last.lvl];
+  const clave = last.findings.find(f => f.lvl === last.lvl) || last.findings[0];
+  v.className = 'veredicto ' + last.lvl;
+  v.innerHTML = `<span class="ic">${NIVEL[last.lvl][0]}</span><span><b>${txt}</b><span class="det">${esc(last.text)}${nDisp ? ` · ${nDisp} disparo${nDisp > 1 ? 's' : ''} a la pila` : ''}${clave && last.lvl !== 'ok' && last.lvl !== 'note' ? ` — ${esc(clave.msg)} ${reglaHTML(clave.rule)}` : ''}</span></span>`;
+}
+$('#veredicto').onclick = e => { if (!e.target.closest('[data-regla]')) verLateral('bitacora'); };
+function verLateral(tab) {
+  $$('#latTabs button').forEach(b => b.classList.toggle('on', b.dataset.lat === tab));
+  $('#panelPila').hidden = tab !== 'pila';
+  $('#panelBitacora').hidden = tab !== 'bitacora';
+  if (esMovil()) $('#lateral').classList.add('abierta');
+}
+$$('#latTabs button').forEach(b => b.onclick = () => verLateral(b.dataset.lat));
+$('#latCerrar').onclick = () => $('#lateral').classList.remove('abierta');
+
+/* ---------- barra de acciones ---------- */
+function disparosAnalizables() {
+  for (let i = S.stack.length - 1; i >= 0; i--) {
+    const o = S.stack[i];
+    if (o.kind !== 'spell' || o.isCopy || o.ctrl !== 'you' || !o.card) continue;
+    const trigs = S.stack.filter(x => x.kind === 'trigger' && x.causeId === o.id);
+    if (trigs.length >= 2) return { spell: o, trigs };
+  }
+  return null;
+}
+function accionesDisponibles() {
+  const top = S.stack[S.stack.length - 1];
+  const sig = STEPS[(S.step + 1) % STEPS.length];
+  const nTop = top ? (top.card && top.kind !== 'spell' ? top.card.n : top.name) : '';
+  const L = [];
+  L.push({ id: 'aNadie', pri: true, principal: true, k: 'espacio', titulo: top ? `Nadie responde: resolver «${nTop.slice(0, 34)}»` : `Nadie responde: pasar a ${sig.n}`,
+    corto: top ? 'Resolver' : `Pasar a ${CORTO[sig.k]}`, sub: `Todos pasan la prioridad en sucesión (CR 117.4)`, fn: () => hacer(() => actNoResponse()) });
+  if (step().k === 'attack' && MESA.atacantes.size) L.push({ id: 'aAtacar', pri: true, clave: true, titulo: `Declarar ${MESA.atacantes.size} atacante${MESA.atacantes.size > 1 ? 's' : ''}`, fn: () => hacer(() => { actAttack([...MESA.atacantes]); MESA.atacantes.clear(); }) });
+  if (step().k === 'block' && MESA.bloqueos.length) L.push({ id: 'aBloquear', pri: true, clave: true, titulo: `Declarar ${MESA.bloqueos.length} bloqueo${MESA.bloqueos.length > 1 ? 's' : ''}`, fn: () => hacer(() => { actBlock(MESA.bloqueos.map(x => [x[0], x[1]])); MESA.bloqueos = []; }) });
+  if (disparosAnalizables()) L.push({ id: 'aAnalizar', clave: true, titulo: 'Analizar el orden', corto: 'Ordenar', sub: 'Prueba todos los órdenes de los disparos y aplica el mejor', fn: () => abrirAnalisis() });
+  if (S.stack.length > 1) L.push({ id: 'aVaciar', k: 'V', titulo: `Vaciar la pila (${S.stack.length})`, sub: 'Resuelve todo suponiendo que nadie responde', fn: () => hacer(() => actResolveAll(1500)) });
+  L.push({ id: 'aResponder', sec: true, titulo: 'Alguien responde', sub: 'Darle la prioridad a otro jugador', fn: () => abrirResponder() });
+  return L;
+}
+function renderAcciones() {
+  const L = accionesDisponibles();
+  const btn = a => `<button class="btn ${a.pri ? 'pri' : a.sec ? 'sec' : ''} ${a.principal ? 'principal' : ''}" id="${a.id}" title="${esc(a.sub || '')}"><span class="t">${esc(esMovil() && a.corto ? a.corto : a.titulo)}</span>${a.k ? ` <span class="k">${a.k}</span>` : ''}</button>`;
+  let h;
+  if (esMovil()) {
+    const vis = L.filter(a => a.principal || a.clave).slice(0, 2);
+    h = vis.map(btn).join('') + `<span class="espacio"></span>
+      <button class="btn sec" id="aVerPila">Pila <span class="cuenta ${S.stack.length ? 'hot' : ''}">${S.stack.length}</span></button>
+      <button class="btn sec" id="aMas" aria-label="Más acciones">Más</button>`;
+  } else {
+    h = L.map(btn).join('') + `<span class="espacio"></span><button class="btn sec" id="aDeshacer" ${MESA.deshacer.length ? '' : 'disabled'}>Deshacer <span class="k">Z</span></button>`;
+  }
+  $('#acciones').innerHTML = h;
+  for (const a of L) { const e = $('#' + a.id); if (e) e.onclick = a.fn; }
+  const on = (id, fn) => { const e = $('#' + id); if (e) e.onclick = fn; };
+  on('aDeshacer', btnDeshacer);
+  on('aVerPila', () => verLateral('pila'));
+  on('aMas', () => abrirMas());
+}
+function abrirMas() {
+  abrirHoja('Acciones', cuerpo => {
+    const L = [...accionesDisponibles(),
+      { id: 'mLog', titulo: 'Ver la bitácora', sub: 'Cada jugada con el veredicto y la regla', fn: () => { cerrarHoja(); verLateral('bitacora'); } },
+      { id: 'mDes', titulo: 'Deshacer la última jugada', sub: MESA.deshacer.length ? '' : 'No hay nada que deshacer', fn: () => { cerrarHoja(); btnDeshacer(); } },
+      { id: 'mSBA', titulo: 'Comprobar acciones basadas en estado', sub: 'Vidas, resistencia 0, legendarios… (CR 704)', fn: () => hacer(() => actSBA()) },
+      { id: 'mPart', titulo: 'Partida', sub: 'Formato, jugadores, ejemplo, empezar de cero', fn: () => abrirPartida() }];
+    cuerpo.innerHTML = `<div class="opciones">${L.map(a => opcionHTML(a.id, esc(a.titulo), { sub: esc(a.sub || ''), pri: a.principal })).join('')}</div>`;
+    cuerpo.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { const a = L.find(x => x.id === b.dataset.op); if (a) a.fn(); });
+  }, { nueva: true });
+}
+matchMedia('(max-width: 860px)').addEventListener('change', () => { if (S.log) renderAll(); });
+
+/* =========================================================================
+   HOJAS DE LA MESA
+   ========================================================================= */
+/** Una opción de la hoja. v = veredicto de probar() (o null si es un ajuste manual). */
+function opcionHTML(id, titulo, { sub = '', v = null, pri = false } = {}) {
+  let cls = '', estado = '', det = sub;
+  if (v) {
+    cls = v.lvl === 'err' ? 'malo' : v.lvl === 'warn' ? 'dudoso' : '';
+    estado = NIVEL[v.lvl][1];
+    if (v.lvl === 'err' || v.lvl === 'warn') det = `${esc(v.motivo || '')} ${reglaHTML(v.regla)}`;
+  }
+  return `<button class="op ${pri && cls !== 'malo' ? 'pri' : ''} ${cls}" data-op="${id}"><span class="ot">${titulo}</span><span class="estado">${estado}</span>${det ? `<span class="os">${det}</span>` : ''}</button>`;
+}
+/** Pinta la ficha de una carta con opciones a la derecha. ops: [{id,titulo,sub,v,pri,fn,cerrar}] */
+function pintarConOpciones(cuerpo, carta, nombre, ops, { arriba = '', abajo = '' } = {}) {
+  const c = carta;
+  const src = imgURL(c, 'normal');
+  cuerpo.innerHTML = `<div class="ficha">
+      <div>${src ? `<img class="img" src="${src}" alt="" onerror="this.classList.add('sinimg')">` : ''}</div>
+      <div>${arriba}
+        <div class="opciones">${ops.map(o => (o.grupo ? `<div class="op-grupo">${esc(o.grupo)}</div>` : '') + opcionHTML(o.id, o.titulo, o)).join('')}</div>
+        ${abajo}
+        ${c ? `<div class="tl">${esc(c.tl || '')}</div><div class="texto">${esc(fullText(c))}</div>${ptOf(c) ? `<div class="pt">${esc(ptOf(c))}</div>` : ''}
+        <div class="fila"><button class="btn sec chico" data-ficha>Reglas y rulings de esta carta</button></div>` : `<div class="texto">${esc(nombre)}</div>`}
+      </div></div>`;
+  cuerpo.querySelectorAll('[data-op]').forEach(b => b.onclick = e => {
+    if (e.target.closest('[data-regla]')) return;
+    const o = ops.find(x => x.id === b.dataset.op);
+    if (o) hacer(o.fn, { cerrar: o.cerrar !== false });
+    if (o && o.cerrar === false) repintarHoja();
+  });
+  const fb = cuerpo.querySelector('[data-ficha]'); if (fb) fb.onclick = () => abrirFicha(c);
+}
+
+/* ---------- carta de la mano ---------- */
+function abrirCartaMano(p, i) {
+  const n = S.hand[p][i];
+  if (n == null) return;
+  const c = cardByName(n);
+  abrirHoja(`${esc(c ? c.n : n)} ${c ? manaHTML(c.mc) : ''}`, cuerpo => {
+    const ops = [];
+    const quien = p === 'you' ? '' : ' (oponente)';
+    const tierra = c && isType(c, 'land');
+    const objetivo = c && needsTarget(c) && !tierra;
+    if (tierra) ops.push({ id: 'jugar', titulo: 'Jugar la tierra' + quien, v: probar(() => actLand(p, n)), pri: true, fn: () => actLand(p, n) });
+    else ops.push({ id: 'lanzar', titulo: 'Lanzar' + quien, v: probar(() => actCast(p, n, {})), pri: true,
+      fn: () => actCast(p, n, { targets: (($('#objetivos') || {}).value || '').trim() }) });
+    ops.push({ id: 'campo', grupo: 'Ajustes del tablero', titulo: 'Ponerla en el campo sin lanzarla', sub: 'Para efectos que la ponen en juego directamente', fn: () => moverDeMano(p, n, 'bf') });
+    ops.push({ id: 'desc', titulo: 'Descartar', sub: 'Va al cementerio', fn: () => moverDeMano(p, n, 'gy') });
+    ops.push({ id: 'exil', titulo: 'Exiliar', fn: () => moverDeMano(p, n, 'ex') });
+    ops.push({ id: 'quitar', titulo: 'Quitar de la mano', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.hand[p].splice(S.hand[p].indexOf(n), 1); } });
+    pintarConOpciones(cuerpo, c, n, ops, {
+      arriba: objetivo ? `<label class="campo-et" for="objetivos">Objetivos (se eligen al lanzar, CR 601.2c)</label><input id="objetivos" placeholder="Ej.: la criatura del oponente" style="margin-bottom:10px">` : '',
+    });
+  }, { nueva: true });
+}
+
+/* ---------- zona de mando ---------- */
+function abrirMando(p) {
+  const n = S.commander[p], c = cardByName(n);
+  abrirHoja(`${esc(n)} · zona de mando`, cuerpo => {
+    pintarConOpciones(cuerpo, c, n, [
+      { id: 'cmd', titulo: `Lanzar desde la zona de mando${S.cmdCast[p] ? ` (+{${S.cmdCast[p] * 2}} de impuesto)` : ''}`, v: probar(() => actCastCommander(p)), pri: true, fn: () => actCastCommander(p) },
+      { id: 'cero', grupo: 'Ajustes', titulo: 'Reiniciar el impuesto de comandante', sub: `Lanzado ${S.cmdCast[p]} vez/veces desde la zona de mando (CR 903.8)`, fn: () => { S.cmdCast[p] = 0; } },
+    ]);
+  }, { nueva: true });
+}
+
+/* ---------- permanente (o grupo de permanentes iguales) ---------- */
+function abrirPermanente(ids) {
+  const grupo = ids.map(buscarPerm).filter(Boolean);
+  if (!grupo.length) return;
+  const q = grupo[0], p = q.ctrl, c = q.card, n = grupo.length;
+  abrirHoja(`${esc(q.name)}${n > 1 ? ` ×${n}` : ''} ${c ? manaHTML(c.mc) : ''}`, cuerpo => {
+    const vivos = ids.map(buscarPerm).filter(Boolean);
+    if (!vivos.length) return cerrarHoja();
+    const q1 = vivos[0];
+    const ops = [];
+    const criatura = isType(c, 'creature');
+    // combate
+    if (step().k === 'attack' && p === S.active && criatura) {
+      const libres = vivos.filter(x => !MESA.atacantes.has(x.id));
+      if (libres.length) {
+        ops.push({ id: 'at1', titulo: n > 1 ? 'Atacar con una' : 'Atacar con esta', v: probar(() => actAttack([libres[0].id])), pri: true, fn: () => MESA.atacantes.add(libres[0].id), sub: 'Se declara con «Declarar atacantes» en la barra de abajo' });
+        if (libres.length > 1) ops.push({ id: 'atN', titulo: `Atacar con todas (${libres.length})`, v: probar(() => actAttack(libres.map(x => x.id))), fn: () => libres.forEach(x => MESA.atacantes.add(x.id)) });
+      } else ops.push({ id: 'noat', titulo: 'No atacar', fn: () => vivos.forEach(x => MESA.atacantes.delete(x.id)) });
+    }
+    if (step().k === 'block' && p !== S.active && criatura) {
+      const atacantes = S.bf[S.active].filter(x => x.attacking);
+      const libre = vivos.find(x => !MESA.bloqueos.some(b => b[0] === x.id));
+      if (libre) for (const a of atacantes)
+        ops.push({ id: 'bl' + a.id, titulo: `Bloquear a ${esc(a.name)}`, v: probar(() => actBlock([[libre.id, a.id]])), pri: true, fn: () => MESA.bloqueos.push([libre.id, a.id]) });
+      if (vivos.some(x => MESA.bloqueos.some(b => b[0] === x.id))) ops.push({ id: 'nobl', titulo: 'Quitar el bloqueo', fn: () => { MESA.bloqueos = MESA.bloqueos.filter(b => !ids.includes(b[0])); } });
+      if (!atacantes.length) ops.push({ id: 'sinat', titulo: 'No hay atacantes declarados', sub: 'Primero el jugador activo declara atacantes (CR 508.1)', fn: () => {} });
+    }
+    // habilidades activadas
+    const habs = habilidadesActivadas(c);
+    habs.forEach((h, k) => {
+      const v = probar(() => activarHabilidad(p, q1.id, h));
+      ops.push({ id: 'h' + k, grupo: k === 0 ? 'Habilidades' : '', titulo: `${h.tipo === 'mana' ? 'Maná: ' : h.tipo === 'loyalty' ? 'Lealtad: ' : 'Activar: '}${esc(h.texto.length > 90 ? h.texto.slice(0, 88) + '…' : h.texto)}`,
+        v, fn: () => activarHabilidad(p, q1.id, h), sub: h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '' });
+    });
+    // estado
+    const girados = vivos.filter(x => x.tapped).length;
+    ops.push({ id: 'gir', grupo: 'Ajustes del tablero', titulo: q1.tapped ? 'Enderezar' : 'Girar', fn: () => girar(q1.id) });
+    if (n > 1) ops.push({ id: 'girN', titulo: girados === n ? `Enderezar las ${n}` : `Girar las ${n}`, fn: () => vivos.forEach(x => girar(x.id, girados !== n)) });
+    if (q1.sick && criatura) ops.push({ id: 'mareo', titulo: 'Quitar el mareo de invocación', sub: 'Si ya estaba desde el inicio de tu turno (CR 302.6)', fn: () => vivos.forEach(x => { x.sick = false; }) });
+    // cambios de zona
+    ops.push({ id: 'muere', titulo: n > 1 ? 'Una muere / al cementerio' : 'Muere / al cementerio', sub: 'Dispara los «cuando muere»', fn: () => moverPermanente(q1.id, 'gy') });
+    if (n > 1) ops.push({ id: 'mueN', titulo: `Todas al cementerio (${n})`, fn: () => vivos.forEach(x => moverPermanente(x.id, 'gy')) });
+    ops.push({ id: 'exi', titulo: 'Exiliar', fn: () => moverPermanente(q1.id, 'ex') });
+    ops.push({ id: 'mano', titulo: 'Devolver a la mano', fn: () => moverPermanente(q1.id, 'hand') });
+    if (fmt().cmd && S.commander[p] && norm(S.commander[p]) === norm(q1.name))
+      ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
+    ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); } });
+    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? 'con mareo' : '', q1.token ? 'ficha' : '', `controla ${pname(p)}`].filter(Boolean).join(' · ');
+    pintarConOpciones(cuerpo, c, q1.name, ops, { arriba: `<div class="chica muted" style="margin-bottom:8px">${esc(estado)}</div>` });
+  }, { nueva: true });
+}
+
+/* ---------- objeto de la pila ---------- */
+function abrirObjeto(id) {
+  const o = S.stack.find(x => x.id === id);
+  if (!o) return;
+  const titulo = o.kind === 'spell' ? o.name : (o.card ? o.card.n : o.name);
+  abrirHoja(`${o.kind === 'spell' ? 'Hechizo' : 'Disparo'}: ${esc(titulo)}`, cuerpo => {
+    const ob = S.stack.find(x => x.id === id);
+    if (!ob) return cerrarHoja();
+    const i = S.stack.indexOf(ob), tope = i === S.stack.length - 1;
+    const ops = [];
+    if (tope) ops.push({ id: 'res', titulo: 'Resolver (nadie responde)', pri: true, sub: `Ronda completa de ${passesNeeded()} pases (CR 117.4)`, fn: () => actNoResponse() });
+    if (ob.optional) ops.push({ id: 'pay', titulo: ob.pay ? `No pagar ${esc(ob.cost || 'el coste')}` : `Pagar ${esc(ob.cost || 'el coste')}`, sub: 'La decisión se toma al resolver (CR 603.3)', cerrar: false, fn: () => { ob.pay = !ob.pay; } });
+    if (!tope) ops.push({ id: 'sube', titulo: 'Subir una posición', sub: 'Solo vale entre disparos que fueron a la pila a la vez (CR 603.3b)', cerrar: false, fn: () => moverEnPila(id, 1) });
+    if (i > 0) ops.push({ id: 'baja', titulo: 'Bajar una posición', cerrar: false, fn: () => moverEnPila(id, -1) });
+    ops.push({ id: 'cont', titulo: ob.kind === 'spell' ? 'Contrarrestar' : 'Contrarrestar la habilidad', fn: () => quitarDeLaPila(id) });
+    const info = `<div class="chica muted" style="margin-bottom:8px">${tope ? 'En el tope: se resuelve primero' : `Posición ${S.stack.length - i} desde arriba`} · controla ${esc(pname(ob.ctrl))}${ob.isCopy ? ' · es una copia' : ''}</div>
+      ${ob.kind !== 'spell' ? `<div class="panel" style="padding:12px"><div class="chica muted">${esc(ob.name.split(' — ')[1] || '')}</div><div>${esc(ob.effect || '')}</div></div>` : ''}`;
+    pintarConOpciones(cuerpo, ob.card, ob.name, ops, { arriba: info });
+  }, { nueva: true });
+}
+
+/* ---------- cementerio y exilio ---------- */
+function abrirZona(p, zona) {
+  abrirHoja(`${zona === 'gy' ? 'Cementerio' : 'Exilio'} de ${esc(p === 'you' ? 'ti' : pname(p))}`, cuerpo => {
+    const lista = S[zona][p];
+    if (!lista.length) { cuerpo.innerHTML = '<div class="vacio">Vacío.</div>'; return; }
+    cuerpo.innerHTML = `<div class="busca-res">${lista.map((n, i) => `<div class="it">${cartaHTML(cardByName(n), { nombre: n, attrs: `data-carta-nombre="${esc(n)}"` })}
+      <div class="nm">${esc(n)}</div><div class="bt"><button class="btn sec" data-a="hand" data-i="${i}">A la mano</button><button class="btn sec" data-a="bf" data-i="${i}">Al campo</button></div></div>`).join('')}</div>`;
+    cuerpo.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { hacer(() => moverDeZona(p, zona, +b.dataset.i, b.dataset.a), { cerrar: false }); repintarHoja(); });
+  }, { nueva: true });
+}
+
+/* ---------- agregar cartas (desde el mazo o desde toda la base) ---------- */
+function abrirAgregar(p, { soloMazo = false } = {}) {
+  let q = '';
+  abrirHoja(`Agregar cartas · ${p === 'you' ? 'Tú' : esc(pname(p))}`, cuerpo => {
+    const mz = mazoEnMesa(p);
+    cuerpo.innerHTML = `<input type="search" id="agQ" placeholder="${mz ? 'Filtra tu mazo o busca cualquier carta' : 'Busca cualquier carta (nombre en inglés)'}" value="${esc(q)}" autocomplete="off">
+      ${mz ? '' : `<p class="chica muted" style="margin:8px 0 0">Consejo: carga tu mazo en <b>Mazos</b> y elige «Usar en la mesa» para tenerlo aquí a mano.</p>`}
+      <div id="agRes"></div>`;
+    const inp = cuerpo.querySelector('#agQ');
+    const pintar = () => {
+      q = inp.value.trim();
+      const nq = norm(q);
+      let h = '';
+      if (mz) {
+        const deMazo = [...mz.cmd.map(card => ({ qty: 1, card, cmd: true })), ...mz.main].filter(x => !nq || norm(x.card.n).includes(nq));
+        h += `<h3>${esc(mz.mazo.nombre)} · ${deMazo.length} carta${deMazo.length === 1 ? '' : 's'}</h3>` + (deMazo.length ? `<div class="busca-res">${deMazo.slice(0, 160).map(itemAgregar).join('')}</div>` : '<div class="vacio">Ninguna carta del mazo coincide.</div>');
+      }
+      if (!soloMazo && nq.length >= 2) {
+        const res = searchCards(q, 36);
+        h += `<h3>En toda la base</h3>` + (res.length ? `<div class="busca-res">${res.map(card => itemAgregar({ card })).join('')}</div>` : '<div class="vacio">Sin resultados. Prueba con el nombre en inglés.</div>');
+      } else if (!mz) h += '<div class="vacio">Escribe al menos dos letras.</div>';
+      cuerpo.querySelector('#agRes').innerHTML = h;
+      cuerpo.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => {
+        const n = b.dataset.n, dest = b.dataset.ag;
+        hacer(() => (dest === 'bf' ? agregarAlCampo(p, n) : agregarAMano(p, n)), { cerrar: false });
+        aviso(`${n} → ${dest === 'bf' ? 'campo' : 'mano'}`);
+      });
+    };
+    const itemAgregar = x => `<div class="it">${cartaHTML(x.card, { attrs: `data-carta-nombre="${esc(x.card.n)}"` })}
+      <div class="nm">${x.qty > 1 ? `<b>${x.qty}×</b> ` : ''}${esc(x.card.n)}${x.cmd ? ' · comandante' : ''}</div>
+      <div class="bt"><button class="btn sec" data-ag="hand" data-n="${esc(x.card.n)}">Mano</button><button class="btn sec" data-ag="bf" data-n="${esc(x.card.n)}">Campo</button></div></div>`;
+    inp.oninput = debounce(pintar, 160);
+    pintar();
+    if (!esMovil()) inp.focus();
+  }, { nueva: true });
+}
+
+/* ---------- alguien responde ---------- */
+function abrirResponder() {
+  abrirHoja('¿Quién quiere responder?', cuerpo => {
+    cuerpo.innerHTML = `<p class="sub chica">Quien responde recibe la prioridad. Lo que haga irá encima en la pila y se resolverá antes (CR 608.1). Después usa su mano o sus permanentes como siempre.</p>
+      <div class="opciones">${seatList().map(s => opcionHTML('r' + s, esc(pname(s)), { sub: s === S.priority ? 'Tiene la prioridad ahora' : '' })).join('')}</div>`;
+    cuerpo.querySelectorAll('[data-op]').forEach(b => b.onclick = () => hacer(() => {
+      const w = b.dataset.op.slice(1);
+      S.priority = (w === 'you' || w === 'opp') ? w : 'opp'; S.passes = 0;
+      push(`${pname(w)} quiere responder: recibe la prioridad`, 'note', [
+        F('note', 'Al responder, la ronda de pases vuelve a empezar', '117.4', 'Cualquier objeto nuevo en la pila obliga a que todos vuelvan a pasar en sucesión.'),
+        F('note', 'Su respuesta irá encima en la pila y se resolverá antes', '608.1'),
+      ]);
+    }));
+  }, { nueva: true });
+}
+
+/* ---------- ficha de carta: texto, legalidad y rulings ---------- */
+function abrirFicha(c, { nueva = false } = {}) {
+  abrirHoja(`${esc(c.n)} ${manaHTML(c.mc)}`, cuerpo => {
+    const FMT = { standard: 'Estándar', pioneer: 'Pioneer', modern: 'Modern', legacy: 'Legacy', vintage: 'Vintage', commander: 'Commander', pauper: 'Pauper', brawl: 'Brawl' };
+    const src = imgURL(c, 'normal');
+    const rulingsHTML = () => {
+      if (!DB.rulingsListos) return '<div class="vacio">Cargando los rulings oficiales…</div>';
+      const rl = DB.rulings[c.o] || [];
+      return rl.length ? rl.map(r => `<div class="ruling"><div class="d">${esc(r[0])}</div>${esc(r[1])}</div>`).join('') : '<div class="vacio">Esta carta no tiene rulings publicados.</div>';
+    };
+    cuerpo.innerHTML = `<div class="ficha"><div>${src ? `<img class="img" src="${src}" alt="" onerror="this.classList.add('sinimg')">` : ''}</div>
+      <div><div class="tl">${esc(c.tl || '')}</div><div class="texto">${esc(fullText(c))}</div>${ptOf(c) ? `<div class="pt">${esc(ptOf(c))}</div>` : ''}
+      <h3>Legalidad</h3><div class="legal">${Object.keys(FMT).map(f => `<span class="chip ${(c.lg || []).includes(f) ? 'si' : 'no'}">${FMT[f]}</span>`).join('')}</div>
+      ${keywordNotes(c).replace(/<span class="rref" data-rule="([^"]+)">[^<]*<\/span>/g, (_, r) => reglaHTML(r)).replace(/<h3>/, '<h3>')}
+      <h3>Rulings oficiales</h3><div id="fRulings">${rulingsHTML()}</div></div></div>`;
+    if (!DB.rulingsListos) cargarRulings().then(() => { const b = cuerpo.querySelector('#fRulings'); if (b) b.innerHTML = rulingsHTML(); })
+      .catch(() => { const b = cuerpo.querySelector('#fRulings'); if (b) b.innerHTML = '<div class="vacio">No se pudieron descargar los rulings (¿sin conexión?).</div>'; });
+  }, { nueva });
+}
+
+/* ---------- una regla del reglamento ---------- */
+function abrirRegla(n) {
+  const r = DB.ruleByN.get(n) || DB.ruleByN.get(n.replace(/[a-z]$/, '')) || DB.ruleByN.get(n.split('.')[0] + '.');
+  const nueva = $('#hoja').hidden;
+  abrirHoja(`Regla ${esc(n)}`, cuerpo => {
+    if (!r) { cuerpo.innerHTML = `<div class="vacio">No encontré la regla ${esc(n)}.</div>`; return; }
+    const base = r.n.replace(/\.$/, '');
+    const hijas = DB.rules.filter(x => x.n !== r.n && x.n.startsWith(base) && /^[a-z]$/.test(x.n.slice(base.length))).slice(0, 14);
+    const padre = /[a-z]$/.test(r.n) ? DB.ruleByN.get(r.n.slice(0, -1)) : null;
+    cuerpo.innerHTML = (padre ? ruleHTML(padre) : '') + ruleHTML(r).replace('class="rule"', 'class="rule hi"') + hijas.map(x => ruleHTML(x)).join('') +
+      `<div class="fila"><button class="btn sec" id="enReglamento">Abrir en el reglamento completo</button></div>
+       <p class="chica muted">Comprehensive Rules vigentes al ${esc(DB.crVersion || '')}. El texto oficial está en inglés.</p>`;
+    cuerpo.querySelector('#enReglamento').onclick = () => { cerrarHoja(); irARegla(r.n.replace(/\.$/, '')); };
+  }, { nueva });
+}
+
+/* ---------- partida: formato, mesa, ejemplo, reinicio, exportar ---------- */
+function abrirPartida() {
+  let confirmar = false;
+  abrirHoja('Partida', cuerpo => {
+    const f = fmt();
+    cuerpo.innerHTML = `
+      <div class="fila">
+        <div><label class="campo-et" for="pFmt">Formato</label><select id="pFmt">${Object.entries(FORMATS).map(([k, x]) => `<option value="${k}" ${k === S.fmt ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></div>
+        <div><label class="campo-et" for="pSeats">Jugadores</label><select id="pSeats">${[2, 3, 4].map(n => `<option ${n === S.seats ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      </div>
+      ${f.rules.length ? `<div style="margin:6px 0 10px">${f.rules.map(([r, d]) => `<div class="find note"><span class="s">·</span>${esc(d)} ${reglaHTML(r)}</div>`).join('')}</div>` : ''}
+      ${S.seats > 2 ? `<h3>Vidas de los demás oponentes</h3><div class="fila">${seatList().slice(2).map(s => `<label class="chica">${esc(pname(s))} <input type="number" data-vo="${s}" value="${S.life[s]}" style="width:80px"></label>`).join('')}</div>` : ''}
+      ${f.cmd ? `<h3>Commander</h3>
+        <div class="fila"><div class="crece"><label class="campo-et" for="pCmdYou">Tu comandante</label><input id="pCmdYou" value="${esc(S.commander.you)}" placeholder="Nombre en inglés"></div>
+        <div class="crece"><label class="campo-et" for="pCmdOpp">Comandante del oponente</label><input id="pCmdOpp" value="${esc(S.commander.opp)}" placeholder="Nombre en inglés"></div></div>
+        <div class="chica muted">Daño de combate de tu comandante a cada oponente (21 hace perder, CR 903.10a):</div>
+        <div class="fila">${seatList().slice(1).map(s => `<label class="chica">${esc(pname(s))} <input type="number" data-cd="${s}" value="${S.cmdDmg[s]}" style="width:80px"> /21</label>`).join('')}</div>` : ''}
+      <h3>Opciones</h3>
+      <label class="fila chica"><input type="checkbox" id="pTrig" style="width:20px;height:20px" ${S.autoTriggers ? 'checked' : ''}> Detectar disparos automáticamente al lanzar, entrar, atacar y cambiar de paso</label>
+      <label class="fila chica"><input type="checkbox" id="pAgr" style="width:20px;height:20px" ${S.grouped ? 'checked' : ''}> Juntar permanentes iguales en una sola carta con su número (×7)</label>
+      <h3>Acciones</h3>
+      <div class="fila">
+        <button class="btn" id="pSBA">Comprobar acciones basadas en estado</button>
+        <button class="btn" id="pEjemplo">Cargar el ejemplo de Ulalek</button>
+        <button class="btn" id="pExport">Copiar el escenario en texto</button>
+        <button class="btn peligro" id="pReset">${confirmar ? 'Toca otra vez para vaciar la mesa' : 'Empezar de cero'}</button>
+      </div>
+      <textarea id="pExportTxt" rows="8" hidden></textarea>
+      <p class="chica muted">«Copiar el escenario» arma un resumen en texto para pegarlo en una conversación con Claude y pedir una segunda opinión sobre la línea de juego.</p>`;
+    cuerpo.querySelector('#pFmt').onchange = e => { hacer(() => applyFormat(e.target.value), { cerrar: false }); repintarHoja(); };
+    cuerpo.querySelector('#pSeats').onchange = e => { hacer(() => { S.seats = +e.target.value; push(`Mesa de ${S.seats} jugadores`, 'note', [F('note', `Ahora hacen falta ${passesNeeded()} pases consecutivos para resolver`, '117.4', 'Todos los jugadores deben pasar la prioridad en sucesión.')]); }, { cerrar: false }); repintarHoja(); };
+    cuerpo.querySelectorAll('[data-vo]').forEach(i => i.onchange = () => hacer(() => { S.life[i.dataset.vo] = +i.value || 0; }, { cerrar: false }));
+    cuerpo.querySelectorAll('[data-cd]').forEach(i => i.onchange = () => hacer(() => { S.cmdDmg[i.dataset.cd] = +i.value || 0; }, { cerrar: false }));
+    const cmdIn = (id, p) => { const i = cuerpo.querySelector(id); if (i) i.onchange = () => { const c = cardByName(i.value.trim()); hacer(() => { S.commander[p] = c ? c.n : i.value.trim(); }, { cerrar: false }); if (!c && i.value.trim()) aviso('No encuentro esa carta: revisa el nombre en inglés', 'err'); }; };
+    cmdIn('#pCmdYou', 'you'); cmdIn('#pCmdOpp', 'opp');
+    cuerpo.querySelector('#pTrig').onchange = e => { S.autoTriggers = e.target.checked; guardarMesa(); };
+    cuerpo.querySelector('#pAgr').onchange = e => { S.grouped = e.target.checked; renderAll(); };
+    cuerpo.querySelector('#pSBA').onclick = () => hacer(() => actSBA());
+    cuerpo.querySelector('#pEjemplo').onclick = () => { cerrarHoja(); cargarEjemplo('ulalek'); };
+    cuerpo.querySelector('#pExport').onclick = () => {
+      const txt = escenarioEnTexto();
+      const ta = cuerpo.querySelector('#pExportTxt');
+      ta.value = txt; ta.hidden = false; ta.select();
+      try { navigator.clipboard.writeText(txt).then(() => aviso('Escenario copiado'), () => aviso('Cópialo desde el cuadro de texto')); } catch (e) { aviso('Cópialo desde el cuadro de texto'); }
+    };
+    cuerpo.querySelector('#pReset').onclick = () => {
+      if (!confirmar) { confirmar = true; repintarHoja(); return; }
+      hacer(() => mesaNueva()); aviso('Mesa vacía. «Deshacer» la recupera.');
+    };
+  }, { nueva: true });
+}
+$('#btnPartida').onclick = () => abrirPartida();
+
+function escenarioEnTexto() {
+  const L = ['# Escenario de MTG para revisar', `Formato: ${fmt().n} · mesa de ${S.seats} jugadores`];
+  if (fmt().cmd) L.push(`Comandante: ${S.commander.you || '(sin designar)'} · lanzado ${S.cmdCast.you} vez/veces (impuesto +{${S.cmdCast.you * 2}})`);
+  L.push(`Turno ${S.turn} · jugador activo: ${pname(S.active)} · paso: ${step().n} (CR ${step().r})`);
+  L.push(`Vidas — ${seatList().map(s => pname(s) + ': ' + S.life[s]).join(' / ')}`);
+  for (const p of ['you', 'opp']) {
+    L.push(`\n## ${pname(p)}`, `Maná en reserva: ${S.pool[p] || '(nada)'}`);
+    const agg = new Map();
+    for (const q of S.bf[p]) {
+      const k = q.name + (q.token ? ' (ficha)' : '');
+      if (!agg.has(k)) agg.set(k, { n: 0, tap: 0, sick: 0, att: 0 });
+      const a = agg.get(k); a.n++; if (q.tapped) a.tap++; if (q.sick) a.sick++; if (q.attacking) a.att++;
+    }
+    L.push(`Campo de batalla: ${[...agg].map(([k, a]) => `${a.n > 1 ? a.n + '× ' : ''}${k}${a.tap ? ` [${a.tap} girado${a.tap > 1 ? 's' : ''}]` : ''}${a.sick ? ` [${a.sick} con mareo]` : ''}${a.att ? ` [${a.att} atacando]` : ''}`).join(', ') || '(vacío)'}`);
+    L.push(`Mano: ${S.hand[p].join(', ') || '(vacía)'}`, `Cementerio: ${S.gy[p].join(', ') || '(vacío)'}`, `Exilio: ${S.ex[p].join(', ') || '(vacío)'}`);
+  }
+  if (S.stack.length) { L.push('\n## Pila (de arriba hacia abajo)'); [...S.stack].reverse().forEach((o, i) => L.push(`${i + 1}. ${o.name}${o.isCopy ? ' [COPIA]' : ''}${o.kind === 'trigger' ? ' [disparo]' : ''} — ${pname(o.ctrl)}${o.targets ? ' → ' + o.targets : ''}${o.optional ? ` (opcional ${o.cost || ''}: ${o.pay ? 'paga' : 'no paga'})` : ''}`)); }
+  L.push('\n## Secuencia registrada');
+  S.log.forEach(e => {
+    L.push(`${e.n}. [${e.phase}] ${e.text} — ${{ err: 'ILEGAL', warn: 'DUDOSO', note: 'legal', ok: 'legal' }[e.lvl]}`);
+    e.findings.filter(f => f.lvl === 'err' || f.lvl === 'warn').forEach(f => L.push(`   · ${f.msg}${f.rule ? ' (CR ' + f.rule + ')' : ''}`));
+  });
+  const mz = mazoEnMesa('you');
+  if (mz) L.push(`\n## Mazo: ${mz.mazo.nombre}\n${[...mz.cmd.map(c => '1 ' + c.n + ' (comandante)'), ...mz.main.map(x => x.qty + ' ' + x.card.n)].join('\n')}`);
+  L.push('\n---\nPregunta: ¿la secuencia es correcta y había una línea de juego mejor?');
+  return L.join('\n');
+}
+
+/* =========================================================================
+   MAZOS
+   ========================================================================= */
+let MAZO_VISTO = null, BORRAR_PEND = null;
+function portadaDe(m) {
+  const leido = leerMazo(m.texto);
+  const c = leido.cmd[0] || (leido.main.find(x => !isType(x.card, 'land')) || leido.main[0] || {}).card;
+  return { leido, art: c ? imgURL(c, 'art_crop') : '' };
+}
+function renderMazos() {
+  const box = $('#listaMazos');
+  if (!MAZOS.lista.length) box.innerHTML = '<div class="panel"><p>Todavía no tienes mazos guardados. Importa uno a la derecha.</p></div>';
+  else box.innerHTML = MAZOS.lista.map(m => {
+    const { leido, art } = portadaDe(m);
+    const total = leido.main.reduce((s, x) => s + x.qty, 0) + leido.cmd.length;
+    const usa = ['you', 'opp'].filter(p => MAZOS.usados[p] === m.id).map(p => (p === 'you' ? 'Lo usas tú' : 'Lo usa el rival'));
+    return `<div class="mazo ${MAZO_VISTO === m.id ? 'sel' : ''}">
+      <span class="port" ${art ? `style="background-image:url('${art}')"` : ''}></span>
+      <div><div class="mn">${esc(m.nombre)}</div>
+        <div class="md">${esc((FORMATS[m.formato] || FORMATS.any).n)} · ${total} cartas${leido.cmd.length ? ' · ' + esc(leido.cmd.map(c => c.n).join(' + ')) : ''}${leido.bad.length ? ` · <span style="color:var(--warn)">${leido.bad.length} sin reconocer</span>` : ''}</div>
+        ${usa.length ? `<div class="usa">${usa.join(' · ')}</div>` : ''}
+        <div class="fila">
+          <button class="btn ${MAZOS.usados.you === m.id ? 'pri' : 'sec'} chico" data-usar="you" data-id="${m.id}">Usar en la mesa</button>
+          <button class="btn sec chico" data-usar="opp" data-id="${m.id}">Dárselo al rival</button>
+          <button class="btn sec chico" data-ver="${m.id}">Ver análisis</button>
+          <button class="btn sec chico peligro" data-borrar="${m.id}">${BORRAR_PEND === m.id ? '¿Seguro? Toca otra vez' : 'Borrar'}</button>
+        </div></div></div>`;
+  }).join('');
+  box.querySelectorAll('[data-usar]').forEach(b => b.onclick = () => usarMazo(b.dataset.usar, b.dataset.id));
+  box.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { MAZO_VISTO = b.dataset.ver; renderMazos(); $('#detalleMazo').scrollIntoView({ behavior: 'smooth' }); });
+  box.querySelectorAll('[data-borrar]').forEach(b => b.onclick = () => {
+    const id = b.dataset.borrar;
+    if (BORRAR_PEND !== id) { BORRAR_PEND = id; return renderMazos(); }
+    MAZOS.lista = MAZOS.lista.filter(x => x.id !== id);
+    for (const p of ['you', 'opp']) if (MAZOS.usados[p] === id) MAZOS.usados[p] = null;
+    if (MAZO_VISTO === id) MAZO_VISTO = null;
+    BORRAR_PEND = null; guardarMazos(); renderMazos(); renderAll();
+  });
+  renderDetalleMazo();
+}
+function usarMazo(p, id) {
+  const m = mazoPorId(id); if (!m) return;
+  MAZOS.usados[p] = id; guardarMazos();
+  const leido = leerMazo(m.texto);
+  hacer(() => {
+    if (p === 'you' && FORMATS[m.formato] && m.formato !== 'any' && m.formato !== S.fmt) applyFormat(m.formato);
+    if (leido.cmd[0]) S.commander[p] = leido.cmd[0].n;
+    push(`${pname(p)} usa el mazo «${m.nombre}»`, 'note', [F('note', 'Sus cartas aparecen primero en «+ Carta»', null, leido.cmd[0] && fmt().cmd ? `${leido.cmd[0].n} queda en la zona de mando.` : '')]);
+  }, { cerrar: false });
+  renderMazos();
+  aviso(p === 'you' ? `Usas «${m.nombre}». Ve a la mesa y toca «+ Carta».` : `El rival usa «${m.nombre}»`);
+}
+function renderDetalleMazo() {
+  const box = $('#detalleMazo');
+  const m = mazoPorId(MAZO_VISTO);
+  if (!m) { box.innerHTML = ''; return; }
+  const leido = leerMazo(m.texto);
+  const a = analizarMazo(leido, m.formato);
+  const max = Math.max(1, ...Object.values(a.curva));
+  const probl = a.problemas.length + a.ilegales.length;
+  box.innerHTML = `<div class="panel" style="margin-top:20px">
+    <div class="fila" style="justify-content:space-between;margin-top:0"><h2 style="margin:0">${esc(m.nombre)}</h2>
+      <select id="dmFmt">${Object.entries(FORMATS).map(([k, x]) => `<option value="${k}" ${k === m.formato ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></div>
+    <div class="stats">
+      <div class="stat"><div class="v">${a.total}</div><div class="l">Cartas</div></div>
+      <div class="stat"><div class="v">${a.lands}</div><div class="l">Tierras</div></div>
+      <div class="stat"><div class="v">${a.avg.toFixed(2)}</div><div class="l">Coste medio (sin tierras)</div></div>
+      <div class="stat"><div class="v">${a.ci.map(c => `<span class="pip ${c}">${c}</span>`).join('') || '—'}</div><div class="l">Identidad de color</div></div>
+      <div class="stat"><div class="v" style="color:${probl ? 'var(--err)' : 'var(--ok)'}">${m.formato === 'any' ? '—' : probl || '✓'}</div><div class="l">${m.formato === 'any' ? 'Sin formato' : 'Problemas'}</div></div>
+    </div>
+    ${a.problemas.map(([t, r]) => `<div class="find err"><span class="s">✕</span>${esc(t)} ${reglaHTML(r)}</div>`).join('')}
+    ${a.ilegales.length ? `<div class="find err"><span class="s">✕</span>No legales en ${esc(a.F0.n)}: ${esc(a.ilegales.map(c => c.n).join(', '))}</div>` : ''}
+    ${!probl && m.formato !== 'any' ? `<div class="find ok"><span class="s">✓</span>Construcción válida para ${esc(a.F0.n)}</div>` : ''}
+    ${leido.bad.length ? `<div class="find warn"><span class="s">!</span>No reconocidas: ${esc(leido.bad.map(b => b.name).join(' · '))}<span class="why">Revisa que el nombre esté en inglés tal como en la carta.</span></div>` : ''}
+    <h3>Curva de maná (sin tierras)</h3>
+    <div class="curva">${Object.keys(a.curva).map(k => `<div class="b"><em>${a.curva[k] || ''}</em><i style="height:${(a.curva[k] / max) * 100}%"></i><b>${k == 7 ? '7+' : k}</b></div>`).join('')}</div>
+    <h3>Lista · toca una carta para ver sus reglas</h3>
+    <div class="lista-mazo">${[...leido.cmd.map(card => ({ qty: 1, card, cmd: true })), ...leido.main].map(x => `<div data-carta-nombre="${esc(x.card.n)}"><b>${x.qty}</b><span>${esc(x.card.n)}${x.cmd ? ' <span class="chip">comandante</span>' : ''}</span>${manaHTML(x.card.mc)}</div>`).join('')}</div>
+    ${leido.side.length ? `<h3>Banquillo</h3><div class="lista-mazo">${leido.side.map(x => `<div data-carta-nombre="${esc(x.card.n)}"><b>${x.qty}</b><span>${esc(x.card.n)}</span>${manaHTML(x.card.mc)}</div>`).join('')}</div>` : ''}
+  </div>`;
+  box.querySelector('#dmFmt').onchange = e => { m.formato = e.target.value; guardarMazos(); renderMazos(); };
+}
+function vistaPreviaImport() {
+  const t = $('#mzTexto').value;
+  if (!t.trim()) { $('#mzVista').innerHTML = ''; return; }
+  const m = leerMazo(t);
+  const total = m.main.reduce((s, x) => s + x.qty, 0) + m.cmd.length;
+  $('#mzVista').innerHTML = `<div class="find ${m.bad.length ? 'warn' : 'ok'}"><span class="s">${m.bad.length ? '!' : '✓'}</span>
+    Reconozco ${total} carta${total === 1 ? '' : 's'}${m.cmd.length ? ` · comandante: <b>${esc(m.cmd.map(c => c.n).join(' + '))}</b>` : ''}${m.side.length ? ` · banquillo: ${m.side.reduce((s, x) => s + x.qty, 0)}` : ''} · leído como ${m.formato === 'csv' ? 'CSV' : 'texto'}
+    ${m.bad.length ? `<span class="why">No reconozco: ${esc(m.bad.slice(0, 12).map(b => b.name).join(' · '))}${m.bad.length > 12 ? '…' : ''}</span>` : ''}</div>
+    ${!m.cmd.length && total >= 95 ? '<div class="find note"><span class="s">i</span>Parece Commander pero no veo el comandante. Si tu lista no lo marca, escríbelo al principio bajo una línea «Commander».</div>' : ''}`;
+}
+$('#mzTexto').addEventListener('input', debounce(vistaPreviaImport, 250));
+$('#mzArchivo').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('#mzTexto').value = await f.text();
+  $('#mzArchivoNom').textContent = f.name;
+  if (!$('#mzNombre').value) $('#mzNombre').value = f.name.replace(/\.(txt|csv|dek|dck)$/i, '').replace(/[_-]+/g, ' ').trim();
+  vistaPreviaImport();
+};
+$('#mzGuardar').onclick = () => {
+  const t = $('#mzTexto').value;
+  if (!t.trim()) return aviso('Pega o sube una lista primero', 'err');
+  const leido = leerMazo(t);
+  if (!leido.main.length && !leido.cmd.length) return aviso('No reconocí ninguna carta en esa lista', 'err');
+  const m = nuevoMazo($('#mzNombre').value.trim(), t, $('#mzFormato').value || '');
+  $('#mzTexto').value = ''; $('#mzNombre').value = ''; $('#mzArchivoNom').textContent = ''; $('#mzVista').innerHTML = '';
+  MAZO_VISTO = m.id;
+  if (!MAZOS.usados.you) usarMazo('you', m.id); else renderMazos();
+  aviso(`Guardado «${m.nombre}»`);
+};
+
+/* =========================================================================
+   CONSULTA: cartas y reglamento
+   ========================================================================= */
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+function verConsulta(tab) {
+  $$('#consTabs button').forEach(b => b.classList.toggle('on', b.dataset.cons === tab));
+  $('#cons-cartas').hidden = tab !== 'cartas';
+  $('#cons-reglas').hidden = tab !== 'reglas';
+}
+$$('#consTabs button').forEach(b => b.onclick = () => verConsulta(b.dataset.cons));
+function renderSearch() {
+  const q = $('#cardQ').value.trim();
+  const res = searchCards(q, 120);
+  $('#cardCount').textContent = q ? `${res.length}${res.length >= 120 ? '+' : ''} resultado${res.length === 1 ? '' : 's'}` : '';
+  $('#cardResults').innerHTML = q ? (res.length ? res.map(c => cardHTML(c, q)).join('') : '<div class="vacio">Sin resultados.</div>')
+    : '<div class="vacio">Escribe un nombre o usa filtros: t: tipo · o: texto · c: color · cmc<=3 · kw: palabra clave · f: formato.</div>';
+}
+function renderRules() {
+  const q = $('#ruleQ').value.trim();
+  const res = searchRules(q, 300);
+  const glos = /^\d/.test(q) ? [] : searchGlossary(q, 6);
+  $('#ruleCount').textContent = q ? `${res.length}${res.length >= 300 ? '+' : ''} reglas` : '';
+  $('#ruleResults').innerHTML = q ? (glos.map(g => `<div class="rule"><span class="rn">Glosario</span><b>${esc(g.w)}</b><div class="rt">${markup(g.d, q)}</div></div>`).join('') + res.map(r => ruleHTML(r, q)).join('') || '<div class="vacio">Sin resultados.</div>')
+    : '<div class="vacio">Escribe un texto (en inglés: el reglamento oficial está en inglés) o un número de regla.</div>';
+}
+function irARegla(n) {
+  mostrarVista('consulta'); verConsulta('reglas');
+  $('#ruleQ').value = n; renderRules();
+  setTimeout(() => { const el = $('#r-' + CSS.escape(n)) || $('#r-' + CSS.escape(n + '.')); if (el) { el.classList.add('hi'); el.scrollIntoView({ block: 'center' }); } }, 40);
+}
+$('#cardQ').addEventListener('input', debounce(renderSearch, 180));
+$('#ruleQ').addEventListener('input', debounce(renderRules, 180));
+$$('[data-ex]').forEach(b => b.onclick = () => { $('#cardQ').value = b.dataset.ex; renderSearch(); });
+$$('[data-rq]').forEach(b => b.onclick = () => { $('#ruleQ').value = b.dataset.rq; renderRules(); });
+$('#ruleResults').addEventListener('click', e => { const rn = e.target.closest('.rn'); if (rn && DB.ruleByN.has(rn.textContent)) abrirRegla(rn.textContent); });
+
+/* =========================================================================
+   ARRANQUE
+   ========================================================================= */
+(async function arrancar() {
+  if (window.SIN_ARRANQUE) return;                     // la página de pruebas arranca por su cuenta
+  const poner = (pct, msg) => { $('#arranqueBarra').style.width = pct + '%'; if (msg) $('#arranqueMsg').textContent = msg; };
+  cargarMazosGuardados();
+  try {
+    poner(4, 'Descargando el reglamento…');
+    indexarReglas(await bajarGz(RUTA_DATOS + 'reglas.json.gz'));
+    poner(10, 'Descargando las cartas…');
+    const cartas = await bajarGz(RUTA_DATOS + 'cartas.json.gz', (b, t) => poner(10 + 78 * Math.min(1, b / (t || 4.6e6)), `Descargando las cartas… ${(b / 1e6).toFixed(1)} MB`));
+    poner(90, `Ordenando ${cartas.length.toLocaleString('es')} cartas…`);
+    await new Promise(r => setTimeout(r, 0));
+    indexarCartas(cartas);
+    if (!cargarMesaGuardada()) mesaNueva();
+    $('#creditos').innerHTML = `${DB.cards.length.toLocaleString('es')} cartas y sus rulings, datos de <a href="https://scryfall.com" rel="noopener">Scryfall</a>. Comprehensive Rules vigentes al ${esc(DB.crVersion || '')}. Mesa de Jueces no es un producto oficial de Wizards of the Coast; Magic: The Gathering y sus cartas son propiedad de Wizards of the Coast.`;
+    renderAll(); renderSearch(); renderRules();
+    poner(100, 'Listo');
+    $('#arranque').hidden = true;
+    $('#app').hidden = false;
+    mostrarVista(location.hash.slice(1) || 'mesa');
+    renderTurno();
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  } catch (e) {
+    console.error(e);
+    $('#arranqueMsg').innerHTML = `<span class="error">${e.message === 'NO_DS'
+      ? 'Este navegador es muy antiguo para abrir la mesa. Usa Safari 16.4 o más nuevo, Chrome, Edge o Firefox.'
+      : 'No se pudo abrir la mesa: ' + esc(e.message) + '. Revisa la conexión y vuelve a cargar.'}</span>`;
+  }
+})();

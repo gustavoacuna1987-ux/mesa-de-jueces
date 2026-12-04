@@ -1,0 +1,242 @@
+/* =========================================================================
+   MOTOR DE HABILIDADES DISPARADAS
+   Lee el texto oracle de cada permanente, detecta qué se dispara con cada
+   evento y lo pone en la pila encima del objeto que lo causó (CR 603.3).
+   ========================================================================= */
+
+/* Quita el texto recordatorio entre paréntesis y separa en párrafos. */
+function paragraphs(card) {
+  return fullText(card)
+    .replace(/\([^)]*\)/g, ' ')
+    .split('\n')
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+/* Divide "Whenever X, Y" en condición y efecto. */
+function splitClause(par) {
+  const p = par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, '');   // quita "Landfall — "
+  const m = p.match(/^((?:whenever|when|at the beginning of)\b[^,]*(?:,[^,]*?)??),\s*(.+)$/i);
+  if (!m) return null;
+  return { cond: m[1].trim(), effect: m[2].trim(), raw: p };
+}
+function triggerClauses(card) {
+  if (!card) return [];
+  const out = [];
+  for (const par of paragraphs(card)) {
+    if (!/^(whenever|when|at the beginning of)\b/i.test(par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, ''))) continue;
+    const c = splitClause(par);
+    if (c) out.push(c);
+  }
+  return out;
+}
+
+/* ---------- ¿el hechizo encaja con el filtro del disparo? ---------- */
+const COLORW = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+const CARDTYPES = ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'planeswalker', 'land', 'battle', 'kindred'];
+
+function descriptorMatches(card, word) {
+  const w = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (!w || w === 'spell' || w === 'spells' || w === 'a' || w === 'an' || w === 'another' || w === 'other') return true;
+  const tl = norm(fullTypes(card));
+  const colors = card.c || '';
+  if (w === 'colorless') return !colors;
+  if (w === 'colored') return !!colors;
+  if (w === 'multicolored') return colors.length > 1;
+  if (w === 'monocolored') return colors.length === 1;
+  if (COLORW[w]) return colors.includes(COLORW[w]);
+  if (w.startsWith('non')) return !descriptorMatches(card, w.slice(3));
+  if (w === 'permanent') return !/instant|sorcery/.test(tl);
+  if (w === 'historic') return /legendary|artifact|saga/.test(tl);
+  if (CARDTYPES.includes(w) || w === 'legendary' || w === 'basic' || w === 'snow' || w === 'token') return tl.includes(w);
+  return tl.includes(w);                       // subtipo: Eldrazi, Goblin, Dragon…
+}
+/** Evalúa "an Eldrazi spell", "a colorless creature spell", "an instant or sorcery spell". */
+function spellMatchesFilter(card, filter) {
+  if (!card) return { ok: true, sure: false };
+  let f = filter.toLowerCase()
+    .replace(/\bfrom (your|anywhere)[^,]*/g, '')
+    .replace(/\bthis (turn|way)\b/g, '')
+    .replace(/\byour first\b/, '').replace(/\beach turn\b/, '')
+    .trim();
+  let sure = true;
+  if (/first spell|second spell|two or more|during (each|an) opponent|unless|if you/i.test(filter)) sure = false;
+
+  const mv = f.match(/mana value (\d+) or (greater|less)/);
+  if (mv) {
+    const n = +mv[1], greater = mv[2] === 'greater';
+    if (!(greater ? (card.cmc || 0) >= n : (card.cmc || 0) <= n)) return { ok: false, sure };
+    f = f.replace(/with mana value \d+ or (greater|less)/, '');
+  }
+  f = f.replace(/\bspells?\b/g, ' ').replace(/\bwith\b[\s\S]*$/, '').trim();
+  if (!f) return { ok: true, sure };
+
+  // grupos separados por "or" → basta con que uno encaje
+  for (const group of f.split(/\s+or\s+/)) {
+    const words = group.split(/\s+/).filter(w => !['a', 'an', 'the', 'another', 'other', 'any'].includes(w));
+    if (!words.length) return { ok: true, sure };
+    if (words.every(w => descriptorMatches(card, w))) return { ok: true, sure };
+  }
+  return { ok: false, sure };
+}
+
+/* ---------- ¿quién? ---------- */
+function whoMatches(who, evCtrl, srcCtrl) {
+  who = (who || '').toLowerCase().trim();
+  if (!who || who === 'a player' || who === 'each player' || who === 'any player') return true;
+  if (who === 'you') return evCtrl === srcCtrl;
+  if (/opponent/.test(who) || who === 'another player') return evCtrl !== srcCtrl;
+  return true;
+}
+
+/* ---------- emparejar condición con evento ---------- */
+function condMatches(cond, ev, src) {
+  const c = cond.toLowerCase();
+  const selfNames = [norm(src.name), 'this creature', 'this permanent', 'this artifact', 'this enchantment', 'this land', 'this'];
+  const isSelf = txt => selfNames.some(n => n && norm(txt).includes(n));
+
+  if (ev.type === 'cast') {
+    const m = c.match(/when(?:ever)?\s+(you|an opponent|another player|a player|each player|one or more opponents)\s+casts?\s+(.+)$/);
+    if (!m) return null;
+    if (!whoMatches(m[1], ev.ctrl, src.ctrl)) return null;
+    const r = spellMatchesFilter(ev.card, m[2]);
+    return r.ok ? { sure: r.sure } : null;
+  }
+  if (ev.type === 'etb') {
+    if (!/enters/.test(c)) return null;
+    const isSelfTrigger = /^when\b/.test(c) && isSelf(cond);
+    if (isSelfTrigger) return ev.perm.id === src.id ? { sure: true } : null;
+    if (ev.perm.id === src.id && /another/.test(c)) return null;
+    const m = c.match(/when(?:ever)?\s+(?:another\s+)?(.+?)\s+enters/);
+    if (!m) return null;
+    let subj = m[1].replace(/\bunder your control\b/, '').trim();
+    const yours = /you control/.test(subj);
+    subj = subj.replace(/\byou control\b/, '').replace(/\ban opponent controls\b/, '').trim();
+    if (yours && ev.perm.ctrl !== src.ctrl) return null;
+    if (/opponent controls/.test(m[1]) && ev.perm.ctrl === src.ctrl) return null;
+    // TODAS las palabras del sujeto deben encajar: "colorless creature", "Eldrazi creature",
+    // "artifact creature"… (antes solo se comprobaba la última y colaba cualquier color)
+    const words = subj.split(/\s+/).filter(w => w && !['a', 'an', 'the', 'any', 'one', 'or', 'more'].includes(w));
+    if (!words.length) return { sure: true };
+    if (words.every(w => descriptorMatches(ev.perm.card, w))) return { sure: !/one or more/.test(c) };
+    return null;
+  }
+  if (ev.type === 'attack') {
+    if (!/attacks?\b/.test(c) || !/when/.test(c)) return null;
+    if (isSelf(cond)) return ev.perms.some(p => p.id === src.id) ? { sure: true } : null;
+    const yours = /you control/.test(c);
+    if (yours && ev.ctrl !== src.ctrl) return null;
+    if (/creature|creatures/.test(c)) return ev.perms.length ? { sure: true } : null;
+    return null;
+  }
+  if (ev.type === 'step') {
+    if (!/at the beginning of/.test(c)) return null;
+    if (!c.includes(ev.step)) return null;
+    if (/your (upkeep|end step|draw step|precombat|postcombat)/.test(c) && ev.player !== src.ctrl) return null;
+    if (/each opponent'?s?/.test(c) && ev.player === src.ctrl) return null;
+    return { sure: true };
+  }
+  if (ev.type === 'dies') {
+    if (!/dies|is put into a graveyard/.test(c)) return null;
+    if (isSelf(cond)) return ev.perm.id === src.id ? { sure: true } : null;
+    if (/you control/.test(c) && ev.perm.ctrl !== src.ctrl) return null;
+    return { sure: false };
+  }
+  return null;
+}
+
+/* ---------- qué hace el disparo ---------- */
+function analyseEffect(effect) {
+  const e = effect.toLowerCase();
+  const out = { optional: false, cost: '', copy: null };
+  const pay = effect.match(/you may pay ((?:\{[^}]+\})+)/i);
+  if (pay) { out.optional = true; out.cost = pay[1]; }
+  else if (/^you may\b/i.test(effect.trim())) out.optional = true;
+  if (/copy all other activated and triggered abilities you control/.test(e)) out.copyAbil = true;
+  if (/copy all spells you control/.test(e)) out.copy = 'allYourSpells';
+  else if (/copy (it|that spell|the spell)/.test(e)) out.copy = 'cause';
+  else if (/copy target (instant|sorcery|spell)/.test(e)) out.copy = 'target';
+  return out;
+}
+
+/* ---------- amplificadores: "that ability triggers an additional time" ---------- */
+function extraTriggers(trig, srcPerm) {
+  let extra = 0; const why = [];
+  for (const p of ['you', 'opp']) for (const q of S.bf[p]) {
+    const t = fullText(q.card).replace(/\([^)]*\)/g, '');
+    if (!/triggers? an additional time/i.test(t)) continue;
+    const cond = t.split(/triggers? an additional time/i)[0].toLowerCase();
+    if (/if a triggered ability of/.test(cond)) {
+      const colorless = /colorless/.test(cond);
+      const yours = /you control/.test(cond);
+      const another = /another/.test(cond);
+      if (yours && q.ctrl !== srcPerm.ctrl) continue;
+      if (colorless && (srcPerm.card && srcPerm.card.c)) continue;
+      // "…o OTRO permanente incoloro que controles": no se amplifica a sí misma
+      if (another && q.id === srcPerm.id) continue;
+      extra++; why.push(q.name);
+    }
+  }
+  return { extra, why };
+}
+
+/* =========================================================================
+   EMISIÓN DE EVENTOS
+   ========================================================================= */
+function collectTriggers(ev) {
+  const found = [];
+  const seats = ['you', 'opp'];
+  for (const p of seats) for (const src of S.bf[p]) {
+    if (!src.card) continue;
+    for (const cl of triggerClauses(src.card)) {
+      const m = condMatches(cl.cond, ev, src);
+      if (!m) continue;
+      const eff = analyseEffect(cl.effect);
+      const base = { src, ctrl: src.ctrl, cond: cl.cond, effect: cl.effect, sure: m.sure, ...eff };
+      const amp = extraTriggers(base, src);
+      found.push({ ...base, amp: amp.why });
+      for (let i = 0; i < amp.extra; i++) found.push({ ...base, amp: amp.why, isExtra: true });
+    }
+  }
+  // APNAP (CR 603.3b): primero el jugador activo, luego el resto.
+  found.sort((a, b) => (a.ctrl === S.active ? 0 : 1) - (b.ctrl === S.active ? 0 : 1));
+  return found;
+}
+
+/** Pone los disparos en la pila y los registra en la bitácora. */
+function fireTriggers(ev, causeId) {
+  if (!S.autoTriggers) return 0;
+  const trigs = collectTriggers(ev);
+  if (!trigs.length) return 0;
+  if (S.audit) {                                   // auditoría para el desglose del simulador
+    const base = trigs.filter(t => !t.isExtra), extra = trigs.filter(t => t.isExtra);
+    const esDano = t => /damage to each|each opponent loses/i.test(t.effect || '');
+    S.audit.push({
+      tipo: ev.type,
+      quien: ev.perm ? ev.perm.name : (ev.card ? ev.card.n : ''),
+      base: base.length, extra: extra.length,
+      dmgBase: base.filter(esDano).length, dmgExtra: extra.filter(esDano).length,
+      amp: [...new Set(trigs.flatMap(t => t.amp || []))],
+    });
+  }
+  for (const t of trigs) {
+    const obj = {
+      id: uid++, kind: 'trigger', name: `${t.src.name} — ${t.cond}`, card: t.src.card, ctrl: t.ctrl,
+      targets: '', effect: t.effect, optional: t.optional, cost: t.cost, pay: true,
+      copy: t.copy, copyAbil: t.copyAbil, causeId, srcPerm: t.src.id, auto: true,
+    };
+    S.stack.push(obj);
+    const f = [
+      F('note', `Se dispara por "${t.cond}"`, '603.2', 'El disparo es automático: ocurre en cuanto el evento sucede, aunque nadie lo anuncie.'),
+      F('note', 'Va a la pila encima del objeto que lo causó, así que se resolverá antes', '603.3', 'Se pone en la pila la próxima vez que un jugador recibiría prioridad.'),
+    ];
+    if (t.isExtra) f.push(F('note', `Disparo adicional generado por ${t.amp.join(', ')}`, '603.2', 'Un efecto de tu campo hace que esta habilidad se dispare una vez más.'));
+    if (t.optional) f.push(F('warn', `Es opcional${t.cost ? ` y cuesta ${t.cost}` : ''}: la decisión se toma AL RESOLVER, no ahora`, '603.3', 'Ponerla en la pila es obligatorio; pagar el coste es lo opcional.'));
+    if (t.copy) f.push(F('note', 'Este disparo crea copias de hechizos', '707.10', 'Una copia no se "lanza": no dispara habilidades de "cuando lanzas un hechizo".'));
+    if (!t.sure) f.push(F('warn', 'Condición compleja: confirma manualmente que se cumple', '603.2', 'El motor detectó el disparo pero su condición tiene matices (primer hechizo del turno, umbrales, etc.).'));
+    push(`⚡ Disparo: ${t.src.name} — ${t.cond}`, 'note', f);
+  }
+  S.passes = 0;
+  return trigs.length;
+}
+

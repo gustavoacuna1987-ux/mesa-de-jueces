@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mesa de Jueces</title>
+<meta name="description" content="Mesa de Magic: The Gathering que valida cada jugada contra el reglamento completo, con la pila, los disparos y el análisis del orden.">
+<meta name="theme-color" content="#101318">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="css/mesa.css">
+</head>
+<body>
+
+<div id="arranque">
+  <div class="marca grande">Mesa de <b>Jueces</b></div>
+  <div class="barra"><i id="arranqueBarra"></i></div>
+  <p id="arranqueMsg">Abriendo…</p>
+</div>
+
+<div id="app" hidden>
+  <header class="cab">
+    <div class="marca">Mesa de <b>Jueces</b></div>
+    <nav id="nav" class="nav">
+      <button data-v="mesa" class="on">Mesa</button>
+      <button data-v="mazos">Mazos</button>
+      <button data-v="consulta">Consulta</button>
+      <button data-v="ayuda">Ayuda</button>
+    </nav>
+    <button class="btn sec" id="btnPartida" title="Formato, jugadores, ejemplo y reinicio">Partida</button>
+  </header>
+
+  <main>
+    <!-- ================= MESA ================= -->
+    <section class="vista on" id="v-mesa">
+      <div class="turno" id="turno"></div>
+      <div class="mesa">
+        <div class="tapete" id="tapete">
+          <div class="jugador rival" id="j-opp"></div>
+          <div class="jugador tu" id="j-you"></div>
+        </div>
+        <aside class="lateral" id="lateral">
+          <div class="lat-cab">
+            <div class="seg" id="latTabs">
+              <button data-lat="pila" class="on">Pila <span class="cuenta" id="latPilaN">0</span></button>
+              <button data-lat="bitacora">Bitácora</button>
+            </div>
+            <button class="btn sec chico solo-movil" id="latCerrar">Cerrar</button>
+          </div>
+          <div id="veredicto" class="veredicto"></div>
+          <div class="lat-cuerpo">
+            <div id="panelPila"></div>
+            <div id="panelBitacora" hidden></div>
+          </div>
+        </aside>
+      </div>
+      <div class="acciones" id="acciones"></div>
+    </section>
+
+    <!-- ================= MAZOS ================= -->
+    <section class="vista" id="v-mazos">
+      <div class="pag">
+        <div class="dos">
+          <div>
+            <h1>Tus mazos</h1>
+            <p class="sub">Se guardan en este navegador. Elige cuál usas en la mesa: el tuyo y el del rival.</p>
+            <div id="listaMazos"></div>
+          </div>
+          <div class="panel">
+            <h2>Importar un mazo</h2>
+            <p class="sub chica">Desde <b>ManaBox</b>: abre el mazo, usa la opción de exportar o compartir como texto (o CSV) y pégalo aquí, o sube el archivo. También sirven listas de Moxfield, Arena o texto plano («4 Lightning Bolt»).</p>
+            <label class="campo-et">Lista</label>
+            <textarea id="mzTexto" rows="10" placeholder="Commander&#10;1 Ulalek, Fused Atrocity (MH3) 208&#10;&#10;Deck&#10;1 Echoes of Eternity (MH3) 4&#10;1 Sol Ring (C21) 263&#10;30 Wastes (OGW) 184"></textarea>
+            <div class="fila">
+              <label class="btn sec archivo">Subir archivo .txt o .csv<input type="file" id="mzArchivo" accept=".txt,.csv,.dek,.dck,text/plain,text/csv"></label>
+              <span class="muted chica" id="mzArchivoNom"></span>
+            </div>
+            <div class="fila">
+              <div class="crece"><label class="campo-et" for="mzNombre">Nombre</label><input id="mzNombre" placeholder="Se toma del comandante si lo dejas vacío"></div>
+              <div><label class="campo-et" for="mzFormato">Formato</label>
+                <select id="mzFormato">
+                  <option value="">Detectar</option>
+                  <option value="commander">Commander</option><option value="brawl">Brawl</option>
+                  <option value="standard">Estándar</option><option value="pioneer">Pioneer</option>
+                  <option value="modern">Modern</option><option value="legacy">Legacy</option>
+                  <option value="vintage">Vintage</option><option value="pauper">Pauper</option>
+                  <option value="any">Sin formato</option>
+                </select></div>
+            </div>
+            <div id="mzVista" class="chica"></div>
+            <div class="fila"><button class="btn pri" id="mzGuardar">Guardar mazo</button></div>
+          </div>
+        </div>
+        <div id="detalleMazo"></div>
+      </div>
+    </section>
+
+    <!-- ================= CONSULTA ================= -->
+    <section class="vista" id="v-consulta">
+      <div class="pag">
+        <div class="seg grande" id="consTabs">
+          <button data-cons="cartas" class="on">Cartas</button>
+          <button data-cons="reglas">Reglamento</button>
+        </div>
+        <div id="cons-cartas">
+          <input type="search" id="cardQ" placeholder="Buscar cartas: nombre, o filtros como  t:creature o:flying cmc<=2">
+          <div class="fila chips" id="cardEj">
+            <button class="chip-btn" data-ex='t:instant o:"counter target spell"'>contrahechizos</button>
+            <button class="chip-btn" data-ex="kw:flash t:creature cmc<=2">criaturas con destello</button>
+            <button class="chip-btn" data-ex="t:eldrazi o:cast">Eldrazi que disparan al lanzar</button>
+            <button class="chip-btn" data-ex='o:"split second"'>segundo dividido</button>
+          </div>
+          <div class="muted chica" id="cardCount"></div>
+          <div class="resultados" id="cardResults"></div>
+        </div>
+        <div id="cons-reglas" hidden>
+          <input type="search" id="ruleQ" placeholder="Buscar en el reglamento: texto o número (117, 608.2b)">
+          <div class="fila chips">
+            <button class="chip-btn" data-rq="117">117 Prioridad</button>
+            <button class="chip-btn" data-rq="601">601 Lanzar</button>
+            <button class="chip-btn" data-rq="603">603 Disparos</button>
+            <button class="chip-btn" data-rq="608">608 Resolver</button>
+            <button class="chip-btn" data-rq="704">704 Acciones basadas en estado</button>
+            <button class="chip-btn" data-rq="903">903 Commander</button>
+          </div>
+          <div class="muted chica" id="ruleCount"></div>
+          <div class="reglas" id="ruleResults"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= AYUDA ================= -->
+    <section class="vista" id="v-ayuda">
+      <div class="pag angosta">
+        <h1>Cómo se usa</h1>
+        <p class="sub">La mesa no adivina tu jugada: tú la haces y el motor la revisa contra el reglamento completo, citando la regla exacta.</p>
+        <div class="panel">
+          <h2>En tres pasos</h2>
+          <ol>
+            <li><b>Carga tu mazo</b> en «Mazos» (de ManaBox, Moxfield o texto) y elige «Usar en la mesa».</li>
+            <li><b>Arma el tablero</b>: el botón <b>+ Carta</b> de cada jugador pone cartas en la mano o en el campo.</li>
+            <li><b>Juega tocando cartas</b>: cada carta muestra lo que puedes hacer con ella ahora. Lo que no se puede aparece con la razón y la regla.</li>
+          </ol>
+        </div>
+        <div class="panel">
+          <h2>La pila</h2>
+          <p>Al lanzar, el motor lee el texto de tus permanentes y pone en la pila los disparos que corresponden, ya amplificados (por ejemplo, con Echoes of Eternity). <b>Nadie responde</b> resuelve el objeto de arriba tras la ronda completa de pases; <b>Vaciar la pila</b> resuelve todo de corrido.</p>
+          <p>Cuando hay varios disparos a la vez, tú eliges el orden (CR 603.3b). <b>Analizar el orden</b> prueba todos los órdenes posibles, te dice en qué puesto queda el tuyo y aplica el mejor a la mesa.</p>
+        </div>
+        <div class="panel">
+          <h2>Atajos de teclado</h2>
+          <p><span class="kbd">espacio</span> nadie responde · <span class="kbd">V</span> vaciar la pila · <span class="kbd">Z</span> deshacer · <span class="kbd">E</span> acciones basadas en estado · <span class="kbd">Esc</span> cerrar</p>
+        </div>
+        <div class="panel">
+          <h2>Límites honestos</h2>
+          <p>El motor razona sobre <b>timing, prioridad, pila, disparos y palabras clave</b>, y aplica efectos simples (daño a cada oponente, vidas, fichas). No ejecuta el texto completo de cada carta: lo que no entiende lo deja en tus manos y lo dice. Las imágenes vienen de Scryfall y necesitan internet; sin conexión las cartas se ven en texto.</p>
+        </div>
+        <p class="muted chica" id="creditos"></p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="hoja" class="hoja" hidden>
+  <div class="hoja-fondo" data-cerrar></div>
+  <div class="hoja-caja" role="dialog" aria-modal="true" aria-labelledby="hojaTitulo">
+    <div class="hoja-cab">
+      <button class="btn sec chico" id="hojaAtras" hidden>‹ Volver</button>
+      <h2 id="hojaTitulo"></h2>
+      <button class="btn sec chico" data-cerrar>Cerrar</button>
+    </div>
+    <div class="hoja-cuerpo" id="hojaCuerpo"></div>
+  </div>
+</div>
+<div id="avisos" aria-live="polite"></div>
+
+<script src="js/nucleo.js"></script>
+<script src="js/motor-reglas.js"></script>
+<script src="js/motor-disparos.js"></script>
+<script src="js/efectos.js"></script>
+<script src="js/simulador-pila.js"></script>
+<script src="js/mazos.js"></script>
+<script src="js/mesa-estado.js"></script>
+<script src="js/analisis-pila.js"></script>
+<script src="js/interfaz.js"></script>
+</body>
+</html>

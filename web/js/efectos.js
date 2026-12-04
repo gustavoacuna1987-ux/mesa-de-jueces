@@ -1,0 +1,94 @@
+/* =========================================================================
+   RESOLUCIÓN DE EFECTOS SIMPLES
+   Aplica automáticamente los efectos mecánicos e inequívocos (daño a cada
+   oponente, pérdida/ganancia de vidas, creación de fichas) para poder llevar
+   la cuenta de combos largos sin hacerlo a mano.
+   ========================================================================= */
+
+const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, ten: 10, x: 0 };
+const numOf = w => (/^\d+$/.test(w) ? +w : (NUMW[String(w).toLowerCase()] ?? 1));
+const COLORW2 = /\b(colorless|white|blue|black|red|green|multicolored)\b/gi;
+
+/** Lee el texto de un efecto y devuelve las acciones que sabemos ejecutar. */
+function parseEffects(text) {
+  const t = (text || '').replace(/\([^)]*\)/g, ' ');
+  const acts = [];
+  let m;
+
+  // daño / pérdida de vida a cada oponente
+  if ((m = t.match(/deals?\s+(\d+)\s+damage\s+to\s+each\s+(?:of\s+your\s+)?opponents?/i))) acts.push({ k: 'dmgOpp', n: +m[1] });
+  else if ((m = t.match(/each\s+opponent\s+loses\s+(\d+)\s+life/i))) acts.push({ k: 'dmgOpp', n: +m[1], loss: true });
+  if ((m = t.match(/deals?\s+(\d+)\s+damage\s+to\s+each\s+player/i))) acts.push({ k: 'dmgAll', n: +m[1] });
+  if ((m = t.match(/you\s+gain\s+(\d+)\s+life/i))) acts.push({ k: 'gain', n: +m[1] });
+  if ((m = t.match(/you\s+lose\s+(\d+)\s+life/i))) acts.push({ k: 'lose', n: +m[1] });
+  if ((m = t.match(/\bdraws?\s+(a|two|three|four|five|\d+)\s+cards?/i))) acts.push({ k: 'draw', n: numOf(m[1]) });
+
+  // fichas de criatura:  create a 0/1 colorless Eldrazi Spawn creature token
+  const re = /creates?\s+(a|an|one|two|three|four|five|\d+)\s+([\dX*+\-]+\/[\dX*+\-]+)\s+(.+?)\s+creature\s+tokens?/gi;
+  while ((m = re.exec(t))) {
+    const name = m[3].replace(COLORW2, '').replace(/\s*and\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    acts.push({ k: 'token', n: numOf(m[1]), pt: m[2], name, colorless: /colorless/i.test(m[3]) });
+  }
+  // fichas de artefacto conocidas
+  const re2 = /creates?\s+(a|an|one|two|three|four|five|\d+)\s+(Treasure|Clue|Food|Blood|Map|Powerstone)\s+tokens?/gi;
+  while ((m = re2.exec(t))) acts.push({ k: 'token', n: numOf(m[1]), pt: '', name: m[2], colorless: true });
+
+  return acts;
+}
+
+/** Construye la carta que representa a la ficha, usando la base si existe. */
+function tokenCard(a) {
+  const real = cardByName(a.name);
+  if (real && /token/i.test(real.tl || '')) return real;
+  const [p, tt] = (a.pt || '').split('/');
+  return { n: a.name, o: '', i: '', tl: `Token Creature — ${a.name}`, cmc: 0, ot: '', p, t: tt, c: a.colorless ? '' : '' };
+}
+
+/** Ejecuta los efectos de un objeto que se está resolviendo. Devuelve hallazgos. */
+/** De dónde salen los efectos que se ejecutan AL RESOLVERSE este objeto. */
+function effectSource(obj) {
+  if (obj.kind === 'trigger' || obj.kind === 'ability') return obj.effect || '';
+  if (!obj.card) return '';
+  // Un hechizo de permanente solo entra al campo: su texto son habilidades del
+  // permanente, no instrucciones que se ejecuten al resolver (CR 608.3a).
+  if (!isType(obj.card, 'instant') && !isType(obj.card, 'sorcery')) return '';
+  // Y dentro de un instantáneo/conjuro, descartar los párrafos que sean habilidades.
+  return fullText(obj.card).split('\n')
+    .filter(l => !/^\s*(whenever|when|at the beginning of)\b/i.test(l.replace(/^[A-Z][\w' -]{2,24}\s+—\s+/, '')))
+    .join('\n');
+}
+
+function applyEffects(obj) {
+  const src = effectSource(obj);
+  const acts = parseEffects(src);
+  const f = [];
+  if (!acts.length) return f;
+  const ctrl = obj.ctrl, opps = seatList().filter(s => s !== ctrl);
+  const born = [];
+
+  for (const a of acts) {
+    if (a.k === 'dmgOpp') {
+      for (const s of opps) { S.life[s] -= a.n; S.tally.dmg[s] = (S.tally.dmg[s] || 0) + a.n; }
+      f.push(F('ok', `${a.loss ? 'Cada oponente pierde' : 'Hace'} ${a.n} ${a.loss ? 'vida(s)' : 'de daño a cada oponente'} → ${opps.map(s => `${pname(s)} ${S.life[s]}`).join(', ')}`,
+        a.loss ? '119.3' : '120.3', `Acumulado en esta secuencia: ${S.tally.dmg[opps[0]] || 0} a cada oponente.`));
+    } else if (a.k === 'dmgAll') {
+      for (const s of seatList()) { S.life[s] -= a.n; if (s !== ctrl) S.tally.dmg[s] = (S.tally.dmg[s] || 0) + a.n; }
+      f.push(F('ok', `${a.n} de daño a cada jugador (incluido tú)`, '120.3'));
+    } else if (a.k === 'gain') { S.life[ctrl] += a.n; f.push(F('ok', `${pname(ctrl)} gana ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
+    else if (a.k === 'lose') { S.life[ctrl] -= a.n; f.push(F('ok', `${pname(ctrl)} pierde ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
+    else if (a.k === 'draw') f.push(F('note', `${pname(ctrl)} roba ${a.n} carta(s)`, '121.1', 'La herramienta no lleva biblioteca: apúntalo si importa.'));
+    else if (a.k === 'token') {
+      const card = tokenCard(a);
+      for (let i = 0; i < a.n; i++) {
+        const q = { id: uid++, name: card.n, card, ctrl, tapped: false, sick: true, token: true };
+        S.bf[ctrl].push(q); born.push(q); S.tally.tokens++;
+      }
+      f.push(F('ok', `Se crea${a.n > 1 ? 'n' : ''} ${a.n} ficha(s) ${a.pt ? a.pt + ' ' : ''}${card.n}`, '111.1',
+        a.n > 1 ? 'Entran SIMULTÁNEAMENTE: cada una ve entrar a las otras y dispara las habilidades de "otra criatura entra".' : ''));
+    }
+  }
+  // las fichas entran a la vez: se disparan los "entra" ya con todas en mesa (CR 603.6)
+  for (const q of born) fireTriggers({ type: 'etb', perm: q, ctrl }, null);
+  return f;
+}
+

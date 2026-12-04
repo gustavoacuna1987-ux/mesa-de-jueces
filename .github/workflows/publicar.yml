@@ -1,0 +1,58 @@
+# Publica la Mesa de Jueces (carpeta web/) en GitHub Pages.
+# En cada cambio en main (y a mano desde la pestaña Actions): corre las pruebas en Chrome y, si pasan, publica.
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publicar-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pruebas:
+    name: Pruebas en Chrome
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Servidor local
+        run: |
+          python3 pruebas/servidor-local.py &
+          sleep 2
+      - name: Pruebas
+        run: python3 pruebas/correr-chrome.py
+
+  publicar:
+    name: Publicar en GitHub Pages
+    needs: pruebas
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url || steps.despliegue2.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web
+      # A veces GitHub todavía no "ve" el sitio recién subido y este paso falla: se espera un minuto y se reintenta.
+      - name: Publicar en GitHub Pages
+        id: despliegue
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Esperar antes de reintentar la publicación
+        if: steps.despliegue.outcome == 'failure'
+        run: sleep 60
+      - name: Publicar en GitHub Pages (segundo intento)
+        id: despliegue2
+        if: steps.despliegue.outcome == 'failure'
+        uses: actions/deploy-pages@v5

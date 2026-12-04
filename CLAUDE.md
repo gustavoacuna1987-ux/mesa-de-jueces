@@ -1,0 +1,30 @@
+# Mesa de Jueces: instrucciones para Claude
+
+Mesa de Magic: The Gathering que valida jugadas contra el reglamento. El dueño no programa: Claude construye,
+prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de Chile.
+
+## Reglas
+- Repositorio público: nada de claves, tokens ni datos personales. Las listas de mazos del dueño se importan en el
+  navegador; no se suben al repositorio.
+- Commits con el correo privado de GitHub (noreply) ya configurado en el repo.
+- Todo en el navegador: sin servidores ni analítica. Nada en segundo plano a escondidas: los rulings se cargan
+  solo cuando se piden.
+- El motor (`web/js/motor-*.js`, `efectos.js`, `simulador-pila.js`) viene de la v5 (`referencia/`). No cambiar
+  reglas sin avisar; primero fijar el comportamiento con una prueba. El ejemplo de Ulalek debe seguir dando 84
+  con el orden por defecto, 35 órdenes y 570 como mejor.
+- Las cartas citan la regla (CR) cuando algo no se puede.
+
+## Publicación
+- Todo lo que entra a `main` sale en minutos a https://gustavoacuna1987-ux.github.io/mesa-de-jueces/
+  (`.github/workflows/publicar.yml`: pruebas en Chrome y luego GitHub Pages).
+- Si cambian archivos de la app, subir `VERSION` en `web/sw.js` (si no, el iPhone puede seguir con la copia vieja).
+- Si se agrega un archivo a `web/js/` o `web/css/`, sumarlo a `ARCHIVOS` en `web/sw.js` y a las pruebas.
+
+## Entorno
+- Servidor local sin caché: `python3 pruebas/servidor-local.py` (puerto 8650). Mesa en `/web/`, pruebas en `/pruebas/`.
+- Pruebas completas como en GitHub: con el servidor andando, `python3 pruebas/correr-chrome.py`.
+- GitHub CLI en `~/.local/bin/gh`.
+
+## Plan
+`PLAN.md`: etapas 0 (base) y 1 (mesa nueva) hechas; siguen partidas de prueba, estadísticas, contra otro mazo y
+práctica de reglas, en ese orden, cuando el dueño lo pida.

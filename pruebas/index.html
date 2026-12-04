@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pruebas · Mesa de Jueces</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; background: #101318; color: #ece8df; margin: 0; padding: 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .ok { color: #55b679; } .mal { color: #e3675b; }
+  li { margin: 2px 0; } code { color: #ecd07a; }
+  #res { font-weight: 700; font-size: 18px; margin: 10px 0; }
+  iframe { width: 1280px; height: 800px; border: 1px solid #333; margin-top: 16px; transform: scale(.5); transform-origin: 0 0; }
+</style>
+</head>
+<body>
+<h1>Pruebas de la Mesa de Jueces</h1>
+<div id="res">Corriendo…</div>
+<ol id="lista"></ol>
+<script>window.RUTA_DATOS = '../web/datos/';</script>
+<script src="../web/js/nucleo.js"></script>
+<script src="../web/js/motor-reglas.js"></script>
+<script src="../web/js/motor-disparos.js"></script>
+<script src="../web/js/efectos.js"></script>
+<script src="../web/js/simulador-pila.js"></script>
+<script src="../web/js/mazos.js"></script>
+<script src="../web/js/mesa-estado.js"></script>
+<script src="pruebas.js"></script>
+</body>
+</html>

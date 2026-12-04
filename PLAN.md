@@ -1,0 +1,84 @@
+# Mesa de Jueces: plan para pulirla y agrandarla
+
+Escrito el 04-12-2026. La versión de partida es `referencia/mesa-de-jueces-v5.html` (copia del archivo que estaba en Descargas). Las decisiones se tomaron el mismo día (ver «Decisiones tomadas»); las etapas 0 y 1 ya están hechas.
+
+## Qué es hoy
+
+Un solo archivo HTML de 13 MB que funciona sin internet (las imágenes de cartas sí necesitan conexión). Trae dentro:
+
+- El reglamento completo (Comprehensive Rules del 07-08-2026, 3.161 reglas).
+- 35.931 cartas y 78.556 rulings oficiales.
+- Un **motor de reglas** que valida cada acción (timing, prioridad, pila, ataques y bloqueos, objetivos, acciones basadas en estado) y cita la regla exacta.
+- Un **motor de disparos** que lee el texto de cada permanente y pone en la pila lo que corresponde.
+- Un **contador de efectos simples** (daño a cada oponente, vidas, fichas) para llevar la cuenta de combos largos.
+- Seis pestañas: Escenario, Simulador de pila, Mazos, Cartas, Reglas y Cómo se usa.
+
+Probado con el ejemplo de Ulalek + 2× Echoes of Eternity → Glaring Fleshraker: arma la pila de 7 disparos, calcula 84 de daño a cada oponente y prueba los 35 órdenes distintos. **El motor está bien y se conserva.** Lo que falla es cómo se usa.
+
+## Problemas de UX encontrados
+
+1. **Las cartas no se ven en la mesa.** El campo, la mano y la pila son listas de texto; la imagen solo aparece al abrir el detalle de una carta.
+2. **Hay dos mesas distintas.** «Escenario» y «Simulador de pila» tienen cada una su propio tablero; lo que armas en una no pasa a la otra.
+3. **Registrar una jugada es llenar un formulario**: elegir quién, elegir tipo de acción en un desplegable, escribir el nombre en inglés y pulsar «Validar». En una mesa real uno toca la carta y la juega.
+4. **Las fases ocupan media pantalla**: doce filas en la columna izquierda para algo que cabe en una barra.
+5. **No guarda nada.** Al recargar se pierden el mazo y la mesa.
+6. **En pantallas chicas no sirve**: son tres columnas fijas (270 + centro + 360 px) que se apilan en una sola columna larguísima bajo 1.200 px.
+7. **Letra muy chica y gris** (10 a 12 px en muchos rótulos) y mucho texto de ayuda en bloques largos.
+8. **Ruido arriba**: el contador de cartas, rulings y reglas ocupa la cabecera de todas las pestañas.
+
+## Hacia dónde crece (lo que eligió el dueño)
+
+Las cuatro direcciones, en computador **y** en iPhone/iPad:
+
+- **A. Partidas de prueba** con tu mazo: barajar, robar 7, mulligan y jugar turnos en una mesa visual.
+- **B. Tu mazo contra otro mazo**, en la misma pantalla.
+- **C. Estadísticas del mazo**: probabilidades de robo y de maná, simulando miles de manos.
+- **D. Práctica de reglas**: preguntas tipo juez sobre tus cartas.
+
+## Cómo queda armada
+
+**Una sola mesa.** Todo gira en torno a una mesa visual con las cartas a la vista: mano abajo, campo en el centro, rival arriba, la pila como columna de cartas a un costado, y biblioteca, cementerio, exilio y zona de mando como montones que se abren al tocarlos. El simulador de pila deja de ser otra pestaña: es un panel de análisis («¿en qué orden conviene?») que se abre sobre la pila de la mesa.
+
+Pestañas nuevas: **Mesa** · **Mazos** · **Estadísticas** · **Práctica** · **Consulta** (cartas y reglas juntas).
+
+**Jugar tocando cartas.** Tocar una carta muestra lo que se puede hacer con ella *ahora* (jugar, lanzar, activar, atacar), según el motor. Lo que no se puede aparece apagado con la razón y la regla. En computador además se arrastra entre zonas. Deshacer siempre disponible.
+
+**Turno en una barra** arriba, con la fase actual marcada; los pasos sin decisiones (enderezar, robar) avanzan solos.
+
+**Teléfono.** En el iPhone la mesa se ve en vertical: rival arriba compacto, tu campo al medio, la mano como abanico deslizable abajo, la pila como cajón que sube. Botones de al menos 44 px.
+
+**Guarda lo tuyo** en el navegador: mazos, la última partida y la práctica. Más un botón de copiar/pegar respaldo, porque lo guardado en el navegador del computador no aparece solo en el iPhone.
+
+**Datos más livianos.** Se separan del HTML en archivos aparte que cargan por partes: primero lo necesario para jugar, los rulings recién cuando se consultan. Así el iPhone no tiene que descomprimir 35 MB al abrir.
+
+## Por etapas (cada una se puede usar al terminarla)
+
+| Etapa | Qué se entrega | Tamaño |
+|---|---|---|
+| 0. Base | Separar el archivo en partes (datos, motores, interfaz). Pruebas del motor con el ejemplo de Ulalek (debe seguir dando 84). Guardado. Dónde se publica. | Mediano |
+| 1. Mesa nueva | La mesa visual con imágenes, una sola mesa, tocar para jugar, barra de turno, panel de análisis de la pila, versión de teléfono. Arregla los 8 problemas de UX. | Grande |
+| 2. Partidas de prueba (A) | Cargar mazo, barajar, mulligan de Londres, robar, maná que sale de girar tierras, turnos completos, deshacer. Commander: comandante en la zona de mando y su impuesto. | Grande |
+| 3. Estadísticas (C) | Probabilidad de tener cada carta clave en el turno X, maná a tiempo, cuántas manos se quedan con mulligan, todo con miles de manos simuladas. | Mediano |
+| 4. Contra otro mazo (B) | Dos mazos en la mesa; tú manejas ambos lados y la mano del rival se puede tapar. | Mediano |
+| 5. Práctica de reglas (D) | Preguntas armadas desde situaciones que el motor puede verificar («¿puedes lanzar esto ahora?», «¿qué se resuelve primero?») más preguntas escritas sobre las cartas de tu mazo, con la regla como respuesta. | Mediano |
+
+## Límites honestos
+
+- **Sin rival automático.** En «contra otro mazo» el dueño mueve los dos lados. Un rival que juegue solo es otro proyecto, mucho más grande.
+- **El «goldfish» (en qué turno matas sin interacción)** necesita que la máquina decida jugadas. Se deja para después de la etapa 3; primero van las probabilidades, que son exactas.
+- **El motor no ejecuta el texto completo de cada carta**: valida timing, pila y palabras clave, y aplica efectos simples. Lo que no entiende, lo deja para que el dueño lo resuelva a mano (y lo dice).
+- **Imágenes**: vienen de Scryfall y necesitan internet. Sin conexión se ve la carta en texto.
+
+## Decisiones tomadas (04-12-2026)
+
+- **Dónde vive:** GitHub Pages, repositorio público aparte (`mesa-de-jueces`).
+- **Primero:** etapas 0 (base) y 1 (mesa nueva). Las demás esperan.
+- **Mazos:** se importan desde ManaBox (texto o CSV exportado), además de MTGA/Moxfield/texto plano.
+- Nombre: se mantiene «Mesa de Jueces» mientras el dueño no diga otra cosa.
+
+## Avance
+
+- **Etapa 0 (hecha, 04-12-2026):** datos separados en `web/datos/` (cartas y reglas al abrir, rulings cuando se piden), motores en `web/js/`, guardado de mesa y mazos en el navegador, 20 pruebas (`pruebas/`) que corren en Chrome en cada publicación. Publicada en GitHub Pages.
+- **Etapa 1 (hecha, 04-12-2026):** mesa visual con imágenes, una sola mesa, tocar para jugar (con la regla cuando no se puede), barra de turno, panel de análisis sobre la pila con «aplicar el mejor orden», deshacer/rehacer, versión de teléfono (pila y bitácora en un cajón), importación desde ManaBox, instalable y sin internet.
+- **Pendiente para la etapa 2:** barajar, robar 7, mulligan de Londres y turnos completos con la biblioteca de verdad. Hoy el mazo se usa como lista para agregar cartas a la mano o al campo.
+- **Por probar con el dueño:** su lista real exportada de ManaBox, y una pasada en el iPhone.
