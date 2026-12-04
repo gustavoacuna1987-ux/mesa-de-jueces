@@ -175,7 +175,7 @@ function extraTriggers(trig, srcPerm) {
       // "…o OTRO permanente incoloro que controles": no se amplifica a sí misma
       if (another && q.id === srcPerm.id) continue;
       // Roaming Throne: «another creature you control of the chosen type» (el tipo se elige al entrar)
-      if (/\bcreature\b/.test(cond) && !(srcPerm.card && isType(srcPerm.card, 'creature'))) continue;
+      if (/\bcreature\b/.test(cond) && (srcPerm.esHechizo || !(srcPerm.card && isType(srcPerm.card, 'creature')))) continue;   // un hechizo no es «creature you control»
       if (/chosen type/.test(cond) && (!q.tipo || !srcPerm.card || !descriptorMatches(srcPerm.card, q.tipo))) continue;
       extra++; why.push(q.name);
     }

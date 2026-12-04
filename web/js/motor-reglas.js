@@ -201,6 +201,7 @@ function actLand(p, name) {
 function actCast(p, name, opts = {}) {
   const card = cardByName(name);
   const f = [];
+  let infoRebaja = null;
   if (!card) f.push(F('warn', `"${name}" no está en la base de datos`, null, 'Revisa el nombre exacto en inglés; la búsqueda de cartas te ayuda.'));
   const fast = card ? isInstantSpeed(card) : opts.instant;
 
@@ -216,7 +217,8 @@ function actCast(p, name, opts = {}) {
   }
 
   if (card) {
-    const rebaja = typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0).efectiva : 0;   // dinamicas.js
+    infoRebaja = typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0) : null;   // dinamicas.js
+    const rebaja = infoRebaja ? infoRebaja.efectiva : 0;
     const coste = rebaja ? costeRebajado(card.mc, rebaja) : card.mc;
     const pay = canPay(coste, S.pool[p]);
     if (pay === false) f.push(F('warn', `El maná declarado (${S.pool[p]}) no alcanza para ${coste || 'este coste'}${rebaja ? ` (ya rebajado en {${rebaja}})` : ''}`, '601.2f', 'Los costes se pagan al final del proceso de lanzar; si no puedes pagar, el lanzamiento se revierte.'));
@@ -240,13 +242,17 @@ function actCast(p, name, opts = {}) {
   let spellId = null;
   if (lvl !== 'err') {
     spellId = uid++;
-    S.stack.push({ id: spellId, kind: 'spell', name: card ? card.n : name, card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd });
+    S.stack.push({ id: spellId, kind: 'spell', name: card ? card.n : name, card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd,
+      rebajas: infoRebaja && infoRebaja.rebajas.length ? infoRebaja.rebajas : undefined });
+    if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
     { const i = S.hand[p].findIndex(x => norm(x) === norm(name)); if (i >= 0) S.hand[p].splice(i, 1); }   // solo una copia
     S.priority = p; S.passes = 0;
     f.push(F('note', `${pname(p)} conserva la prioridad tras lanzar`, '117.3c', 'Quien lanza un hechizo recibe de nuevo la prioridad y puede encadenar otra acción.'));
   }
   const entry = push(`${pname(p)} lanza ${name}`, lvl, f);
+  entry.spellId = spellId;
   if (spellId && card) fireTriggers({ type: 'cast', card, ctrl: p }, spellId);
+  if (spellId && card && typeof dispararAlLanzar === 'function') dispararAlLanzar(p, card, spellId);   // «When you cast this spell»
   return entry;
 }
 

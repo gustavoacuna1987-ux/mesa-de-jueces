@@ -161,5 +161,11 @@ Orden: primero Ugin's Labyrinth y Ugin, the Ineffable (los dos casos del dueño)
     cartas que sirven, «No encontré nada» y, si es un «puedes», «No buscar».
   - Corrección: Roaming Throne duplicaba los disparos de cualquier permanente tuyo; ahora solo los de otras
     criaturas del tipo elegido (CR 603.2d).
-- [ ] Costes rebajados que faltan (Herald's Horn e Incubator ya tienen su tipo elegido) y maná con condición.
-  Código en `web/js/dinamicas.js`.
+- [x] **Costes rebajados** (04-12-2026): Herald's Horn (−{1}, tus criaturas del tipo elegido), Urza's Incubator
+  (−{2}, las de todos), It That Heralds the End (−{1}, incoloros de valor 7+), Conduit of Ruin (−{2}, primera
+  criatura del turno), Emrakul, the Promised End (−{1} por tipo de carta en el cementerio) y Mutated Cultist
+  (el próximo hechizo del turno cuesta {1} menos por contador quitado; se pregunta cuántos).
+  - Nuevo: los disparos «When you cast this spell» (Kozilek, Ulamog, Conduit, Cultist, Emrakul…) se ponen en la
+    pila al lanzar; antes no se disparaban. Echoes of Eternity los duplica; Roaming Throne no (un hechizo no es
+    una criatura que controles).
+- [ ] Maná con condición. Código en `web/js/dinamicas.js`.

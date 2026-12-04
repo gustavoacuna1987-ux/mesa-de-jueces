@@ -28,7 +28,7 @@ function snapS() {
     lib: { you: [...((S.lib || {}).you || [])], opp: [...((S.lib || {}).opp || [])] },
     partida: S.partida ? JSON.parse(JSON.stringify(S.partida)) : null,
     cmdCast: { ...S.cmdCast }, cmdDmg: { ...S.cmdDmg }, cmdTaken: { ...S.cmdTaken }, commander: { ...S.commander },
-    stack: S.stack.map(o => ({ ...o })), pend: (S.pend || []).map(d => ({ ...d })),
+    stack: S.stack.map(o => ({ ...o })), pend: (S.pend || []).map(d => ({ ...d })), lanzados: (S.lanzados || []).slice(), rebajaSig: S.rebajaSig ? { ...S.rebajaSig } : null,
     log: S.log, tally: JSON.parse(JSON.stringify(S.tally)),
     life: { ...S.life }, lands: { ...S.lands }, loyalty: { ...S.loyalty }, pool: { ...S.pool },
     turn: S.turn, active: S.active, step: S.step, priority: S.priority, passes: S.passes,

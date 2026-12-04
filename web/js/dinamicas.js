@@ -89,7 +89,17 @@ function efectosEspeciales(o) {
   if ((m = ef.match(RE_IMPRONTA))) return resolverImpronta(o, m);
   if (RE_DEVOLVER_IMPRONTA.test(ef)) return devolverImpronta(o);
   if ((m = ef.match(RE_ADIVINAR))) return resolverAdivinar(o, +m[1]);
+  if ((m = ef.match(RE_BUSCAR_ARRIBA))) {
+    if (!hayBiblioteca(o.ctrl)) return [F('note', 'Sin partida en curso no hay biblioteca: busca y apúntalo a mano', '701.23a')];
+    decisionPendiente(o, { tipo: 'buscar', filtro: m[2].trim(), min: m[3] ? +m[3] : 0, destino: 'arriba', puedes: !!m[1] });
+    return [F('warn', `Buscas una carta ${filtroEnEspanol(m[2].trim())}${m[3] ? ` de valor de maná ${m[3]} o más` : ''}: se baraja y queda arriba de tu biblioteca`, '701.23a')];
+  }
   if ((m = ef.match(RE_BUSCAR))) return resolverBuscar(o, m);
+  if (RE_CONTADORES.test(ef)) {
+    decisionPendiente(o, { tipo: 'contadores' });
+    return [F('warn', 'Quitas todos los contadores de hasta un permanente u oponente: di cuántos quitaste', '122.1',
+      'Playmat no lleva todos los contadores: si era un planeswalker, ajusta también su lealtad.')];
+  }
   return null;
 }
 /** Maná que da una habilidad «Add {C}. If a card is exiled with this land, add {C}{C} instead.» con carta exiliada. */
@@ -100,24 +110,63 @@ function manaConImpronta(q, efecto) {
 }
 
 /* ---------- rebajas de coste (CR 601.2f) ---------- */
-const RE_REBAJA = /^(.*?)\bspells you cast cost \{(\d+)\} less to cast\.?$/i;
+const RE_REBAJA = /^(.*?)\bspells? (you cast )?(each turn )?(of the chosen type )?(with mana value (\d+) or greater )?costs? \{(\d+)\} less to cast\.?$/i;
+const RE_REBAJA_CEMENTERIO = /^this spell costs \{1\} less to cast for each card type among cards in your graveyard\.?$/i;
+const TIPOS_DE_CARTA = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
+/** Clave del turno en curso (para «each turn» y «this turn»). */
+const claveTurno = () => `${S.turn}|${S.active}`;
+/** Hechizos que p lanzó en este turno (nombres), según lo anotado al lanzar. */
+const lanzadosEsteTurno = p => (S.lanzados || []).filter(x => x.k === claveTurno() && x.p === p).map(x => x.n);
+/** Tipos de carta distintos entre las cartas del cementerio de p (Emrakul, the Promised End). */
+function tiposEnCementerio(p) {
+  const t = new Set();
+  for (const n of S.gy[p] || []) {
+    const tl = norm(fullTypes(cardByName(n) || { tl: '' })).replace('tribal', 'kindred');
+    for (const k of TIPOS_DE_CARTA) if (tl.includes(k)) t.add(k);
+  }
+  return [...t];
+}
 
-/** Qué permanentes de p rebajan el coste de esta carta: [{ fuente, n, texto }]. */
+/** Qué rebaja el coste de esta carta para p: [{ fuente, n, texto }] (CR 601.2f). */
 function rebajasDeCoste(p, card) {
   const out = [];
   if (!card || isType(card, 'land')) return out;
-  for (const q of S.bf[p] || []) {
+  const palabrasOk = f => f.split(/\s+/).filter(Boolean).every(w => descriptorMatches(card, w));
+  for (const q of [...S.bf.you, ...S.bf.opp]) {
     if (!q.card) continue;
     for (const par of paragraphs(q.card)) {
       const m = par.trim().match(RE_REBAJA);
       if (!m) continue;
-      const filtro = m[1].trim();
-      if (/\b(first|each turn|opponents?|that)\b/i.test(filtro)) continue;   // variantes que aún no se leen
-      if (filtro.split(/\s+/).filter(Boolean).every(w => descriptorMatches(card, w)))
-        out.push({ fuente: q.name, n: +m[2], texto: par.trim() });
+      let filtro = m[1].trim();
+      if (/\b(opponents?|that|this)\b/i.test(filtro)) continue;            // variantes que aún no se leen
+      if (m[2] && q.ctrl !== p) continue;                                   // «you cast»: solo los de su controlador
+      if (!m[2] && /\byou\b/i.test(filtro)) continue;
+      const primero = /^the first\b/i.test(filtro);
+      filtro = filtro.replace(/^the first\s+/i, '');
+      if (primero && !m[3]) continue;
+      if (!palabrasOk(filtro)) continue;
+      if (m[4] && (!q.tipo || !descriptorMatches(card, q.tipo))) continue;   // «of the chosen type»
+      if (m[6] && (card.cmc || 0) < +m[6]) continue;                       // «with mana value N or greater»
+      if (primero && lanzadosEsteTurno(p).some(n => { const c = cardByName(n); return c && filtro.split(/\s+/).every(w => descriptorMatches(c, w)); })) continue;
+      out.push({ fuente: q.name, n: +m[7], texto: par.trim() });
     }
   }
+  // la propia carta: «This spell costs {1} less to cast for each card type among cards in your graveyard»
+  if (paragraphs(card).some(t => RE_REBAJA_CEMENTERIO.test(t.trim()))) {
+    const tipos = tiposEnCementerio(p);
+    if (tipos.length) out.push({ fuente: `${card.n} (${tipos.length} tipo${tipos.length === 1 ? '' : 's'} en tu cementerio)`, n: tipos.length, texto: 'This spell costs {1} less…' });
+  }
+  // «The next spell you cast this turn costs {1} less…» (Mutated Cultist)
+  const sig = S.rebajaSig;
+  if (sig && sig.p === p && sig.k === claveTurno() && sig.n > 0) out.push({ fuente: sig.fuente, n: sig.n, texto: 'The next spell you cast this turn…' });
   return out;
+}
+/** Al lanzar: anotar el hechizo del turno y gastar «el próximo hechizo cuesta menos». */
+function registrarLanzamiento(p, card) {
+  const k = claveTurno();
+  S.lanzados = (S.lanzados || []).filter(x => x.k === k);
+  S.lanzados.push({ k, p, n: card.n });
+  if (S.rebajaSig && S.rebajaSig.p === p) S.rebajaSig = null;
 }
 /** Parte genérica de un coste de maná ({3}{C} → 3). */
 const genericoDe = mc => (String(mc || '').match(/\{(\d+)\}/g) || []).reduce((s, t) => s + +t.slice(1, -1), 0);
@@ -130,15 +179,16 @@ function costeRebajado(mc, n) {
   return out || '{0}';
 }
 /** Total de la rebaja que de verdad se aplica (solo a la parte genérica, extra incluido). */
-function rebajaAplicable(p, card, extra = 0) {
-  const rebajas = rebajasDeCoste(p, card);
+function rebajaAplicable(p, card, extra = 0, fijadas = null) {
+  const rebajas = fijadas || rebajasDeCoste(p, card);
   const total = rebajas.reduce((s, r) => s + r.n, 0);
   return { rebajas, total, efectiva: Math.min(total, genericoDe(card && card.mc) + extra) };
 }
 /** Anota las rebajas en la entrada del registro y devuelve el genérico extra ya rebajado (puede ser negativo). */
 function anotarRebajas(p, card, extra, e) {
   if (!e || e.lvl === 'err') return extra;
-  const { rebajas, total, efectiva } = rebajaAplicable(p, card, extra);
+  const enPila = e.spellId && S.stack.find(o => o.id === e.spellId);
+  const { rebajas, total, efectiva } = rebajaAplicable(p, card, extra, enPila && enPila.rebajas);
   if (!rebajas.length) return extra;
   const quien = rebajas.map(r => `${r.fuente} (−{${r.n}})`).join(', ');
   const gen = genericoDe(card.mc), deLaCarta = Math.min(efectiva, gen), deExtra = extra - (efectiva - deLaCarta);
@@ -208,6 +258,8 @@ function elegirTipo(permId, tipo) {
 
 /* ---------- decisiones al resolver: adivinar y buscar en la biblioteca ---------- */
 const RE_ADIVINAR = /^scry (\d+)\b/i;
+const RE_BUSCAR_ARRIBA = /(you may )?search your library for an? ([\w -]+?) card(?: with mana value (\d+) or greater)?, reveal it, then shuffle and put that card on top/i;
+const RE_CONTADORES = /remove all counters from up to one target permanent or opponent\. the next spell you cast this turn costs \{1\} less to cast for each counter removed/i;
 const RE_BUSCAR = /(you may )?search your library for an? ([\w -]+?) card, (?:reveal it, )?put (?:that card|it) (onto the battlefield( tapped)?|into your hand)/i;
 /** Deja una decisión pendiente para el jugador (S.pend) y devuelve el hallazgo. */
 function decisionPendiente(o, d) {
@@ -227,14 +279,14 @@ function resolverBuscar(o, m) {
   return [F('warn', `Buscas una carta ${filtroEnEspanol(m[2].trim())} en tu biblioteca${m[1] ? ' (puedes no hacerlo)' : ''}`, '701.23a')];
 }
 /** «basic land» → «de tierra básica», para los textos. */
-const FILTRO_ES = { 'basic land': 'de tierra básica', land: 'de tierra', creature: 'de criatura', artifact: 'de artefacto', 'colorless creature': 'de criatura incolora', 'eldrazi creature': 'de criatura Eldrazi' };
+const FILTRO_ES = { 'colorless creature card': 'de criatura incolora', 'basic land': 'de tierra básica', land: 'de tierra', creature: 'de criatura', artifact: 'de artefacto', 'colorless creature': 'de criatura incolora', 'eldrazi creature': 'de criatura Eldrazi' };
 const filtroEnEspanol = f => FILTRO_ES[String(f || '').toLowerCase()] || String(f || '');
 /** ¿La carta cumple el filtro de búsqueda («basic land», «land», «Eldrazi creature»)? */
-const cumpleFiltro = (card, filtro) => !!card && filtro.split(/\s+/).filter(Boolean).every(w => descriptorMatches(card, w));
+const cumpleFiltro = (card, filtro, min = 0) => !!card && (card.cmc || 0) >= min && filtro.split(/\s+/).filter(Boolean).every(w => descriptorMatches(card, w));
 /** Opciones de una búsqueda pendiente: nombres distintos de la biblioteca que sirven, con cuántas hay. */
 function candidatosBusqueda(d) {
   const cuenta = new Map();
-  for (const n of S.lib[d.p] || []) if (cumpleFiltro(cardByName(n), d.filtro)) cuenta.set(n, (cuenta.get(n) || 0) + 1);
+  for (const n of S.lib[d.p] || []) if (cumpleFiltro(cardByName(n), d.filtro, d.min)) cuenta.set(n, (cuenta.get(n) || 0) + 1);
   return [...cuenta].map(([n, k]) => ({ n, k })).sort((a, b) => a.n.localeCompare(b.n));
 }
 const quitarPend = id => { S.pend = (S.pend || []).filter(x => x.id !== id); };
@@ -247,7 +299,7 @@ function cumplirBusqueda(id, nombre) {
     return push(`${d.fuente}: no buscas`, 'ok', [F('ok', 'Decidiste no buscar: el «puedes» lo permite, y como no buscaste tampoco barajas', '603.5')]);
   }
   if (!nombre) { quitarPend(id); return barajarBiblioteca(d.p); }
-  if (!cumpleFiltro(cardByName(nombre), d.filtro)) return push(`Buscar ${nombre}`, 'err', [F('err', `${nombre} no es una carta ${filtroEnEspanol(d.filtro)}`, '701.23a')]);
+  if (!cumpleFiltro(cardByName(nombre), d.filtro, d.min)) return push(`Buscar ${nombre}`, 'err', [F('err', `${nombre} no es una carta ${filtroEnEspanol(d.filtro)}`, '701.23a')]);
   quitarPend(id);
   return buscarEnBiblioteca(d.p, S.lib[d.p].indexOf(nombre), d.destino);
 }
@@ -269,4 +321,38 @@ function siguienteDecision() {
   }
   const d = (S.pend || [])[0];
   return d ? { clave: 'pend' + d.id, tipo: d.tipo, d } : null;
+}
+
+/* ---------- «When you cast this spell» (CR 603.2: la fuente es el hechizo en la pila) ---------- */
+function dispararAlLanzar(p, card, spellId) {
+  if (!S.autoTriggers || !card) return 0;
+  const clausulas = triggerClauses(card).filter(t => /^when you cast this spell$/i.test(t.cond.trim()));
+  let n = 0;
+  for (const cl of clausulas) {
+    const eff = analyseEffect(cl.effect);
+    const amp = extraTriggers({}, { id: spellId, card, ctrl: p, name: card.n, esHechizo: true });
+    for (let i = 0; i <= amp.extra; i++) {
+      S.stack.push({ id: uid++, kind: 'trigger', name: `${card.n} — al lanzarlo`, card, ctrl: p, targets: '', effect: cl.effect,
+        optional: eff.optional, cost: eff.cost, pay: true, copy: eff.copy, copyAbil: eff.copyAbil, causeId: spellId, srcPerm: null, auto: true });
+      const f = [F('note', 'Se dispara al lanzar el hechizo: va a la pila encima de él y se resuelve antes', '603.3',
+        'Aunque contrarresten el hechizo, este disparo se resuelve igual.')];
+      if (i) f.push(F('note', `Disparo adicional por ${amp.why.join(', ')}`, '603.2d'));
+      if (eff.optional) f.push(F('warn', 'Es un «puedes»: la decisión se toma al resolver', '603.5'));
+      push(`⚡ Disparo: ${card.n} — al lanzarlo`, 'note', f);
+      n++;
+    }
+  }
+  if (n) S.passes = 0;
+  return n;
+}
+/** Mutated Cultist: cuántos contadores se quitaron → el próximo hechizo de este turno cuesta eso menos. */
+function cumplirContadores(id, n) {
+  const d = (S.pend || []).find(x => x.id === id);
+  if (!d) return push('Contadores', 'err', [F('err', 'Esa decisión ya se resolvió', '122.1')]);
+  n = Math.max(0, Math.floor(+n || 0));
+  quitarPend(id);
+  if (!n) return push(`${d.fuente}: no quitaste contadores`, 'ok', [F('ok', 'Sin contadores quitados no hay rebaja', '601.2f')]);
+  S.rebajaSig = { p: d.p, n, k: claveTurno(), fuente: d.fuente };
+  return push(`${d.fuente}: quitaste ${n} contador${n === 1 ? '' : 'es'}`, 'ok', [
+    F('ok', `Tu próximo hechizo de este turno cuesta {${n}} menos`, '601.2f', 'Solo baja la parte genérica del coste. Si no lanzas otro hechizo este turno, se pierde.')]);
 }

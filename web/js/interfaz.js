@@ -397,7 +397,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
-  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -574,6 +574,22 @@ function abrirDecision(dec) {
   const d = dec.d;
   if (dec.tipo === 'adivinar') return abrirMirar(d.p, d.n, { como: 'adivinar', fijo: true, titulo: `${esc(d.fuente)}: adivinar ${d.n}`, listo: lista => cumplirAdivinar(d.id, lista) });
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
+  if (dec.tipo === 'contadores') return abrirContadores(d.id);
+}
+function abrirContadores(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  abrirHoja(`${esc(d0.fuente)}: contadores`, cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    const ops = [0, 1, 2, 3, 4, 5, 6].map(n => ({ id: 'ct' + n, grupo: n === 0 ? '¿Cuántos contadores quitaste?' : '', titulo: n ? `${n} contador${n === 1 ? '' : 'es'}` : 'Ninguno',
+      sub: n ? `Tu próximo hechizo de este turno cuesta ${manaHTML('{' + n + '}')} menos` : 'No hay rebaja', fn: () => cumplirContadores(id, n) }));
+    pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">Quitas todos los contadores de hasta un permanente u oponente ${reglaHTML('122.1')}. Playmat no lleva todos los contadores: cuéntalos en la mesa.</p>`,
+      abajo: `<label class="campo-et" for="ctOtro">Más de 6</label><div class="fila"><input id="ctOtro" type="number" inputmode="numeric" min="0" placeholder="Ej.: 9" style="flex:1"><button class="btn sec" id="ctOk">Listo</button></div>`,
+    });
+    cuerpo.querySelector('#ctOk').onclick = () => { const v = +cuerpo.querySelector('#ctOtro').value; if (v >= 0) hacer(() => cumplirContadores(id, v)); };
+  }, { nueva: true });
 }
 function abrirTipo(id) {
   const q = buscarPerm(id);
@@ -602,9 +618,9 @@ function abrirBusquedaPend(id) {
   abrirHoja(`${esc(d0.fuente)}: buscar`, cuerpo => {
     const d = (S.pend || []).find(x => x.id === id);
     if (!d) return cerrarHoja();
-    const destino = { hand: 'a tu mano', bf: 'al campo', bfg: 'al campo girada' }[d.destino];
-    const ops = candidatosBusqueda(d).map((x, j) => ({ id: 'bs' + j, grupo: j === 0 ? `Cartas ${esc(filtroEnEspanol(d.filtro))} de tu biblioteca` : '', titulo: `${esc(x.n)}${x.k > 1 ? ` <span class="muted">×${x.k}</span>` : ''}`, pri: j === 0,
-      sub: `Va ${destino} y se baraja el resto`, fn: () => cumplirBusqueda(id, x.n) }));
+    const destino = { hand: 'a tu mano', bf: 'al campo', bfg: 'al campo girada', arriba: 'arriba de tu biblioteca' }[d.destino];
+    const ops = candidatosBusqueda(d).map((x, j) => ({ id: 'bs' + j, grupo: j === 0 ? `Cartas ${esc(filtroEnEspanol(d.filtro))}${d.min ? ` de valor ${d.min}+` : ''} de tu biblioteca` : '', titulo: `${esc(x.n)}${x.k > 1 ? ` <span class="muted">×${x.k}</span>` : ''}`, pri: j === 0,
+      sub: d.destino === 'arriba' ? 'Se baraja la biblioteca y esta queda arriba' : `Va ${destino} y se baraja el resto`, fn: () => cumplirBusqueda(id, x.n) }));
     ops.push({ id: 'bsNo', grupo: ops.length ? '' : 'No hay ninguna en la biblioteca', titulo: 'No encontré nada', sub: 'Se baraja igual (CR 701.23b)', fn: () => cumplirBusqueda(id, '') });
     if (d.puedes) ops.push({ id: 'bsSin', titulo: 'No buscar', sub: 'Es un «puedes» (CR 603.5): sin buscar tampoco se baraja', fn: () => cumplirBusqueda(id, null) });
     pintarConOpciones(cuerpo, fuente, d.fuente, ops, {

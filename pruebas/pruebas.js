@@ -433,6 +433,59 @@ prueba('Roaming Throne duplica solo los disparos de otras criaturas del tipo ele
   };
   igual(cuenta('Golem'), 2, 'Solemn es Golem'); igual(cuenta('Eldrazi'), 1); igual(cuenta(null), 1, 'sin tipo elegido no duplica');
 });
+prueba("Herald's Horn (−{1}, solo tus hechizos) y Urza's Incubator (−{2}, los de todos) rebajan las criaturas del tipo elegido", () => {
+  mesaConBiblioteca([]);
+  const h = agregarAlCampo('you', "Herald's Horn");
+  igual(rebajasDeCoste('you', cardByName('Matter Reshaper')), [], 'sin tipo elegido no rebaja');
+  h.tipo = 'Eldrazi';
+  igual(rebajasDeCoste('you', cardByName('Matter Reshaper')).map(r => r.n), [1]);
+  igual(rebajasDeCoste('you', cardByName('Cultivate')), [], 'Cultivate no es criatura Eldrazi');
+  igual(rebajasDeCoste('opp', cardByName('Matter Reshaper')), [], 'el Horn no ayuda al rival');
+  const inc = agregarAlCampo('opp', "Urza's Incubator"); inc.tipo = 'Eldrazi';
+  igual(rebajasDeCoste('you', cardByName('Matter Reshaper')).map(r => r.n), [1, 2], 'el Incubator del rival también te rebaja');
+});
+prueba('It That Heralds the End rebaja {1} solo a incoloros de valor 7+; Emrakul cuenta los tipos del cementerio', () => {
+  mesaConBiblioteca([]);
+  agregarAlCampo('you', 'It That Heralds the End');
+  igual(rebajasDeCoste('you', cardByName('Ulamog, the Defiler')).map(r => r.n), [1]);
+  igual(rebajasDeCoste('you', cardByName('Matter Reshaper')), [], 'Matter Reshaper vale 3');
+  mesaConBiblioteca([]);
+  S.gy.you = ['Sol Ring', 'Cultivate', 'Wastes', 'Matter Reshaper', 'Swords to Plowshares', 'Wastes'];
+  igual(rebajasDeCoste('you', cardByName('Emrakul, the Promised End')).map(r => r.n), [5], 'artefacto, conjuro, tierra, criatura, instantáneo');
+});
+prueba('Conduit of Ruin: solo la primera criatura del turno cuesta {2} menos; al lanzarlo busca un incoloro 7+ y lo deja arriba', () => {
+  mesaConBiblioteca(['Wastes', 'Ulamog, the Defiler', 'Matter Reshaper', 'Swamp']);
+  agregarAlCampo('you', 'Conduit of Ruin');
+  S.hand.you = ['Matter Reshaper', 'Matter Reshaper']; S.pool.you = 'C';
+  lanzarDesdeMano('you', 'Matter Reshaper');
+  igual(S.pool.you, '', 'la primera cuesta {C}');
+  igual(rebajasDeCoste('you', cardByName('Matter Reshaper')), [], 'la segunda ya no');
+  mesaConBiblioteca(['Wastes', 'Ulamog, the Defiler', 'Matter Reshaper', 'Swamp']);
+  S.hand.you = ['Conduit of Ruin']; S.pool.you = 'CCCCCC';
+  lanzarDesdeMano('you', 'Conduit of Ruin');
+  igual(S.stack.map(o => o.kind), ['spell', 'trigger'], 'el disparo «al lanzarlo» queda encima del hechizo');
+  S.passes = passesNeeded(); actResolve();
+  igual(candidatosBusqueda(S.pend[0]).map(x => x.n), ['Ulamog, the Defiler']);
+  cumplirBusqueda(S.pend[0].id, 'Ulamog, the Defiler');
+  igual(S.lib.you[0], 'Ulamog, the Defiler', 'queda arriba después de barajar'); igual(S.lib.you.length, 4);
+});
+prueba('«When you cast this spell»: Kozilek roba 4 al lanzarlo; Mutated Cultist rebaja el próximo hechizo del turno', () => {
+  mesaConBiblioteca(['Wastes', 'Swamp', 'Forest', 'Island', 'Plains']);
+  S.hand.you = ['Kozilek, Butcher of Truth']; S.pool.you = 'CCCCCCCCCC';
+  lanzarDesdeMano('you', 'Kozilek, Butcher of Truth');
+  S.passes = passesNeeded(); actResolve();
+  igual(S.hand.you.length, 4, 'robó 4 aunque Kozilek sigue en la pila'); igual(S.stack.length, 1);
+  mesaConBiblioteca([]);
+  S.hand.you = ['Mutated Cultist', 'Matter Reshaper', 'Sol Ring']; S.pool.you = 'CCB';
+  lanzarDesdeMano('you', 'Mutated Cultist');
+  S.passes = passesNeeded(); actResolve();
+  igual(S.pend.map(d => d.tipo), ['contadores']);
+  cumplirContadores(S.pend[0].id, 2);
+  S.stack = []; S.pool.you = 'C';
+  lanzarDesdeMano('you', 'Matter Reshaper');
+  igual(S.pool.you, '', 'Matter Reshaper cuesta {C}');
+  igual(rebajasDeCoste('you', cardByName('Sol Ring')), [], 'la rebaja era solo para el próximo hechizo');
+});
 
 /* =========================================================================
    LA PÁGINA COMPLETA (en un marco): cargar, ejemplo, lanzar, analizar, aplicar
@@ -609,6 +662,7 @@ async function pruebaPagina() {
   const total = RESULTADOS.length + 1;
   document.getElementById('res').textContent = fallas ? `${fallas} de ${total} pruebas fallaron` : `Las ${total} pruebas pasaron`;
   document.getElementById('res').className = fallas ? 'mal' : 'ok';
-  const lineas = [...lista.children].map(li => li.textContent);
-  document.title = (fallas ? 'CI:FALLA ' : 'CI:OK ') + lineas.join(' · ');
+  // el título tiene un largo máximo: va el resumen y solo las que fallaron (la lista completa queda en la página)
+  const malas = [...lista.children].filter(li => li.className === 'mal').map(li => li.textContent);
+  document.title = (fallas ? 'CI:FALLA ' : 'CI:OK ') + [document.getElementById('res').textContent, ...malas].join(' · ');
 })();

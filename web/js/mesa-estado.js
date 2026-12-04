@@ -208,6 +208,8 @@ function restaurar(txt) {
   s.lib = s.lib || { you: [], opp: [] };
   s.partida = s.partida || null;
   s.pend = s.pend || [];
+  s.lanzados = s.lanzados || [];
+  s.rebajaSig = s.rebajaSig || null;
   Object.assign(S, s);
   uid = Math.max(uid, d.uid || 1);
   if (d.MESA) MESA.decks = d.MESA.decks || MESA.decks;
@@ -244,7 +246,7 @@ function mesaNueva() {
     pool: { you: '', opp: '' }, lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
-    stack: [], log: [], loyalty: {}, pend: [],
+    stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null,
   });
   applyFormat(S.fmt);
   S.log = [];
