@@ -9,6 +9,7 @@ Mesa de Magic: The Gathering en el navegador que valida cada jugada contra el re
 - Cartas con imagen en la mesa; tocar una carta muestra lo que se puede hacer *ahora* y, si no se puede, la regla que lo impide.
 - Una sola mesa: el análisis de la pila se abre sobre la pila de la partida.
 - Mazos importados desde ManaBox (texto o CSV), Moxfield, MTG Arena o texto plano.
+- Partidas de prueba: barajar, robar 7, mulligan de Londres, robo automático en cada turno, mirar y buscar en la biblioteca, y maná que sale de girar tus tierras y se paga solo al lanzar.
 - Guarda la mesa y los mazos en el navegador; deshacer y rehacer.
 - Funciona en computador, iPhone y iPad, y se instala como app (las imágenes de cartas necesitan internet).
 

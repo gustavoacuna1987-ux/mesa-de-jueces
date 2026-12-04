@@ -80,5 +80,19 @@ Pestañas nuevas: **Mesa** · **Mazos** · **Estadísticas** · **Práctica** ·
 
 - **Etapa 0 (hecha, 04-12-2026):** datos separados en `web/datos/` (cartas y reglas al abrir, rulings cuando se piden), motores en `web/js/`, guardado de mesa y mazos en el navegador, 20 pruebas (`pruebas/`) que corren en Chrome en cada publicación. Publicada en GitHub Pages.
 - **Etapa 1 (hecha, 04-12-2026):** mesa visual con imágenes, una sola mesa, tocar para jugar (con la regla cuando no se puede), barra de turno, panel de análisis sobre la pila con «aplicar el mejor orden», deshacer/rehacer, versión de teléfono (pila y bitácora en un cajón), importación desde ManaBox, instalable y sin internet.
-- **Pendiente para la etapa 2:** barajar, robar 7, mulligan de Londres y turnos completos con la biblioteca de verdad. Hoy el mazo se usa como lista para agregar cartas a la mano o al campo.
+- **Etapa 2 (hecha, 04-12-2026):** partidas de prueba con biblioteca, mulligan, robo automático, mirar/buscar y maná real. Detalle abajo. Probada con el mazo Eldrazi del dueño (las 100 cartas se reconocen).
+
+## Etapa 2: partidas de prueba (detalle, hecha)
+
+Con el mazo Eldrazi del dueño (100 cartas, Ulalek; importado de ManaBox) como caso real.
+
+1. **Empezar:** «Jugar una partida» desde Mazos, la mesa vacía o Partida. Se elige tu mazo, el del rival (o ninguno: el rival solo tiene vidas) y quién empieza. El comandante va a la zona de mando (CR 903.6), se baraja (103.3) y cada uno roba 7 (103.5).
+2. **Mulligan de Londres** (103.5): barajar la mano de vuelta y robar 7; al quedarse, se eligen las cartas que van al fondo. En multijugador y Brawl el primero es gratis (103.5c).
+3. **Biblioteca de verdad:** un montón en la mesa con el número de cartas. Robo automático en el paso de robar (504.1); quien empieza en 1 contra 1 no roba en su primer turno (103.8a), en Commander sí (103.8c). Robar de una biblioteca vacía avisa que se pierde (121.4, 704.5b). Los efectos «roba N» roban de verdad.
+4. **Tocar la biblioteca:** robar, mirar las de arriba y mandarlas arriba, al fondo, al cementerio o a la mano (adivinar 701.22a, vigilar 701.25a), buscar una carta y barajar (701.23a, 701.24a). Cartas de la mano o del campo pueden ir arriba o al fondo.
+5. **Maná de verdad:** girar tierras y artefactos agrega maná a la reserva, eligiendo el color cuando la carta da a elegir (Command Tower usa la identidad del comandante). Al lanzar o activar, el coste se paga de la reserva (601.2h), con el impuesto de comandante. La reserva se vacía al cambiar de paso (106.4).
+6. **Turnos:** contador de «tu turno N.º»; si el rival no tiene mazo, un botón salta su turno completo. Aviso de descartar hasta 7 en la limpieza (514.1).
+7. **Pruebas** de cada punto, y que el ejemplo de Ulalek siga dando 84 / 35 órdenes / 570.
+
+Queda para después: tapar la mano del rival y jugar sus turnos con cartas (etapa 4), y que la máquina decida jugadas.
 - **Por probar con el dueño:** su lista real exportada de ManaBox, y una pasada en el iPhone.

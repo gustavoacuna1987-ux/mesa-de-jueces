@@ -71,7 +71,7 @@ function hacer(fn, { cerrar = true } = {}) {
   const nuevas = S.log.slice(n0);
   const mala = nuevas.find(e => e.lvl === 'err');
   if (mala) aviso('El juez dice que no: ' + (mala.findings.find(f => f.lvl === 'err') || {}).msg, 'err');
-  else if (esMovil() && nuevas.length) aviso(nuevas[0].text);
+  else if (esMovil() && nuevas.length && $('#hoja').hidden) aviso(nuevas[0].text);   // con una hoja abierta, ella ya lo muestra
   return r;
 }
 
@@ -129,7 +129,8 @@ function renderAll() {
 /* ---------- barra de turno ---------- */
 function renderTurno() {
   const grupos = Object.fromEntries(GROUPS);
-  $('#turno').innerHTML = `<span class="t-num">Turno ${S.turn}</span>
+  const miTurno = S.partida && S.partida.fase === 'jugando' && S.active === 'you' && S.partida.turnos.you ? ` <span class="t-mio">· tu ${S.partida.turnos.you}.º</span>` : '';
+  $('#turno').innerHTML = `<span class="t-num">Turno ${S.turn}${miTurno}</span>
     <button class="btn sec chico t-act" id="tActivo" title="Cambiar el jugador activo">Activo: ${esc(pname(S.active))} ⇄</button>
     <div class="fases">${STEPS.map((s, i) => (grupos[i] && i ? '<span class="fase-sep"></span>' : '') +
       `<button class="fase ${i === S.step ? 'on' : ''} ${s.prio ? '' : 'sinprio'}" data-paso="${i}" title="${esc(s.n)} · CR ${s.r}${s.prio ? '' : ' · nadie recibe prioridad'}">${CORTO[s.k]}</button>`).join('')}</div>
@@ -195,15 +196,20 @@ function renderJugador(p) {
       <span class="espacio"></span>
       <button class="pila-z" data-zona="gy" data-p="${p}">Cementerio <b>${S.gy[p].length}</b></button>
       <button class="pila-z" data-zona="ex" data-p="${p}">Exilio <b>${S.ex[p].length}</b></button>
-      ${mz ? `<button class="pila-z" data-mazo-de="${p}" title="${esc(mz.mazo.nombre)}">Mazo</button>` : ''}
+      ${hayBiblioteca(p) ? `<button class="pila-z biblio" data-biblio="${p}" title="Robar, mirar, buscar o barajar">Biblioteca <b>${S.lib[p].length}</b></button>`
+        : mz ? `<button class="pila-z" data-mazo-de="${p}" title="${esc(mz.mazo.nombre)}">Mazo</button>` : ''}
     </div>`;
   const filas = gruposDeCampo(p);
   const vacioTotal = !S.bf.you.length && !S.bf.opp.length && !S.hand.you.length && !S.hand.opp.length && !S.stack.length;
   let campo = `<div class="campo">`;
   if (tu && vacioTotal) {
-    campo += `<div class="panel" style="max-width:560px"><h2>La mesa está vacía</h2>
-      <p>Carga tu mazo en <b>Mazos</b> y luego usa <b>+ Carta</b> para ponerlo en juego, o prueba el ejemplo.</p>
-      <div class="fila"><button class="btn pri" data-ejemplo="ulalek">Probar el ejemplo de Ulalek</button><button class="btn sec" data-ir="mazos">Ir a Mazos</button></div></div>`;
+    const ultimo = mazoPorId(MAZOS.usados.you) || MAZOS.lista[0];
+    campo += ultimo ? `<div class="panel" style="max-width:560px"><h2>La mesa está vacía</h2>
+      <p>Juega una partida de prueba: se baraja tu mazo, robas 7 y decides si haces mulligan. También puedes armar una situación a mano con <b>+ Carta</b>.</p>
+      <div class="fila"><button class="btn pri" data-jugar="${ultimo.id}">Jugar con «${esc(ultimo.nombre)}»</button><button class="btn sec" data-ejemplo="ulalek">Ejemplo de Ulalek</button></div></div>`
+      : `<div class="panel" style="max-width:560px"><h2>La mesa está vacía</h2>
+      <p>Importa tu mazo en <b>Mazos</b> (sirve la exportación de ManaBox) para jugar partidas de prueba, o mira el ejemplo.</p>
+      <div class="fila"><button class="btn pri" data-ir="mazos">Ir a Mazos</button><button class="btn sec" data-ejemplo="ulalek">Probar el ejemplo de Ulalek</button></div></div>`;
   }
   const mando = enZonaDeMando(p) ? `<div class="zona-mando" title="Zona de mando">${cartaHTML(cardByName(S.commander[p]), { nombre: S.commander[p], attrs: `data-mando="${p}"`, badges: `<span class="bd fi">mando${S.cmdCast[p] ? ' +' + S.cmdCast[p] * 2 : ''}</span>` })}</div>` : '';
   const filaHTML = (lista, extra = '') => (lista.length || extra ? `<div class="fila-cartas">${extra}${lista.map(permHTML).join('')}</div>` : '');
@@ -224,6 +230,8 @@ function renderJugador(p) {
   el.querySelectorAll('[data-mando]').forEach(b => b.onclick = () => abrirMando(p));
   el.querySelectorAll('[data-agregar]').forEach(b => b.onclick = () => abrirAgregar(p));
   el.querySelectorAll('[data-mazo-de]').forEach(b => b.onclick = () => abrirAgregar(p, { soloMazo: true }));
+  el.querySelectorAll('[data-biblio]').forEach(b => b.onclick = () => abrirBiblioteca(p));
+  el.querySelectorAll('[data-jugar]').forEach(b => b.onclick = () => abrirNuevaPartida(b.dataset.jugar || null));
   el.querySelectorAll('[data-ejemplo]').forEach(b => b.onclick = () => cargarEjemplo(b.dataset.ejemplo));
   el.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => mostrarVista(b.dataset.ir));
 }
@@ -312,12 +320,15 @@ function accionesDisponibles() {
   const sig = STEPS[(S.step + 1) % STEPS.length];
   const nTop = top ? (top.card && top.kind !== 'spell' ? top.card.n : top.name) : '';
   const L = [];
+  if (enMulligan()) return [{ id: 'aMull', pri: true, principal: true, titulo: 'Decidir la mano inicial', corto: 'Mano inicial', sub: 'Quedarte con la mano o hacer mulligan (CR 103.5)', fn: () => abrirMulligan() }];
   L.push({ id: 'aNadie', pri: true, principal: true, k: 'espacio', titulo: top ? `Nadie responde: resolver «${nTop.slice(0, 34)}»` : `Nadie responde: pasar a ${sig.n}`,
     corto: top ? 'Resolver' : `Pasar a ${CORTO[sig.k]}`, sub: `Todos pasan la prioridad en sucesión (CR 117.4)`, fn: () => hacer(() => actNoResponse()) });
   if (step().k === 'attack' && MESA.atacantes.size) L.push({ id: 'aAtacar', pri: true, clave: true, titulo: `Declarar ${MESA.atacantes.size} atacante${MESA.atacantes.size > 1 ? 's' : ''}`, fn: () => hacer(() => { actAttack([...MESA.atacantes]); MESA.atacantes.clear(); }) });
   if (step().k === 'block' && MESA.bloqueos.length) L.push({ id: 'aBloquear', pri: true, clave: true, titulo: `Declarar ${MESA.bloqueos.length} bloqueo${MESA.bloqueos.length > 1 ? 's' : ''}`, fn: () => hacer(() => { actBlock(MESA.bloqueos.map(x => [x[0], x[1]])); MESA.bloqueos = []; }) });
   if (disparosAnalizables()) L.push({ id: 'aAnalizar', clave: true, titulo: 'Analizar el orden', corto: 'Ordenar', sub: 'Prueba todos los órdenes de los disparos y aplica el mejor', fn: () => abrirAnalisis() });
   if (S.stack.length > 1) L.push({ id: 'aVaciar', k: 'V', titulo: `Vaciar la pila (${S.stack.length})`, sub: 'Resuelve todo suponiendo que nadie responde', fn: () => hacer(() => actResolveAll(1500)) });
+  if (S.partida && S.partida.fase === 'jugando' && S.active !== 'you' && !hayBiblioteca(S.active) && !S.stack.length)
+    L.push({ id: 'aSaltar', pri: true, clave: true, titulo: 'Saltar el turno del rival', corto: 'Saltar su turno', sub: 'No tiene mazo en esta partida: vuelve tu turno', fn: () => hacer(() => saltarTurnoRival()) });
   L.push({ id: 'aResponder', sec: true, titulo: 'Alguien responde', sub: 'Darle la prioridad a otro jugador', fn: () => abrirResponder() });
   return L;
 }
@@ -399,10 +410,14 @@ function abrirCartaMano(p, i) {
     const objetivo = c && needsTarget(c) && !tierra;
     if (tierra) ops.push({ id: 'jugar', titulo: 'Jugar la tierra' + quien, v: probar(() => actLand(p, n)), pri: true, fn: () => actLand(p, n) });
     else ops.push({ id: 'lanzar', titulo: 'Lanzar' + quien, v: probar(() => actCast(p, n, {})), pri: true,
-      fn: () => actCast(p, n, { targets: (($('#objetivos') || {}).value || '').trim() }) });
+      fn: () => lanzarDesdeMano(p, n, { targets: (($('#objetivos') || {}).value || '').trim() }) });
     ops.push({ id: 'campo', grupo: 'Ajustes del tablero', titulo: 'Ponerla en el campo sin lanzarla', sub: 'Para efectos que la ponen en juego directamente', fn: () => moverDeMano(p, n, 'bf') });
     ops.push({ id: 'desc', titulo: 'Descartar', sub: 'Va al cementerio', fn: () => moverDeMano(p, n, 'gy') });
     ops.push({ id: 'exil', titulo: 'Exiliar', fn: () => moverDeMano(p, n, 'ex') });
+    if (hayBiblioteca(p)) {
+      ops.push({ id: 'libA', titulo: 'Ponerla arriba de la biblioteca', fn: () => moverDeMano(p, n, 'arriba') });
+      ops.push({ id: 'libF', titulo: 'Ponerla al fondo de la biblioteca', fn: () => moverDeMano(p, n, 'fondo') });
+    }
     ops.push({ id: 'quitar', titulo: 'Quitar de la mano', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.hand[p].splice(S.hand[p].indexOf(n), 1); } });
     pintarConOpciones(cuerpo, c, n, ops, {
       arriba: objetivo ? `<label class="campo-et" for="objetivos">Objetivos (se eligen al lanzar, CR 601.2c)</label><input id="objetivos" placeholder="Ej.: la criatura del oponente" style="margin-bottom:10px">` : '',
@@ -415,7 +430,7 @@ function abrirMando(p) {
   const n = S.commander[p], c = cardByName(n);
   abrirHoja(`${esc(n)} · zona de mando`, cuerpo => {
     pintarConOpciones(cuerpo, c, n, [
-      { id: 'cmd', titulo: `Lanzar desde la zona de mando${S.cmdCast[p] ? ` (+{${S.cmdCast[p] * 2}} de impuesto)` : ''}`, v: probar(() => actCastCommander(p)), pri: true, fn: () => actCastCommander(p) },
+      { id: 'cmd', titulo: `Lanzar desde la zona de mando${S.cmdCast[p] ? ` (+{${S.cmdCast[p] * 2}} de impuesto)` : ''}`, v: probar(() => actCastCommander(p)), pri: true, fn: () => lanzarComandante(p) },
       { id: 'cero', grupo: 'Ajustes', titulo: 'Reiniciar el impuesto de comandante', sub: `Lanzado ${S.cmdCast[p]} vez/veces desde la zona de mando (CR 903.8)`, fn: () => { S.cmdCast[p] = 0; } },
     ]);
   }, { nueva: true });
@@ -450,10 +465,23 @@ function abrirPermanente(ids) {
     }
     // habilidades activadas
     const habs = habilidadesActivadas(c);
+    const libreDe = () => vivos.find(x => !x.tapped) || q1;
     habs.forEach((h, k) => {
-      const v = probar(() => activarHabilidad(p, q1.id, h));
-      ops.push({ id: 'h' + k, grupo: k === 0 ? 'Habilidades' : '', titulo: `${h.tipo === 'mana' ? 'Maná: ' : h.tipo === 'loyalty' ? 'Lealtad: ' : 'Activar: '}${esc(h.texto.length > 90 ? h.texto.slice(0, 88) + '…' : h.texto)}`,
-        v, fn: () => activarHabilidad(p, q1.id, h), sub: h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '' });
+      const v = probar(() => activarHabilidad(p, libreDe().id, h));
+      const corto = esc(h.texto.length > 90 ? h.texto.slice(0, 88) + '…' : h.texto);
+      const grupo = k === 0 ? 'Habilidades' : '';
+      const opsMana = h.tipo === 'mana' && !manaQueAgrega(h.efecto) ? opcionesDeMana(h.efecto, p) : [];
+      if (opsMana.length > 1) {
+        opsMana.forEach((m, j) => ops.push({ id: `h${k}m${j}`, grupo: j === 0 ? grupo : '', titulo: `Maná: agregar ${manaHTML('{' + m.split('').join('}{') + '}')}`,
+          v, fn: () => activarHabilidad(p, libreDe().id, h, m), sub: j === 0 ? esc(h.texto) : '' }));
+        return;
+      }
+      ops.push({ id: 'h' + k, grupo, titulo: `${h.tipo === 'mana' ? 'Maná: ' : h.tipo === 'loyalty' ? 'Lealtad: ' : 'Activar: '}${corto}`,
+        v, fn: () => activarHabilidad(p, libreDe().id, h), sub: h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '' });
+      const enderezados = vivos.filter(x => !x.tapped);
+      if (h.tipo === 'mana' && h.gira && enderezados.length > 1 && (manaQueAgrega(h.efecto) || opsMana.length === 1) && !manaDelCoste(h.coste))
+        ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${(manaQueAgrega(h.efecto) || opsMana[0]).repeat(enderezados.length)} a la reserva`,
+          fn: () => enderezados.forEach(x => activarHabilidad(p, x.id, h)) });
     });
     // estado
     const girados = vivos.filter(x => x.tapped).length;
@@ -465,6 +493,10 @@ function abrirPermanente(ids) {
     if (n > 1) ops.push({ id: 'mueN', titulo: `Todas al cementerio (${n})`, fn: () => vivos.forEach(x => moverPermanente(x.id, 'gy')) });
     ops.push({ id: 'exi', titulo: 'Exiliar', fn: () => moverPermanente(q1.id, 'ex') });
     ops.push({ id: 'mano', titulo: 'Devolver a la mano', fn: () => moverPermanente(q1.id, 'hand') });
+    if (hayBiblioteca(p)) {
+      ops.push({ id: 'libA', titulo: 'Arriba de la biblioteca', fn: () => moverPermanente(q1.id, 'arriba') });
+      ops.push({ id: 'libF', titulo: 'Al fondo de la biblioteca', fn: () => moverPermanente(q1.id, 'fondo') });
+    }
     if (fmt().cmd && S.commander[p] && norm(S.commander[p]) === norm(q1.name))
       ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
     ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); } });
@@ -542,6 +574,164 @@ function abrirAgregar(p, { soloMazo = false } = {}) {
   }, { nueva: true });
 }
 
+/* =========================================================================
+   PARTIDA DE PRUEBA: empezar, mulligan y biblioteca
+   ========================================================================= */
+function abrirNuevaPartida(idPref) {
+  if (!MAZOS.lista.length) { mostrarVista('mazos'); aviso('Primero importa un mazo (sirve la exportación de ManaBox)'); return; }
+  let yo = mazoPorId(idPref) ? idPref : mazoPorId(MAZOS.usados.you) ? MAZOS.usados.you : MAZOS.lista[0].id;
+  let rival = '', empieza = 'you';
+  abrirHoja('Nueva partida', cuerpo => {
+    const opcs = sel => MAZOS.lista.map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.nombre)} · ${esc((FORMATS[m.formato] || FORMATS.any).n)}</option>`).join('');
+    const mz = mazoPorId(yo), F0 = FORMATS[mz.formato] || FORMATS.any;
+    cuerpo.innerHTML = `
+      <label class="campo-et" for="npYo">Tu mazo</label><select id="npYo">${opcs(yo)}</select>
+      <label class="campo-et" for="npRival">Mazo del rival</label>
+      <select id="npRival"><option value="">Ninguno: el rival solo lleva sus vidas</option>${opcs(rival)}</select>
+      <label class="campo-et">Quién empieza</label>
+      <div class="seg" id="npEmp">${[['you', 'Tú'], ['opp', 'El rival'], ['azar', 'Al azar']].map(([k, t]) => `<button data-e="${k}" class="${empieza === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <p class="chica muted" style="margin-top:12px">${esc(F0.n)}: ${F0.life} vidas${F0.cmd ? ', comandante en la zona de mando' : ''}. Se baraja, cada uno roba 7 y tú decides si haces mulligan.
+        ${F0.seats > 2 ? 'En Commander la mesa es de 4: nadie se salta el robo del primer turno (CR 103.8c).' : 'Quien empieza no roba en su primer turno (CR 103.8a).'}
+        La mesa actual se reemplaza; «Deshacer» la recupera.</p>
+      <div class="fila"><button class="btn pri" id="npEmpezar">Barajar y robar 7</button></div>`;
+    cuerpo.querySelector('#npYo').onchange = e => { yo = e.target.value; repintarHoja(); };
+    cuerpo.querySelector('#npRival').onchange = e => { rival = e.target.value; };
+    cuerpo.querySelectorAll('#npEmp [data-e]').forEach(b => b.onclick = () => { empieza = b.dataset.e; repintarHoja(); });
+    cuerpo.querySelector('#npEmpezar').onclick = () => {
+      const quienEmpieza = empieza === 'azar' ? (azar(2) ? 'opp' : 'you') : empieza;
+      hacer(() => nuevaPartida({ yo, rival: rival || null, empieza: quienEmpieza }));
+      mostrarVista('mesa');
+      if (empieza === 'azar') aviso(quienEmpieza === 'you' ? 'Al azar: empiezas tú' : 'Al azar: empieza el rival');
+      abrirMulligan();
+    };
+  }, { nueva: true });
+}
+
+/** «3 tierras · 1 piedra de maná · 3 hechizos»: para decidir el mulligan de un vistazo. */
+function resumenMano(mano) {
+  const cs = mano.map(cardByName);
+  const tierras = cs.filter(c => c && isType(c, 'land')).length;
+  const piedras = cs.filter(c => c && !isType(c, 'land') && habilidadesActivadas(c).some(h => h.tipo === 'mana')).length;
+  const otros = mano.length - tierras - piedras;
+  return [`${tierras} tierra${tierras === 1 ? '' : 's'}`, piedras ? `${piedras} fuente${piedras === 1 ? '' : 's'} de maná` : '', `${otros} hechizo${otros === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+}
+function abrirMulligan() {
+  const sel = new Set();
+  abrirHoja('Mano inicial', cuerpo => {
+    if (!enMulligan()) { cerrarHoja(); return; }
+    const k = cartasAlFondo('you'), mull = S.partida.mull.you, mano = S.hand.you;
+    const proximo = (mull + 1) - (mulliganGratis() ? 1 : 0);
+    cuerpo.innerHTML = `
+      <p class="sub">${mull ? `Mulligan n.º ${mull}. ` : ''}${k ? `Si te quedas, toca <b>${k}</b> carta${k > 1 ? 's' : ''} para ponerla${k > 1 ? 's' : ''} al fondo de la biblioteca.` : 'Si te quedas, juegas con estas 7.'} ${reglaHTML('103.5')}</p>
+      <div class="mano-inicial">${mano.map((n, i) => cartaHTML(cardByName(n), { nombre: n, attrs: `data-mi="${i}"`, clases: sel.has(i) ? 'sel' : '', badges: sel.has(i) ? '<span class="bd fi">al fondo</span>' : '' })).join('')}</div>
+      <div class="chica muted" style="margin:8px 0">${esc(resumenMano(mano))}</div>
+      <div class="fila">
+        <button class="btn pri" id="miQuedar" ${sel.size === k ? '' : 'disabled'}>${!k ? 'Quedarme con esta mano' : sel.size === k ? `Quedarme y poner ${k} al fondo` : `Elige ${k - sel.size} más para el fondo`}</button>
+        <button class="btn sec" id="miMull" ${puedeMulligan('you') ? '' : 'disabled'}>Mulligan${puedeMulligan('you') ? ` (quedarías con ${7 - proximo})` : ''}</button>
+      </div>
+      <p class="chica muted">${mulliganGratis() ? 'En multijugador el primer mulligan es gratis (CR 103.5c).' : 'Cada mulligan te deja con una carta menos al quedarte.'} Toca una carta para ${k ? 'marcarla' : 'ver sus reglas'}.</p>`;
+    cuerpo.querySelectorAll('[data-mi]').forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      const i = +b.dataset.mi;
+      if (!k) { abrirFicha(cardByName(mano[i])); return; }
+      if (sel.has(i)) sel.delete(i); else if (sel.size < k) sel.add(i); else aviso(`Ya elegiste ${k}: toca una marcada para cambiarla`);
+      repintarHoja();
+    });
+    cuerpo.querySelector('#miQuedar').onclick = () => { hacer(() => quedarseConMano('you', [...sel])); if (!esMovil()) aviso('¡A jugar! Toca tus tierras para sacar maná'); };
+    cuerpo.querySelector('#miMull').onclick = () => { sel.clear(); hacer(() => tomarMulligan('you'), { cerrar: false }); repintarHoja(); };
+  }, { nueva: true });
+}
+
+function abrirBiblioteca(p) {
+  let n = 1;
+  abrirHoja(`Biblioteca · ${p === 'you' ? 'tuya' : esc(pname(p))}`, cuerpo => {
+    const L = S.lib[p].length;
+    n = Math.max(1, Math.min(n, L || 1));
+    const ops = [
+      ['bRobar', `Robar ${n}`, 'Por un efecto. El robo del turno es automático (CR 504.1).', true],
+      ['bMirar', `Mirar las ${n} de arriba`, 'Adivinar, vigilar o reordenar: decides dónde va cada una'],
+      ['bMoler', `Mandar ${n} de arriba al cementerio`, 'Moler (CR 701.17a)'],
+      ['bExil', `Exiliar ${n} de arriba`, ''],
+      ['bBuscar', 'Buscar una carta', 'Mira toda la biblioteca, elige y baraja (CR 701.23a)'],
+      ['bBarajar', 'Barajar', 'Orden al azar (CR 701.24a)'],
+    ];
+    cuerpo.innerHTML = `<p class="sub chica">${L} carta${L === 1 ? '' : 's'}, boca abajo y en orden al azar. Solo se mira o se reordena cuando una carta lo dice ${reglaHTML('401.2')}.</p>
+      <div class="fila"><span class="chica">Cuántas</span>
+        <span class="vida"><button data-n="-1" aria-label="Una menos">−</button><input type="number" inputmode="numeric" id="bN" value="${n}" min="1" max="${L}" aria-label="Cuántas cartas"><button data-n="1" aria-label="Una más">+</button></span></div>
+      <div class="opciones">${ops.map(([id, t, sub, pri]) => opcionHTML(id, esc(t), { sub: esc(sub), pri })).join('')}</div>`;
+    cuerpo.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { n += +b.dataset.n; repintarHoja(); });
+    cuerpo.querySelector('#bN').onchange = e => { n = +e.target.value || 1; repintarHoja(); };
+    const accion = {
+      bRobar: () => hacer(() => robar(p, n)),
+      bMirar: () => abrirMirar(p, n),
+      bMoler: () => hacer(() => arribaA(p, n, 'gy')),
+      bExil: () => hacer(() => arribaA(p, n, 'ex')),
+      bBuscar: () => abrirBuscar(p),
+      bBarajar: () => hacer(() => barajarBiblioteca(p)),
+    };
+    cuerpo.querySelectorAll('[data-op]').forEach(b => b.onclick = () => accion[b.dataset.op]());
+  }, { nueva: true });
+}
+
+const ETQ_DESTINO = { arriba: 'Arriba', fondo: 'Fondo', hand: 'Mano', gy: 'Cementerio', ex: 'Exilio' };
+const DESTINOS_COMO = { mirar: ['arriba', 'fondo', 'hand', 'gy', 'ex'], adivinar: ['arriba', 'fondo'], vigilar: ['arriba', 'gy'] };
+function abrirMirar(p, n) {
+  const lista = S.lib[p].slice(0, n).map(nombre => ({ nombre, destino: 'arriba' }));
+  let como = 'mirar';
+  abrirHoja(`Las ${lista.length} de arriba`, cuerpo => {
+    cuerpo.innerHTML = `
+      <div class="seg" id="mrComo">${[['mirar', 'Mirar'], ['adivinar', 'Adivinar'], ['vigilar', 'Vigilar']].map(([k, t]) => `<button data-c="${k}" class="${como === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <p class="chica muted">${{ mirar: 'Elige dónde va cada una.', adivinar: `Adivinar: cada una arriba o al fondo ${reglaHTML('701.22a')}.`, vigilar: `Vigilar: cada una arriba o al cementerio ${reglaHTML('701.25a')}.` }[como]}
+        Las que quedan arriba van en este orden (la 1 queda primera); usa ↑ ↓ para cambiarlo.</p>
+      <div class="mirar">${lista.map((x, i) => `<div class="mr-it">${cartaHTML(cardByName(x.nombre), { nombre: x.nombre, attrs: `data-carta-nombre="${esc(x.nombre)}"` })}
+        <div class="mr-d"><div class="nm"><b>${i + 1}.</b> ${esc(x.nombre)}</div>
+          <div class="mr-bt">${DESTINOS_COMO[como].map(d => `<button class="btn chico ${x.destino === d ? 'pri' : 'sec'}" data-d="${d}" data-i="${i}">${ETQ_DESTINO[d]}</button>`).join('')}</div>
+          <div class="mr-bt"><button class="btn sec chico" data-mv="-1" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button class="btn sec chico" data-mv="1" data-i="${i}" ${i < lista.length - 1 ? '' : 'disabled'} aria-label="Bajar">↓</button></div>
+        </div></div>`).join('')}</div>
+      <div class="fila"><button class="btn pri" id="mrListo">Listo</button></div>`;
+    cuerpo.querySelectorAll('#mrComo [data-c]').forEach(b => b.onclick = () => {
+      como = b.dataset.c;
+      for (const x of lista) if (!DESTINOS_COMO[como].includes(x.destino)) x.destino = 'arriba';
+      repintarHoja();
+    });
+    cuerpo.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { lista[+b.dataset.i].destino = b.dataset.d; repintarHoja(); });
+    cuerpo.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.i, j = i + +b.dataset.mv;
+      [lista[i], lista[j]] = [lista[j], lista[i]]; repintarHoja();
+    });
+    cuerpo.querySelector('#mrListo').onclick = () => { HOJA.pila = []; hacer(() => decidirArriba(p, lista, como)); };
+  }, { nueva: false });
+}
+function abrirBuscar(p) {
+  let q = '', destino = 'hand';
+  abrirHoja('Buscar en la biblioteca', cuerpo => {
+    cuerpo.innerHTML = `<input type="search" id="bsQ" placeholder="Filtra por nombre o tipo (ej.: land, Eldrazi)" value="${esc(q)}" autocomplete="off">
+      <label class="campo-et">Llevarla a</label>
+      <div class="seg" id="bsDest">${[['hand', 'Mano'], ['bf', 'Campo'], ['bfg', 'Campo girada'], ['arriba', 'Arriba'], ['gy', 'Cementerio']].map(([k, t]) => `<button data-dst="${k}" class="${destino === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <p class="chica muted">Después se baraja el resto ${reglaHTML('701.24b')}. Si la carta pide algo que no hay, puedes no encontrar nada ${reglaHTML('701.23b')}.</p>
+      <div id="bsRes"></div>
+      <div class="fila"><button class="btn sec" id="bsNada">No encontré nada: solo barajar</button></div>`;
+    const inp = cuerpo.querySelector('#bsQ');
+    const pintar = () => {
+      q = inp.value.trim();
+      const nq = norm(q);
+      const cuenta = new Map();
+      for (const n of S.lib[p]) cuenta.set(n, (cuenta.get(n) || 0) + 1);
+      const res = [...cuenta].map(([n, k]) => ({ n, k, c: cardByName(n) }))
+        .filter(x => !nq || norm(x.n).includes(nq) || norm(x.c ? x.c.tl || '' : '').includes(nq))
+        .sort((a, b) => a.n.localeCompare(b.n));
+      cuerpo.querySelector('#bsRes').innerHTML = res.length ? `<div class="busca-res">${res.map(x => `<div class="it">${cartaHTML(x.c, { nombre: x.n, attrs: `data-carta-nombre="${esc(x.n)}"` })}
+        <div class="nm">${x.k > 1 ? `<b>${x.k}×</b> ` : ''}${esc(x.n)}</div><div class="bt"><button class="btn pri" data-elige="${esc(x.n)}">Elegir</button></div></div>`).join('')}</div>`
+        : '<div class="vacio">Ninguna carta de la biblioteca coincide.</div>';
+      cuerpo.querySelectorAll('[data-elige]').forEach(b => b.onclick = () => { HOJA.pila = []; hacer(() => buscarEnBiblioteca(p, S.lib[p].indexOf(b.dataset.elige), destino)); });
+    };
+    cuerpo.querySelectorAll('#bsDest [data-dst]').forEach(b => b.onclick = () => { destino = b.dataset.dst; repintarHoja(); });
+    cuerpo.querySelector('#bsNada').onclick = () => { HOJA.pila = []; hacer(() => barajarBiblioteca(p)); };
+    inp.oninput = debounce(pintar, 160);
+    pintar();
+  }, { nueva: false });
+}
+
 /* ---------- alguien responde ---------- */
 function abrirResponder() {
   abrirHoja('¿Quién quiere responder?', cuerpo => {
@@ -616,6 +806,7 @@ function abrirPartida() {
       <label class="fila chica"><input type="checkbox" id="pAgr" style="width:20px;height:20px" ${S.grouped ? 'checked' : ''}> Juntar permanentes iguales en una sola carta con su número (×7)</label>
       <h3>Acciones</h3>
       <div class="fila">
+        <button class="btn pri" id="pNueva">Nueva partida con un mazo</button>
         <button class="btn" id="pSBA">Comprobar acciones basadas en estado</button>
         <button class="btn" id="pEjemplo">Cargar el ejemplo de Ulalek</button>
         <button class="btn" id="pExport">Copiar el escenario en texto</button>
@@ -632,6 +823,7 @@ function abrirPartida() {
     cuerpo.querySelector('#pTrig').onchange = e => { S.autoTriggers = e.target.checked; guardarMesa(); };
     cuerpo.querySelector('#pAgr').onchange = e => { S.grouped = e.target.checked; renderAll(); };
     cuerpo.querySelector('#pSBA').onclick = () => hacer(() => actSBA());
+    cuerpo.querySelector('#pNueva').onclick = () => abrirNuevaPartida(MAZOS.usados.you);
     cuerpo.querySelector('#pEjemplo').onclick = () => { cerrarHoja(); cargarEjemplo('ulalek'); };
     cuerpo.querySelector('#pExport').onclick = () => {
       const txt = escenarioEnTexto();
@@ -697,13 +889,15 @@ function renderMazos() {
         <div class="md">${esc((FORMATS[m.formato] || FORMATS.any).n)} · ${total} cartas${leido.cmd.length ? ' · ' + esc(leido.cmd.map(c => c.n).join(' + ')) : ''}${leido.bad.length ? ` · <span style="color:var(--warn)">${leido.bad.length} sin reconocer</span>` : ''}</div>
         ${usa.length ? `<div class="usa">${usa.join(' · ')}</div>` : ''}
         <div class="fila">
-          <button class="btn ${MAZOS.usados.you === m.id ? 'pri' : 'sec'} chico" data-usar="you" data-id="${m.id}">Usar en la mesa</button>
+          <button class="btn pri chico" data-jugar="${m.id}">Jugar una partida</button>
+          <button class="btn sec chico" data-usar="you" data-id="${m.id}">Usar en la mesa</button>
           <button class="btn sec chico" data-usar="opp" data-id="${m.id}">Dárselo al rival</button>
           <button class="btn sec chico" data-ver="${m.id}">Ver análisis</button>
           <button class="btn sec chico peligro" data-borrar="${m.id}">${BORRAR_PEND === m.id ? '¿Seguro? Toca otra vez' : 'Borrar'}</button>
         </div></div></div>`;
   }).join('');
   box.querySelectorAll('[data-usar]').forEach(b => b.onclick = () => usarMazo(b.dataset.usar, b.dataset.id));
+  box.querySelectorAll('[data-jugar]').forEach(b => b.onclick = () => abrirNuevaPartida(b.dataset.jugar));
   box.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { MAZO_VISTO = b.dataset.ver; renderMazos(); $('#detalleMazo').scrollIntoView({ behavior: 'smooth' }); });
   box.querySelectorAll('[data-borrar]').forEach(b => b.onclick = () => {
     const id = b.dataset.borrar;

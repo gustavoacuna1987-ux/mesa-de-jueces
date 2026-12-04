@@ -4,7 +4,7 @@
    jugada sin hacerla (para mostrar qué se puede ahora), deshacer y guardar.
    ========================================================================= */
 
-const ZONAS = { bf: 'el campo de batalla', hand: 'la mano', gy: 'el cementerio', ex: 'el exilio' };
+const ZONAS = { bf: 'el campo de batalla', hand: 'la mano', gy: 'el cementerio', ex: 'el exilio', arriba: 'arriba de la biblioteca', fondo: 'el fondo de la biblioteca' };
 const buscarPerm = id => [...S.bf.you, ...S.bf.opp].find(x => x.id === +id) || null;
 const dueñoDe = q => (S.bf.you.includes(q) ? 'you' : 'opp');
 
@@ -36,9 +36,11 @@ function moverPermanente(id, destino) {
   } else if (destino === 'hand') S.hand[p].push(q.name);
   else if (destino === 'gy') S.gy[p].push(q.name);
   else if (destino === 'ex') S.ex[p].push(q.name);
+  else if (destino === 'arriba') S.lib[p].unshift(q.name);
+  else if (destino === 'fondo') S.lib[p].push(q.name);
   if (destino === 'gy') f.unshift(F('ok', `${q.name} va al cementerio desde el campo: «muere» si es criatura`, '700.4', 'Los disparos de «cuando muere» miran hacia atrás: ven el permanente como era justo antes de irse (CR 603.10a).'));
   else f.unshift(F('ok', `${q.name} va a ${ZONAS[destino]}`, '400.7', 'Al cambiar de zona es un objeto nuevo, sin relación con el anterior.'));
-  const verbo = destino === 'gy' ? 'muere / va al cementerio' : destino === 'hand' ? 'vuelve a la mano' : 'se exilia';
+  const verbo = destino === 'gy' ? 'muere / va al cementerio' : destino === 'hand' ? 'vuelve a la mano' : destino === 'ex' ? 'se exilia' : 'va a ' + ZONAS[destino];
   const e = push(`${q.name} ${verbo}`, 'ok', f);
   if (destino === 'gy') fireTriggers({ type: 'dies', perm: q, ctrl: p }, null);
   return e;
@@ -55,6 +57,10 @@ function moverDeMano(p, nombre, destino) {
     ]);
     fireTriggers({ type: 'etb', perm: q, ctrl: p }, null);
     return e;
+  }
+  if (destino === 'arriba' || destino === 'fondo') {
+    if (destino === 'arriba') S.lib[p].unshift(nombre); else S.lib[p].push(nombre);
+    return push(`${pname(p)} pone ${p === 'you' ? nombre : 'una carta'} ${destino === 'arriba' ? 'arriba' : 'al fondo'} de su biblioteca`, 'ok', [F('ok', `La carta va a ${ZONAS[destino]}`, '400.7')]);
   }
   S[destino][p].push(nombre);
   return push(`${pname(p)} ${destino === 'gy' ? 'descarta' : 'exilia'} ${nombre}`, 'ok', [F('ok', `${nombre} va a ${ZONAS[destino]}`, '400.7')]);
@@ -122,17 +128,21 @@ function manaQueAgrega(efecto) {
   return m[1].replace(/\{(\d+)\}/g, (_, n) => 'C'.repeat(+n)).replace(/[{}]/g, '');
 }
 /** Activa una habilidad leída del texto: la pone en la pila con su efecto (o agrega el maná). */
-function activarHabilidad(p, id, h) {
+function activarHabilidad(p, id, h, eleccion = null) {
   const q = buscarPerm(id);
   const yaGirado = q && q.tapped;
   const e = actActivate(p, id, h.tipo, `${q ? q.name : ''}: ${h.texto}`);
   if (e.lvl === 'err') return e;
+  if (typeof pagarYAnotar === 'function') pagarYAnotar(p, manaDelCoste(h.coste), 0, e);   // partida.js
   if (h.tipo === 'mana') {
     if (q) q.tapped = yaGirado || h.gira;
-    const mana = manaQueAgrega(h.efecto);
+    const ops = typeof opcionesDeMana === 'function' ? opcionesDeMana(h.efecto, p) : [];
+    const mana = eleccion || manaQueAgrega(h.efecto) || (ops.length === 1 ? ops[0] : null);
     if (mana) {
       S.pool[p] = (S.pool[p] || '') + mana;
-      e.findings.push(F('ok', `Se agrega ${mana} a la reserva de maná (ahora: ${S.pool[p]})`, '106.4', 'El maná que no se usa se vacía al terminar cada paso y fase (CR 500.4).'));
+      e.findings.push(F('ok', `Se agrega ${mana} a la reserva de maná (ahora: ${S.pool[p]})`, '106.4', 'El maná que no se usa se vacía al terminar cada paso y fase (CR 106.4).'));
+      const dolor = h.efecto.match(/deals (\d+) damage to you/i);   // tierras de dolor: Caves of Koilos, Battlefield Forge…
+      if (dolor) { S.life[p] -= +dolor[1]; e.findings.push(F('ok', `${q ? q.name : 'La tierra'} te hace ${dolor[1]} de daño → ${S.life[p]} vidas`, '120.3')); }
     }
     return e;
   }
@@ -192,6 +202,8 @@ function restaurar(txt) {
   s.bf = { you: s.bf.you.map(q => ({ ...q, card: deRef(q.card) })), opp: s.bf.opp.map(q => ({ ...q, card: deRef(q.card) })) };
   s.stack = s.stack.map(o => ({ ...o, card: deRef(o.card) }));
   s.ex = s.ex || { you: [], opp: [] };
+  s.lib = s.lib || { you: [], opp: [] };
+  s.partida = s.partida || null;
   Object.assign(S, s);
   uid = Math.max(uid, d.uid || 1);
   if (d.MESA) MESA.decks = d.MESA.decks || MESA.decks;
@@ -227,6 +239,7 @@ function mesaNueva() {
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
     pool: { you: '', opp: '' }, lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
+    lib: { you: [], opp: [] }, partida: null,
     stack: [], log: [], loyalty: {},
   });
   applyFormat(S.fmt);

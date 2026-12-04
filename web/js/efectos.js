@@ -76,7 +76,10 @@ function applyEffects(obj) {
       f.push(F('ok', `${a.n} de daño a cada jugador (incluido tú)`, '120.3'));
     } else if (a.k === 'gain') { S.life[ctrl] += a.n; f.push(F('ok', `${pname(ctrl)} gana ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
     else if (a.k === 'lose') { S.life[ctrl] -= a.n; f.push(F('ok', `${pname(ctrl)} pierde ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
-    else if (a.k === 'draw') f.push(F('note', `${pname(ctrl)} roba ${a.n} carta(s)`, '121.1', 'La herramienta no lleva biblioteca: apúntalo si importa.'));
+    else if (a.k === 'draw') {
+      if (typeof hayBiblioteca === 'function' && hayBiblioteca(ctrl)) f.push(...robarCartas(ctrl, a.n));
+      else f.push(F('note', `${pname(ctrl)} roba ${a.n} carta(s)`, '121.1', 'Sin partida en curso no hay biblioteca: apúntalo si importa.'));
+    }
     else if (a.k === 'token') {
       const card = tokenCard(a);
       for (let i = 0; i < a.n; i++) {

@@ -26,5 +26,6 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
 - GitHub CLI en `~/.local/bin/gh`.
 
 ## Plan
-`PLAN.md`: etapas 0 (base) y 1 (mesa nueva) hechas; siguen partidas de prueba, estadísticas, contra otro mazo y
-práctica de reglas, en ese orden, cuando el dueño lo pida.
+`PLAN.md`: etapas 0 (base), 1 (mesa nueva) y 2 (partidas de prueba, `web/js/partida.js`) hechas; siguen estadísticas,
+contra otro mazo y práctica de reglas, en ese orden, cuando el dueño lo pida.
+La lista real del dueño se guarda solo en `mazos/` (ignorada por git) para probar en local.

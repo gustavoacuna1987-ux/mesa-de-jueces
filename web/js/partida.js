@@ -1,0 +1,297 @@
+/* =========================================================================
+   PARTIDA DE PRUEBA — biblioteca de verdad, barajar, robar, mulligan de
+   Londres, mirar y buscar en la biblioteca, y maná que sale de girar
+   permanentes y se paga al lanzar. No toca la pantalla: la interfaz llama
+   a estas funciones. La biblioteca vive en S.lib (arriba = posición 0) y los
+   datos de la partida en S.partida, así que deshacer y guardar los incluyen.
+   ========================================================================= */
+
+/* ---------- azar y barajado ---------- */
+/** Entero al azar en [0, n), sin sesgo, con el generador criptográfico del navegador. */
+function azar(n) {
+  if (n <= 1) return 0;
+  const lim = Math.floor(0x100000000 / n) * n, a = new Uint32Array(1);
+  do crypto.getRandomValues(a); while (a[0] >= lim);
+  return a[0] % n;
+}
+/** Fisher–Yates: cada orden es igual de probable (CR 701.24a). Cambia la lista y la devuelve. */
+function barajarLista(l) {
+  for (let i = l.length - 1; i > 0; i--) { const j = azar(i + 1); [l[i], l[j]] = [l[j], l[i]]; }
+  return l;
+}
+
+const hayBiblioteca = p => !!(S.partida && S.partida.mazo && S.partida.mazo[p]);
+const enMulligan = () => !!(S.partida && S.partida.fase === 'mulligan');
+/** «Robas» / «Oponente roba»: el registro habla de tú a tú. */
+const quien = (p, tu, otro) => (p === 'you' ? tu : `${pname(p)} ${otro}`);
+
+/* ---------- robar ---------- */
+/** Roba n cartas, de una en una (CR 121.2). Devuelve los hallazgos para sumarlos a una entrada del registro. */
+function robarCartas(p, n = 1) {
+  const f = [], robadas = [];
+  for (let i = 0; i < n; i++) {
+    if (!S.lib[p].length) {
+      if (S.partida) { S.partida.vacia = S.partida.vacia || {}; S.partida.vacia[p] = true; }
+      f.push(F('err', `${quien(p, 'Intentas', 'intenta')} robar de una biblioteca vacía: pierde la partida la próxima vez que alguien reciba prioridad`, '704.5b',
+        'Robar de una biblioteca vacía no «falla sin más»: es una acción basada en estado que hace perder (CR 121.4).'));
+      break;
+    }
+    const c = S.lib[p].shift();
+    S.hand[p].push(c); robadas.push(c);
+  }
+  if (robadas.length) f.unshift(F('ok', `${quien(p, 'Robas', 'roba')} ${p === 'you' ? robadas.join(', ') : `${robadas.length} carta${robadas.length > 1 ? 's' : ''}`}`, '121.1',
+    `Quedan ${S.lib[p].length} en la biblioteca.`));
+  return f;
+}
+function robar(p, n = 1) {
+  const f = robarCartas(p, n);
+  return push(`${quien(p, 'Robas', 'roba')} ${n} carta${n > 1 ? 's' : ''}`, worst(f), f);
+}
+
+/* ---------- empezar una partida ---------- */
+const mulliganGratis = () => S.seats > 2 || S.fmt === 'brawl';            // CR 103.5c
+/** Cartas que irán al fondo al quedarse con la mano (mulligan de Londres, CR 103.5). */
+const cartasAlFondo = p => Math.max(0, (S.partida ? S.partida.mull[p] : 0) - (mulliganGratis() ? 1 : 0));
+/** ¿Se puede hacer otro mulligan? No si la mano inicial quedaría en cero (CR 103.5). */
+const puedeMulligan = p => enMulligan() && (S.partida.mull[p] + 1) - (mulliganGratis() ? 1 : 0) < 7;
+
+/**
+ * Empieza una partida de prueba: formato del mazo, comandante en la zona de mando,
+ * mazos barajados como bibliotecas y 7 cartas para cada uno. Queda en la fase de mulligan.
+ * yo / rival: ids de mazos guardados (rival puede ser null: el rival solo tiene vidas).
+ */
+function nuevaPartida({ yo, rival = null, empieza = 'you' }) {
+  const mz = mazoPorId(yo);
+  if (!mz) throw new Error('No encuentro ese mazo');
+  const rv = rival ? mazoPorId(rival) : null;
+  const leidos = { you: leerMazo(mz.texto), opp: rv ? leerMazo(rv.texto) : null };
+  S.fmt = FORMATS[mz.formato] ? mz.formato : 'any';
+  mesaNueva();
+  S.commander = { you: '', opp: '' };
+  S.cmdCast = { you: 0, opp: 0 };
+  S.partida = { mazo: { you: yo, opp: rv ? rival : null }, empieza, fase: 'mulligan', mull: { you: 0, opp: 0 }, turnos: { you: 0, opp: 0 }, vacia: { you: false, opp: false } };
+  MAZOS.usados.you = yo;
+  if (rv) MAZOS.usados.opp = rival;
+  guardarMazos();
+  const f = [];
+  for (const p of ['you', 'opp']) {
+    const l = leidos[p];
+    if (!l) continue;
+    if (fmt().cmd && l.cmd[0]) {
+      S.commander[p] = l.cmd[0].n;
+      f.push(F('ok', `${l.cmd[0].n} empieza en la zona de mando`, '903.6', 'No forma parte de la biblioteca.'));
+    }
+    S.lib[p] = barajarLista(l.main.flatMap(x => Array(x.qty).fill(x.card.n)));
+  }
+  f.push(F('ok', `Se baraja${rv ? 'n los mazos' : ' el mazo'}: pasa${rv ? 'n' : ''} a ser la biblioteca`, fmt().cmd ? '903.6' : '103.3', `${S.lib.you.length} cartas en tu biblioteca.`));
+  S.active = S.priority = empieza; S.turn = 1; S.step = 0; S.passes = 0;
+  for (const p of ['you', 'opp']) if (leidos[p]) f.push(...robarCartas(p, 7));
+  f.push(F('note', 'Cada jugador roba 7 y decide si hace mulligan', fmt().cmd ? '903.7' : '103.5',
+    mulliganGratis() ? 'En multijugador el primer mulligan es gratis: no pones cartas al fondo (CR 103.5c).'
+      : 'Mulligan de Londres: barajas la mano, robas 7 y, al quedarte, pones una carta al fondo por cada mulligan.'));
+  resetTally();
+  MESA.atacantes.clear(); MESA.bloqueos = [];
+  return push(`Nueva partida con «${mz.nombre}»${rv ? ` contra «${rv.nombre}»` : ''} · empieza ${pname(empieza) === 'Tú' ? 'tú' : pname(empieza)}`, 'ok', f);
+}
+
+/** Mulligan de Londres: la mano vuelve a la biblioteca, se baraja y se roban 7 (CR 103.5). */
+function tomarMulligan(p = 'you') {
+  if (!enMulligan()) return push('Mulligan', 'err', [F('err', 'Solo se puede hacer mulligan antes de empezar a jugar', '103.5')]);
+  if (!puedeMulligan(p)) return push('Mulligan', 'err', [F('err', 'No quedan mulligans: la mano inicial quedaría en cero cartas', '103.5')]);
+  S.lib[p].push(...S.hand[p]); S.hand[p] = [];
+  barajarLista(S.lib[p]);
+  S.partida.mull[p]++;
+  const k = cartasAlFondo(p);
+  const f = [F('ok', 'Barajas la mano en la biblioteca y robas 7 de nuevo', '103.5',
+    k ? `Al quedarte pondrás ${k} carta${k > 1 ? 's' : ''} al fondo.` : 'Este primer mulligan es gratis: no pones cartas al fondo (CR 103.5c).'), ...robarCartas(p, 7)];
+  return push(`Mulligan n.º ${S.partida.mull[p]}`, 'ok', f);
+}
+
+/** Se queda con la mano: las cartas elegidas (posiciones en la mano) van al fondo y empieza el turno 1. */
+function quedarseConMano(p = 'you', alFondo = []) {
+  if (!enMulligan()) return push('Quedarse con la mano', 'err', [F('err', 'La partida ya empezó', '103.5')]);
+  const k = cartasAlFondo(p);
+  const idx = [...new Set(alFondo)].filter(i => i >= 0 && i < S.hand[p].length);
+  if (idx.length !== k) return push('Quedarse con la mano', 'err', [F('err', `Tienes que elegir ${k} carta${k === 1 ? '' : 's'} para el fondo (elegiste ${idx.length})`, '103.5')]);
+  const abajo = idx.sort((a, b) => b - a).map(i => S.hand[p].splice(i, 1)[0]).reverse();
+  S.lib[p].push(...abajo);
+  S.partida.fase = 'jugando';
+  S.partida.turnos[S.active] = 1;
+  const f = [F('ok', `${quien(p, 'Te quedas', 'se queda')} con ${S.hand[p].length} cartas${k ? ` y ${p === 'you' ? 'pones' : 'pone'} ${k} al fondo (${p === 'you' ? abajo.join(', ') : k})` : ''}`, '103.5')];
+  S.step = 0;
+  advance(f);                       // del «Enderezar» del turno 1 al mantenimiento
+  f.push(F('note', `Empieza el turno 1 de ${pname(S.active)}`, '103.8',
+    S.seats === 2 || fmt().teams ? 'En 1 contra 1, quien empieza no roba en su primer turno (CR 103.8a).' : 'En multijugador nadie se salta el robo del primer turno (CR 103.8c).'));
+  return push(`${quien(p, 'Te quedas', 'se queda')} con la mano: ¡a jugar!`, 'ok', f);
+}
+
+/* ---------- lo que pasa al empezar cada paso (lo llama advance) ---------- */
+/** Vacía el maná, cuenta los turnos, roba en el paso de robar y avisa del tamaño de mano en la limpieza. */
+function alEmpezarPaso(f) {
+  if (!S.partida || S.partida.fase !== 'jugando') return;
+  const g = f || [];
+  for (const p of ['you', 'opp']) if (S.pool[p] && S.pool[p].trim()) {
+    g.push(F('note', `Se vacía la reserva de maná de ${p === 'you' ? 'ti' : pname(p)} (${S.pool[p]})`, '106.4', 'El maná que no se usa se pierde al terminar cada paso y fase.'));
+    S.pool[p] = '';
+  }
+  const p = S.active, k = step().k;
+  if (k === 'untap') S.partida.turnos[p] = (S.partida.turnos[p] || 0) + 1;
+  if (k === 'draw' && hayBiblioteca(p)) {
+    if (S.turn === 1 && (S.seats === 2 || fmt().teams)) g.push(F('note', `${quien(p, 'Empezaste', 'empezó')} la partida: no se roba en el primer turno`, fmt().teams ? '103.8b' : '103.8a'));
+    else g.push(F('ok', 'Robo del turno: es una acción del turno y no usa la pila', '504.1'), ...robarCartas(p, 1));
+  }
+  if (k === 'cleanup' && S.hand[p].length > 7 && !S.bf[p].some(q => /no maximum hand size/i.test(fullText(q.card))))
+    g.push(F('warn', `${quien(p, 'Tienes', 'tiene')} ${S.hand[p].length} cartas: hay que descartar hasta quedar con 7`, '514.1', 'Toca las cartas de la mano y elige «Descartar».'));
+  if (!f && g.length) push(`Empieza ${step().n}`, worst(g), g);
+}
+
+/** El rival no tiene mazo: se salta su turno completo y vuelve el tuyo (mantenimiento). */
+function saltarTurnoRival() {
+  if (S.active === 'you' || S.stack.length) return push('Saltar el turno del rival', 'err', [F('err', S.stack.length ? 'Primero hay que resolver la pila' : 'Es tu turno', '500.1')]);
+  const f = [F('note', `Se salta el turno de ${pname(S.active)}: en esta partida no juega cartas`, null, 'Si quieres jugarlo paso a paso, usa la barra de pasos.')];
+  S.step = STEPS.length - 1;
+  advance(f);                       // nuevo turno: tú enderezas
+  advance(f);                       // mantenimiento
+  return push(`Turno ${S.turn}: vuelve a ser tu turno`, 'ok', f);
+}
+
+/* ---------- mirar, buscar y barajar ---------- */
+const DESTINOS_ARRIBA = { arriba: 'arriba', fondo: 'al fondo', gy: 'al cementerio', hand: 'a la mano', ex: 'al exilio' };
+/**
+ * Decide qué hacer con las cartas de arriba de la biblioteca (adivinar, vigilar o cualquier «mira las N de arriba»).
+ * lista: [{ nombre, destino }] con las N de arriba en el orden en que deben quedar (la primera queda más arriba).
+ */
+function decidirArriba(p, lista, como = 'mirar') {
+  const n = lista.length;
+  const arriba = S.lib[p].slice(0, n);
+  const a = arriba.map(norm).sort().join('|'), b = lista.map(x => norm(x.nombre)).sort().join('|');
+  if (a !== b) return push('Mirar la biblioteca', 'err', [F('err', 'Las cartas elegidas no son las de arriba de la biblioteca', '401.2')]);
+  S.lib[p].splice(0, n);
+  const vuelven = { arriba: [], fondo: [] };
+  for (const x of lista) {
+    if (x.destino === 'arriba' || x.destino === 'fondo') vuelven[x.destino].push(x.nombre);
+    else S[x.destino][p].push(x.nombre);
+  }
+  S.lib[p].unshift(...vuelven.arriba);
+  S.lib[p].push(...vuelven.fondo);
+  const regla = { adivinar: '701.22a', vigilar: '701.25a' }[como] || '401.2';
+  const titulo = { adivinar: `Adivinas ${n}`, vigilar: `Vigilas ${n}` }[como] || `Miras las ${n} de arriba`;
+  const f = [F('ok', titulo, regla, como === 'mirar' ? 'Solo puedes mirar o reordenar la biblioteca cuando un efecto lo permite (CR 401.2).' : '')];
+  for (const d of Object.keys(DESTINOS_ARRIBA)) {
+    const ns = lista.filter(x => x.destino === d).map(x => x.nombre);
+    if (ns.length) f.push(F('note', `${DESTINOS_ARRIBA[d][0].toUpperCase() + DESTINOS_ARRIBA[d].slice(1)}: ${ns.join(', ')}`, null));
+  }
+  return push(titulo, 'ok', f);
+}
+/** Busca una carta (posición en la biblioteca), la lleva a destino y baraja el resto (CR 701.23a, 701.24b). */
+function buscarEnBiblioteca(p, idx, destino = 'hand', { barajar = true } = {}) {
+  const nombre = S.lib[p][idx];
+  if (nombre == null) return push('Buscar en la biblioteca', 'err', [F('err', 'Esa carta ya no está en la biblioteca', '701.23a')]);
+  S.lib[p].splice(idx, 1);
+  const f = [F('ok', `${quien(p, 'Buscas', 'busca')} ${nombre}`, '701.23a', 'Al buscar se miran todas las cartas de la biblioteca.')];
+  let q = null;
+  if (destino === 'bf' || destino === 'bfg') {
+    q = agregarAlCampo(p, nombre, { sick: true });
+    if (destino === 'bfg') q.tapped = true;
+    f.push(F('ok', `${nombre} entra al campo${destino === 'bfg' ? ' girada' : ''}`, '400.7'));
+  } else if (destino !== 'arriba') S[destino][p].push(nombre);
+  if (barajar) { barajarLista(S.lib[p]); f.push(F('ok', 'Barajas el resto de la biblioteca', '701.24b', 'La carta encontrada no entra en el barajado.')); }
+  if (destino === 'arriba') { S.lib[p].unshift(nombre); f.push(F('ok', `${nombre} queda arriba de la biblioteca`, '701.24b')); }
+  const e = push(`${quien(p, 'Buscas', 'busca')} ${nombre} → ${{ hand: 'mano', bf: 'campo', bfg: 'campo (girada)', gy: 'cementerio', ex: 'exilio', arriba: 'arriba' }[destino]}`, 'ok', f);
+  if (q) fireTriggers({ type: 'etb', perm: q, ctrl: p }, null);
+  return e;
+}
+function barajarBiblioteca(p) {
+  barajarLista(S.lib[p]);
+  return push(`${quien(p, 'Barajas', 'baraja')} la biblioteca`, 'ok', [F('ok', 'Las cartas quedan en un orden al azar', '701.24a')]);
+}
+/** Pone las N de arriba directamente en una zona (moler, exiliar desde arriba, revelar y poner en la mano). */
+function arribaA(p, n, destino) {
+  const cartas = S.lib[p].splice(0, n);
+  for (const c of cartas) S[destino][p].push(c);
+  const verbo = { gy: 'al cementerio', ex: 'al exilio', hand: 'a la mano' }[destino];
+  return push(`${cartas.length} carta${cartas.length === 1 ? '' : 's'} de arriba ${verbo}`, 'ok', [F('ok', cartas.join(', ') || 'La biblioteca estaba vacía', destino === 'gy' ? '701.17a' : '400.7')]);
+}
+
+/* ---------- maná: elegir color al girar y pagar al lanzar ---------- */
+const COLORES = 'WUBRG';
+/** Identidad de color del comandante (para Command Tower, Arcane Signet…). */
+const identidadCmd = p => { const c = cardByName(S.commander[p]); return c && c.ci ? c.ci : ''; };
+/**
+ * Opciones de maná de una habilidad «Add …» (solo la primera oración). Cada opción es un texto como «W» o «CC».
+ * [] si no se entiende (la reserva se escribe a mano).
+ */
+function opcionesDeMana(efecto, p) {
+  const s = String(efecto || '').split(/\.\s/)[0].replace(/\.$/, '').trim();
+  let m;
+  if ((m = s.match(/^add ((?:\{[WUBRGC0-9]\})+(?:(?:,\s*|,?\s+or\s+)(?:\{[WUBRGC0-9]\})+)*)$/i))) {
+    return m[1].split(/,\s*or\s+|,\s*|\s+or\s+/).map(g => g.replace(/\{(\d+)\}/g, (_, n) => 'C'.repeat(+n)).replace(/[{}]/g, ''));
+  }
+  if ((m = s.match(/^add (one|two|three|four|five) mana of any (?:one )?(color|type)(.*)$/i))) {
+    const n = numOf(m[1]);
+    let cols = COLORES;
+    if (/commander's color identity/i.test(m[3])) cols = COLORES.split('').filter(c => identidadCmd(p).includes(c)).join('');
+    const lista = cols.split('').map(c => c.repeat(n));
+    if (/type/i.test(m[2])) lista.push('C'.repeat(n));
+    return lista;
+  }
+  return [];
+}
+const reservaEnTexto = pool => ('WUBRGC'.split('').map(c => c.repeat(pool[c] || 0)).join(''));
+/**
+ * Intenta pagar un coste de maná con la reserva (texto como «WUCC»). Devuelve la reserva que queda (texto)
+ * o null si no alcanza o el coste tiene X (eso se descuenta a mano).
+ */
+function pagarConReserva(reserva, mc, extraGenerico = 0) {
+  const req = parseCost(mc);
+  if (req.x) return null;
+  const pool = parsePool(reserva);
+  for (const c of 'WUBRGC') { if (pool[c] < req[c]) return null; pool[c] -= req[c]; }
+  let gen = req.gen + extraGenerico;
+  for (const h of req.hybrid) {
+    const col = h.filter(o => /^[WUBRGC]$/.test(o)).sort((a, b) => pool[b] - pool[a]);
+    const op = col.find(o => pool[o] > 0);
+    if (op) { pool[op]--; continue; }
+    const num = h.find(o => /^\d+$/.test(o));
+    if (num) { gen += +num; continue; }
+    if (h.includes('P')) continue;                          // fireja: se paga con 2 vidas (CR 107.4f)
+    return null;
+  }
+  const orden = ['C', ...'WUBRG'.split('').sort((a, b) => pool[b] - pool[a])];
+  for (const c of orden) while (gen > 0 && pool[c] > 0) { pool[c]--; gen--; }
+  return gen > 0 ? null : reservaEnTexto(pool);
+}
+/** Descuenta un coste de la reserva y lo anota en la entrada del registro (si había maná en la reserva). */
+function pagarYAnotar(p, mc, extra, e) {
+  if (!e || e.lvl === 'err' || (!mc && !extra)) return e;
+  if (!S.pool[p] || !S.pool[p].trim()) {
+    if (S.partida) e.findings.push(F('note', 'No había maná en la reserva: si giras tus tierras antes, el coste se descuenta solo', '601.2g'));
+    return e;
+  }
+  const resto = pagarConReserva(S.pool[p], mc, extra);
+  if (resto == null) {
+    e.findings.push(F('warn', `La reserva (${S.pool[p]}) no alcanza para pagar ${mc}${extra ? ` + {${extra}}` : ''}: no se descontó nada`, '601.2h', 'Ajusta la reserva a mano si pagaste de otra forma.'));
+    e.lvl = worst(e.findings);
+    return e;
+  }
+  const antes = S.pool[p];
+  S.pool[p] = resto;
+  e.findings.push(F('ok', `Pagas ${mc}${extra ? ` + {${extra}}` : ''} con la reserva: ${antes} → ${resto || 'vacía'}`, '601.2h'));
+  return e;
+}
+/** Lanzar desde la mano y pagar con la reserva. */
+function lanzarDesdeMano(p, nombre, opts = {}) {
+  const c = cardByName(nombre);
+  const e = actCast(p, nombre, opts);
+  if (c && !isType(c, 'land')) pagarYAnotar(p, c.mc || '', 0, e);
+  return e;
+}
+/** Lanzar el comandante (con impuesto) y pagar con la reserva. */
+function lanzarComandante(p) {
+  const c = cardByName(S.commander[p]);
+  const e = actCastCommander(p);
+  if (c) pagarYAnotar(p, c.mc || '', Math.max(0, S.cmdCast[p] - 1) * 2, e);
+  return e;
+}
+/** Parte de maná de un coste de habilidad («{2}, {T}, Sacrifice…» → «{2}»). */
+const manaDelCoste = coste => (String(coste).match(/\{(?:[WUBRGC0-9]|[WUBRGC2]\/[WUBRGCP])\}/g) || []).join('');

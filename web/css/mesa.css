@@ -354,6 +354,21 @@ mark { background: #d6b04633; color: var(--oro2); border-radius: 3px; padding: 0
 .aviso.err { background: var(--err); color: #fff; }
 
 /* ---------- pantallas medianas ---------- */
+/* ---------- partida de prueba: mano inicial, biblioteca, mirar ---------- */
+.t-mio { color: var(--oro2); font-weight: 600; }
+.pila-z.biblio { border-color: #6b5a24; color: var(--oro2); }
+.mano-inicial { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin: 10px 0 4px; }
+.mano-inicial .carta, .mirar .carta { position: relative; width: 100%; height: auto; aspect-ratio: 63 / 88; --cw: 100%; }
+.mano-inicial .carta.sel { transform: translateY(6px); opacity: .62; }
+.mano-inicial .carta .bd { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); }
+.mirar { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+.mr-it { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: start; background: var(--sup); border: 1px solid var(--linea); border-radius: var(--r); padding: 8px; }
+.mr-d { display: flex; flex-direction: column; gap: 6px; }
+.mr-d .nm { font-family: var(--serif); font-size: 15px; }
+.mr-bt { display: flex; flex-wrap: wrap; gap: 4px; }
+.mr-bt .btn { min-height: 34px; }
+#bsDest, #mrComo, #npEmp { flex-wrap: wrap; }
+
 @media (max-width: 1400px) {
   :root { --cw: 92px; }
 }
@@ -364,6 +379,8 @@ mark { background: #d6b04633; color: var(--oro2); border-radius: 3px; padding: 0
 
 /* ---------- teléfono y tablet vertical ---------- */
 @media (max-width: 860px) {
+  .mano-inicial { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .mr-it { grid-template-columns: 74px 1fr; }
   :root { --cw: 62px; }
   body { font-size: 15px; }
   .solo-movil { display: inline-flex !important; }

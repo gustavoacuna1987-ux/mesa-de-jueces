@@ -25,6 +25,8 @@ function snapS() {
     hand: { you: [...S.hand.you], opp: [...S.hand.opp] },
     gy: { you: [...S.gy.you], opp: [...S.gy.opp] },
     ex: { you: [...(S.ex ? S.ex.you : [])], opp: [...(S.ex ? S.ex.opp : [])] },
+    lib: { you: [...((S.lib || {}).you || [])], opp: [...((S.lib || {}).opp || [])] },
+    partida: S.partida ? JSON.parse(JSON.stringify(S.partida)) : null,
     cmdCast: { ...S.cmdCast }, cmdDmg: { ...S.cmdDmg }, cmdTaken: { ...S.cmdTaken }, commander: { ...S.commander },
     stack: S.stack.map(o => ({ ...o })),
     log: S.log, tally: JSON.parse(JSON.stringify(S.tally)),
@@ -41,6 +43,7 @@ function montar() {
   S.hand = { you: [], opp: [] };
   S.gy = { you: [], opp: [] };
   S.ex = { you: [], opp: [] };
+  S.lib = { you: [], opp: [] }; S.partida = null;   // el análisis no roba cartas de la partida
   S.stack = []; S.log = []; S.loyalty = {};
   S.seats = PZ.seats; S.autoTriggers = true; S.audit = [];
   S.turn = 1; S.active = 'you'; S.step = 3; S.priority = 'you'; S.passes = 0;

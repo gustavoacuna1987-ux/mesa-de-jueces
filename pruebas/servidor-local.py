@@ -17,4 +17,8 @@ class SinCache(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-http.server.ThreadingHTTPServer(('127.0.0.1', 8650), SinCache).serve_forever()
+class Servidor(http.server.ThreadingHTTPServer):
+    request_queue_size = 64   # la página pide muchos archivos a la vez; con la cola por defecto (5) se cortan conexiones
+
+
+Servidor(('127.0.0.1', 8650), SinCache).serve_forever()

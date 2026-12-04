@@ -202,6 +202,116 @@ prueba('Análisis de Commander: identidad de color y singleton', () => {
 });
 
 /* =========================================================================
+   PARTIDA DE PRUEBA: biblioteca, mulligan, robo, mirar, buscar, maná
+   ========================================================================= */
+const MAZO_99 = `// COMMANDER\n1 Ulalek, Fused Atrocity (M3C) 143 *F*\n\n1 Sol Ring (M3C) 305\n1 Command Tower (M3C) 331\n1 Glaring Fleshraker (MH3) 7\n1 Echoes of Eternity (MH3) 4\n1 Ancient Stirrings (M3C) 219\n1 Brushland (M3C) 324\n93 Wastes (M3C) 408\n`;
+/** Corre fn con un mazo guardado de prueba y deja la lista de mazos como estaba. */
+function conMazo(txt, formato, fn) {
+  const bak = { lista: MAZOS.lista.slice(), usados: { ...MAZOS.usados } };
+  try { return fn(nuevoMazo('Prueba', txt, formato).id); }
+  finally { MAZOS.lista = bak.lista; MAZOS.usados = bak.usados; guardarMazos(); }
+}
+const contar = l => l.reduce((m, n) => (m[n] = (m[n] || 0) + 1, m), {});
+
+prueba('Partida: el comandante va a la zona de mando, se baraja el resto y se roban 7 (CR 903.6, 103.5)', () => conMazo(MAZO_99, 'commander', id => {
+  nuevaPartida({ yo: id });
+  igual(S.commander.you, 'Ulalek, Fused Atrocity');
+  igual(S.hand.you.length, 7); igual(S.lib.you.length, 92);
+  igual(contar([...S.hand.you, ...S.lib.you]).Wastes, 93, 'las 93 Wastes siguen entre mano y biblioteca');
+  cierto(!S.lib.you.includes('Ulalek, Fused Atrocity'), 'el comandante no está en la biblioteca');
+  cierto(enMulligan(), 'queda en la fase de mulligan');
+  igual(S.life.you, 40);
+}));
+prueba('Barajar: los órdenes salen al azar y no se pierden cartas', () => {
+  const base = Array.from({ length: 20 }, (_, i) => 'c' + i);
+  const vistos = new Set();
+  for (let i = 0; i < 30; i++) { const l = barajarLista(base.slice()); igual(l.slice().sort(), base.slice().sort()); vistos.add(l.join()); }
+  cierto(vistos.size > 25, 'casi todos los órdenes distintos');
+});
+prueba('Mulligan de Londres en Commander: el primero es gratis, el segundo pone 1 al fondo (CR 103.5c)', () => conMazo(MAZO_99, 'commander', id => {
+  nuevaPartida({ yo: id });
+  tomarMulligan('you'); igual(S.hand.you.length, 7); igual(cartasAlFondo('you'), 0);
+  tomarMulligan('you'); igual(cartasAlFondo('you'), 1);
+  igual(quedarseConMano('you', []).lvl, 'err', 'hay que elegir 1 para el fondo');
+  const elegida = S.hand.you[2];
+  igual(quedarseConMano('you', [2]).lvl, 'ok');
+  igual(S.hand.you.length, 6); igual(S.lib.you[S.lib.you.length - 1], elegida, 'la elegida queda al fondo');
+  igual(S.lib.you.length + S.hand.you.length, 99);
+  igual(step().k, 'upkeep', 'empieza en el mantenimiento del turno 1');
+}));
+prueba('Commander: nadie se salta el robo del primer turno (CR 103.8c); el robo no usa la pila (CR 504.1)', () => conMazo(MAZO_99, 'commander', id => {
+  nuevaPartida({ yo: id }); quedarseConMano('you', []);
+  const arriba = S.lib.you[0];
+  actNoResponse();
+  igual(step().k, 'draw'); igual(S.hand.you.length, 8); igual(S.hand.you[7], arriba, 'roba la de arriba');
+  igual(S.stack.length, 0);
+}));
+prueba('1 contra 1: quien empieza no roba en su primer turno (CR 103.8a); saltar el turno del rival y robar en el tuyo', () => conMazo(MAZO_99, 'any', id => {
+  nuevaPartida({ yo: id }); quedarseConMano('you', []);
+  igual(S.seats, 2);
+  actNoResponse(); igual(step().k, 'draw'); igual(S.hand.you.length, 7, 'no roba en el turno 1');
+  S.step = STEPS.length - 1; actNoResponse();
+  igual(S.active, 'opp'); igual(S.turn, 2);
+  igual(saltarTurnoRival().lvl, 'ok');
+  igual(S.active, 'you'); igual(S.turn, 3); igual(step().k, 'upkeep'); igual(S.partida.turnos.you, 2, 'tu segundo turno');
+  actNoResponse(); igual(S.hand.you.length, 8, 'en el turno 3 sí roba');
+}));
+prueba('Robar de una biblioteca vacía avisa que se pierde (CR 704.5b)', () => conMazo(MAZO_99, 'commander', id => {
+  nuevaPartida({ yo: id }); quedarseConMano('you', []);
+  S.lib.you = [];
+  const e = robar('you', 1);
+  igual(e.lvl, 'err'); cierto(e.findings.some(f => f.rule === '704.5b'));
+  cierto(S.partida.vacia.you);
+}));
+prueba('Mirar las de arriba (arriba, fondo, cementerio) y buscar una carta baraja el resto', () => conMazo(MAZO_99, 'commander', id => {
+  nuevaPartida({ yo: id }); quedarseConMano('you', []);
+  S.lib.you = ['Sol Ring', 'Command Tower', 'Brushland', 'Wastes', 'Wastes'];
+  igual(decidirArriba('you', [{ nombre: 'Wastes', destino: 'arriba' }], 'adivinar').lvl, 'err', 'Wastes no es la de arriba');
+  decidirArriba('you', [{ nombre: 'Brushland', destino: 'arriba' }, { nombre: 'Sol Ring', destino: 'fondo' }, { nombre: 'Command Tower', destino: 'gy' }], 'mirar');
+  igual(S.lib.you, ['Brushland', 'Wastes', 'Wastes', 'Sol Ring']);
+  cierto(S.gy.you.includes('Command Tower'));
+  buscarEnBiblioteca('you', S.lib.you.indexOf('Sol Ring'), 'hand');
+  cierto(S.hand.you.includes('Sol Ring')); igual(S.lib.you.length, 3);
+  buscarEnBiblioteca('you', S.lib.you.indexOf('Brushland'), 'arriba');
+  igual(S.lib.you[0], 'Brushland', 'la encontrada queda arriba, fuera del barajado (CR 701.24b)');
+}));
+prueba('Maná: opciones de color (Command Tower usa la identidad de Ulalek) y pago con la reserva', () => {
+  S.commander.you = 'Ulalek, Fused Atrocity';
+  igual(opcionesDeMana("Add one mana of any color in your commander's color identity.", 'you').join(''), 'WUBRG');
+  igual(opcionesDeMana('Add {G} or {W}. Brushland deals 1 damage to you.', 'you'), ['G', 'W']);
+  igual(opcionesDeMana('Add {R}, {G}, or {W}.', 'you'), ['R', 'G', 'W']);
+  igual(opcionesDeMana('Add {C}{C}. Spend this mana only to cast colorless Eldrazi spells.', 'you'), ['CC']);
+  igual(pagarConReserva('CCCCC', '{C/W}{C/U}{C/B}{C/R}{C/G}'), '', 'Ulalek con cinco incoloros');
+  igual(pagarConReserva('GGC', '{1}{G}'), 'G', 'lo genérico se paga primero con incoloro');
+  igual(pagarConReserva('W', '{2}'), null);
+  igual(pagarConReserva('CCCC', '{X}{C}'), null, 'con X se descuenta a mano');
+});
+prueba('Partida: girar Wastes da {C} y lanzar Sol Ring lo paga; la reserva se vacía al cambiar de paso (CR 601.2h, 106.4)', () => conMazo(MAZO_99, 'commander', id => {
+  nuevaPartida({ yo: id }); quedarseConMano('you', []);
+  S.step = 3; S.hand.you.push('Sol Ring');
+  const w = agregarAlCampo('you', 'Wastes');
+  activarHabilidad('you', w.id, habilidadesActivadas(w.card)[0]);
+  igual(S.pool.you, 'C'); cierto(w.tapped);
+  const e = lanzarDesdeMano('you', 'Sol Ring');
+  cierto(e.findings.some(f => f.rule === '601.2h'), 'anota el pago'); igual(S.pool.you, '');
+  S.pool.you = 'CC';
+  actNoResponse(); actNoResponse();                // resuelve Sol Ring y avanza de paso
+  igual(S.pool.you, '', 'la reserva se vacía');
+}));
+prueba('probar() no roba ni cambia la biblioteca', () => conMazo(MAZO_99, 'commander', id => {
+  nuevaPartida({ yo: id }); quedarseConMano('you', []);
+  const lib = S.lib.you.slice(), mano = S.hand.you.slice();
+  probar(() => actNoResponse());
+  igual(S.lib.you, lib); igual(S.hand.you, mano);
+}));
+prueba('Lanzar una de dos cartas iguales deja la otra en la mano', () => {
+  S.fmt = 'any'; mesaNueva(); S.step = 3;
+  S.hand.you = ['Wastes', 'Wastes'];
+  actLand('you', 'Wastes');
+  igual(S.hand.you, ['Wastes']);
+});
+
+/* =========================================================================
    LA PÁGINA COMPLETA (en un marco): cargar, ejemplo, lanzar, analizar, aplicar
    ========================================================================= */
 async function pruebaPagina() {
@@ -249,6 +359,24 @@ async function pruebaPagina() {
   cierto(W('MAZOS').lista.some(m => m.nombre === 'Ulalek, Fused Atrocity'), 'el mazo se guardó con el nombre del comandante');
   w.mostrarVista('mesa');
   cierto(d.querySelector('[data-mazo-de="you"]'), 'aparece el botón Mazo en la mesa');
+  // jugar una partida con ese mazo: nueva partida → mano inicial → quedarse → biblioteca → robar
+  w.mostrarVista('mazos');
+  d.querySelector('#listaMazos [data-jugar]').click();
+  await hasta(() => d.querySelector('#npEmpezar'));
+  d.querySelector('#npEmpezar').click();
+  await hasta(() => d.querySelector('#miQuedar'));
+  igual(W('S').hand.you.length, 7, 'mano inicial de 7');
+  d.querySelector('#miMull').click();
+  igual(W('S').partida.mull.you, 1, 'mulligan');
+  d.querySelector('#miQuedar').click();
+  igual(W('S').partida.fase, 'jugando');
+  igual(d.querySelector('#hoja').hidden, true, 'la hoja se cierra al quedarse');
+  const bib = d.querySelector('[data-biblio="you"]');
+  cierto(bib && /Biblioteca\s*25/.test(bib.textContent), 'la biblioteca muestra 25 cartas');
+  bib.click();
+  await hasta(() => d.querySelector('[data-op="bRobar"]'));
+  d.querySelector('[data-op="bRobar"]').click();
+  igual(W('S').hand.you.length, 8, 'robar 1 desde la biblioteca');
   localStorage.removeItem('mdj.mesa.v1'); localStorage.removeItem('mdj.mazos.v1');
   f.remove();
 }

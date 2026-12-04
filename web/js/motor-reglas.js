@@ -84,6 +84,8 @@ const S = {
   hand: { you: [], opp: [] },
   gy: { you: [], opp: [] },
   ex: { you: [], opp: [] },
+  lib: { you: [], opp: [] },               // biblioteca (arriba = posición 0); solo con partida en curso
+  partida: null,                           // partida de prueba: mazos, mulligan, turnos (partida.js)
   stack: [], log: [], loyalty: {},
   tally: { dmg: {}, tokens: 0, copies: 0, triggers: 0, spells: 0, turn: 1 },
 };
@@ -187,7 +189,7 @@ function actLand(p, name) {
     S.lands[p]++;
     entered = { id: uid++, name: card ? card.n : name, card, ctrl: p, tapped: false, sick: true };
     S.bf[p].push(entered);
-    S.hand[p] = S.hand[p].filter(x => norm(x) !== norm(name));
+    { const i = S.hand[p].findIndex(x => norm(x) === norm(name)); if (i >= 0) S.hand[p].splice(i, 1); }   // solo una copia
     f.push(F('ok', 'Jugar una tierra no usa la pila y no puede ser respondido', '305.1', 'Es una acción especial: se aplica de inmediato.'));
   }
   const entry = push(`${pname(p)} juega ${name}`, lvl, f);
@@ -236,7 +238,7 @@ function actCast(p, name, opts = {}) {
   if (lvl !== 'err') {
     spellId = uid++;
     S.stack.push({ id: spellId, kind: 'spell', name: card ? card.n : name, card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd });
-    S.hand[p] = S.hand[p].filter(x => norm(x) !== norm(name));
+    { const i = S.hand[p].findIndex(x => norm(x) === norm(name)); if (i >= 0) S.hand[p].splice(i, 1); }   // solo una copia
     S.priority = p; S.passes = 0;
     f.push(F('note', `${pname(p)} conserva la prioridad tras lanzar`, '117.3c', 'Quien lanza un hechizo recibe de nuevo la prioridad y puede encadenar otra acción.'));
   }
@@ -542,9 +544,11 @@ function advance(f) {
     if (!step().prio && f) f.push(F('note', `El paso "${step().n}" no otorga prioridad a ningún jugador`, step().r, 'Se salta salvo que haya disparos pendientes.'));
   }
   S.priority = S.active; S.passes = 0;
+  if (typeof alEmpezarPaso === 'function') alEmpezarPaso(f);   // partida.js: vaciar maná, robar, limpieza
+  const quien = S.active;
   const KEY = { upkeep: 'upkeep', draw: 'draw step', main1: 'precombat main phase', begin: 'combat', end: 'end step', main2: 'postcombat main phase' };
   const k = KEY[step().k];
-  if (k) setTimeout(() => { fireTriggers({ type: 'step', step: k, player: S.active }, null); if (typeof renderAll === 'function') renderAll(); }, 0);
+  if (k) setTimeout(() => { fireTriggers({ type: 'step', step: k, player: quien }, null); if (typeof renderAll === 'function') renderAll(); }, 0);
 }
 
 function push(text, lvl, findings) {
