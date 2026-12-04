@@ -1,4 +1,4 @@
-/* Pruebas de la Mesa de Jueces. Corren en el navegador (y en GitHub Actions con Chrome sin ventana).
+/* Pruebas de Playmat. Corren en el navegador (y en GitHub Actions con Chrome sin ventana).
    Al terminar, el título de la página pasa a «CI:OK …» o «CI:FALLA …» (lo lee pruebas/correr-chrome.py). */
 'use strict';
 const RESULTADOS = [];

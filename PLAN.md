@@ -123,7 +123,11 @@ en Commander todos roban en el turno 1, en 1 contra 1 quien empieza no roba.
 **Pruebas:** la distribución exacta suma 1 y coincide con la fórmula; un mazo de puras tierras tiene exactamente
 T maná en el turno T; Sol Ring sube el promedio; la simulación con semilla fija da siempre lo mismo.
 
-## Propuestas pendientes del dueño (04-12-2026)
+## Nombre y diseño (04-12-2026)
 
-- **Nombre nuevo:** el dueño pidió cambiarlo. Opciones propuestas en la conversación; se cambia cuando elija.
-- **Diseño nuevo:** el dueño autorizó proponer uno mejor y cambiar el original; va junto con el nombre.
+- **Nombre: Playmat** (lo eligió el dueño entre Tapete, Prioridad, En Respuesta y Mesa de Pruebas, y propuso Playmat).
+- **Diseño de tapete:** paño verde petróleo con costura de bronce, el dorado como acento, logo e ícono nuevos
+  (`herramientas/hacer-iconos.py`), menú con íconos y, en el teléfono, la barra de pestañas abajo como en las apps
+  («Partida» queda en «Más» de la mesa).
+- **Pendiente de consultar:** renombrar el repositorio cambiaría la dirección web (`…/mesa-de-jueces/`). Los datos
+  guardados en el navegador siguen con las claves `mdj.*` para no perder mazos.

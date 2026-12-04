@@ -1,6 +1,6 @@
-# Mesa de Jueces
+# Playmat
 
-Mesa de Magic: The Gathering en el navegador que valida cada jugada contra el reglamento completo
+Tu mesa de Magic: The Gathering en el navegador para probar mazos (antes «Mesa de Jueces»). Valida cada jugada contra el reglamento completo
 (Comprehensive Rules), con la pila a la vista, los disparos que se ponen solos y un análisis de
 «¿en qué orden conviene resolver?».
 
@@ -10,6 +10,7 @@ Mesa de Magic: The Gathering en el navegador que valida cada jugada contra el re
 - Una sola mesa: el análisis de la pila se abre sobre la pila de la partida.
 - Mazos importados desde ManaBox (texto o CSV), Moxfield, MTG Arena o texto plano.
 - Partidas de prueba: barajar, robar 7, mulligan de Londres, robo automático en cada turno, mirar y buscar en la biblioteca, y maná que sale de girar tus tierras y se paga solo al lanzar.
+- Estadísticas del mazo: tierras en la mano inicial, mulligan, maná por turno, colores y cuándo puedes lanzar tus cartas clave.
 - Guarda la mesa y los mazos en el navegador; deshacer y rehacer.
 - Funciona en computador, iPhone y iPad, y se instala como app (las imágenes de cartas necesitan internet).
 
@@ -33,5 +34,5 @@ Luego abrir http://127.0.0.1:8650/web/ (la mesa) o http://127.0.0.1:8650/pruebas
 ## Créditos
 
 Datos de cartas y rulings: [Scryfall](https://scryfall.com). Reglas: Comprehensive Rules de Wizards of the Coast.
-Mesa de Jueces es contenido de fans no oficial; no está aprobado ni respaldado por Wizards of the Coast.
+Playmat es contenido de fans no oficial; no está aprobado ni respaldado por Wizards of the Coast.
 Magic: The Gathering y sus cartas son propiedad de Wizards of the Coast.

@@ -1,4 +1,4 @@
-# Publica la Mesa de Jueces (carpeta web/) en GitHub Pages.
+# Publica Playmat (carpeta web/) en GitHub Pages.
 # En cada cambio en main (y a mano desde la pestaña Actions): corre las pruebas en Chrome y, si pasan, publica.
 name: Publicar
 

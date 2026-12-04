@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Mesa de Jueces</title>
-<meta name="description" content="Mesa de Magic: The Gathering que valida cada jugada contra el reglamento completo, con la pila, los disparos y el análisis del orden.">
-<meta name="theme-color" content="#101318">
+<title>Playmat</title>
+<meta name="description" content="Playmat: tu mesa de Magic: The Gathering para probar mazos. Partidas de prueba, estadísticas y cada jugada revisada contra el reglamento completo.">
+<meta name="theme-color" content="#0b1412">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
@@ -16,20 +16,20 @@
 <body>
 
 <div id="arranque">
-  <div class="marca grande">Mesa de <b>Jueces</b></div>
+  <div class="marca grande"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="2.5" y="7" width="27" height="18" rx="4" class="lg-mat"/><rect x="5" y="9.5" width="22" height="13" rx="2.5" class="lg-cos"/><rect x="12.5" y="9" width="8" height="11.5" rx="1.4" class="lg-carta" transform="rotate(-8 16.5 15)"/></svg>Playmat</div>
   <div class="barra"><i id="arranqueBarra"></i></div>
   <p id="arranqueMsg">Abriendo…</p>
 </div>
 
 <div id="app" hidden>
   <header class="cab">
-    <div class="marca">Mesa de <b>Jueces</b></div>
+    <div class="marca"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="2.5" y="7" width="27" height="18" rx="4" class="lg-mat"/><rect x="5" y="9.5" width="22" height="13" rx="2.5" class="lg-cos"/><rect x="12.5" y="9" width="8" height="11.5" rx="1.4" class="lg-carta" transform="rotate(-8 16.5 15)"/></svg>Playmat</div>
     <nav id="nav" class="nav">
-      <button data-v="mesa" class="on">Mesa</button>
-      <button data-v="mazos">Mazos</button>
-      <button data-v="estadisticas">Estadísticas</button>
-      <button data-v="consulta">Consulta</button>
-      <button data-v="ayuda">Ayuda</button>
+      <button data-v="mesa" class="on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><rect x="9.2" y="8" width="5.6" height="8" rx="1" transform="rotate(-8 12 12)"/></svg><span>Mesa</span></button>
+      <button data-v="mazos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="11" height="15" rx="1.8"/><path d="M5 6.5V19a2 2 0 0 0 2 2h9"/></svg><span>Mazos</span></button>
+      <button data-v="estadisticas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5h18"/><path d="M6.5 17V11"/><path d="M12 17V5"/><path d="M17.5 17v-8"/></svg><span>Estadísticas</span></button>
+      <button data-v="consulta"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m20 20-5.2-5.2"/></svg><span>Consulta</span></button>
+      <button data-v="ayuda"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></button>
     </nav>
     <button class="btn sec" id="btnPartida" title="Formato, jugadores, ejemplo y reinicio">Partida</button>
   </header>

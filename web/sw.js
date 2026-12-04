@@ -1,4 +1,4 @@
-/* Mesa de Jueces · Service worker: guarda la app en el dispositivo para usarla sin internet.
+/* Playmat · Service worker: guarda la app en el dispositivo para usarla sin internet.
  * - Archivos de la app (páginas, estilos, código, íconos): primero se piden a la red (así llega siempre la versión
  *   nueva) y, si no hay conexión o tarda más de 4 segundos, se usa la copia guardada.
  * - Datos (cartas, reglas, rulings; varios MB): se usan desde la copia guardada si existe. Cartas y reglas se guardan
@@ -7,7 +7,7 @@
  * - Las imágenes de las cartas vienen de Scryfall y no pasan por aquí (las guarda el navegador por su cuenta).
  * Rutas relativas a esta carpeta: funciona igual en github.io/mesa-de-jueces/ y en un dominio propio. */
 'use strict';
-var VERSION = 'mdj-5';
+var VERSION = 'mdj-6';
 var ARCHIVOS = [
   './',
   'css/mesa.css',

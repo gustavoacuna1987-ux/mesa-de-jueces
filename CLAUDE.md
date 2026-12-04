@@ -1,6 +1,6 @@
-# Mesa de Jueces: instrucciones para Claude
+# Playmat: instrucciones para Claude
 
-Mesa de Magic: The Gathering que valida jugadas contra el reglamento. El dueño no programa: Claude construye,
+Playmat (antes «Mesa de Jueces»; el repositorio y la dirección siguen como `mesa-de-jueces`) es una mesa de Magic: The Gathering que valida jugadas contra el reglamento. El dueño no programa: Claude construye,
 prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de Chile.
 
 ## Reglas
@@ -28,5 +28,5 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
 ## Plan
 `PLAN.md`: etapas 0 (base), 1 (mesa nueva), 2 (partidas de prueba, `web/js/partida.js`) y 3 (estadísticas,
 `web/js/estadisticas.js`) hechas; siguen contra otro mazo y práctica de reglas, cuando el dueño lo pida.
-Pendiente del dueño: elegir el nombre nuevo; el rediseño va junto con el nombre.
+Nombre elegido por el dueño el 04-12-2026: Playmat (con rediseño de tapete). Renombrar el repositorio cambia la dirección web: solo si el dueño lo pide.
 La lista real del dueño se guarda solo en `mazos/` (ignorada por git) para probar en local.

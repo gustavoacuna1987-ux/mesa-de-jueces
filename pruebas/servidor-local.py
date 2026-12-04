@@ -1,4 +1,4 @@
-"""Servidor local sin caché para probar la Mesa de Jueces.
+"""Servidor local sin caché para probar Playmat.
 Uso: python3 pruebas/servidor-local.py   y abrir http://127.0.0.1:8650/web/  (la mesa)
                                           o  http://127.0.0.1:8650/pruebas/  (las pruebas)
 """

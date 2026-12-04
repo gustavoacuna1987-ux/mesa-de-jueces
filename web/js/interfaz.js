@@ -1170,7 +1170,7 @@ $('#ruleResults').addEventListener('click', e => { const rn = e.target.closest('
     await new Promise(r => setTimeout(r, 0));
     indexarCartas(cartas);
     if (!cargarMesaGuardada()) mesaNueva();
-    $('#creditos').innerHTML = `${DB.cards.length.toLocaleString('es')} cartas y sus rulings, datos de <a href="https://scryfall.com" rel="noopener">Scryfall</a>. Comprehensive Rules vigentes al ${esc(DB.crVersion || '')}. Mesa de Jueces no es un producto oficial de Wizards of the Coast; Magic: The Gathering y sus cartas son propiedad de Wizards of the Coast.`;
+    $('#creditos').innerHTML = `${DB.cards.length.toLocaleString('es')} cartas y sus rulings, datos de <a href="https://scryfall.com" rel="noopener">Scryfall</a>. Comprehensive Rules vigentes al ${esc(DB.crVersion || '')}. Playmat no es un producto oficial de Wizards of the Coast; Magic: The Gathering y sus cartas son propiedad de Wizards of the Coast.`;
     renderAll(); renderSearch(); renderRules();
     poner(100, 'Listo');
     $('#arranque').hidden = true;
