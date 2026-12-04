@@ -379,6 +379,60 @@ prueba('Ugin, the Ineffable: los hechizos incoloros cuestan {2} menos; los de co
   lanzarDesdeMano('you', 'Ulamog, the Defiler');
   igual(S.pool.you, 'CC', 'Ulamog (10) cuesta 8');
 });
+function mesaConBiblioteca(lib) {
+  S.fmt = 'commander'; mesaNueva(); S.step = 3; S.commander.you = 'Ulalek, Fused Atrocity';
+  S.partida = { mazo: { you: 'prueba' } }; S.lib.you = lib.slice();
+}
+prueba('Temples: entran girados y al resolverse piden adivinar 1; «al fondo» deja la carta abajo (CR 614.1c, 701.22a)', () => {
+  mesaConBiblioteca(['Matter Reshaper', 'Wastes', 'Swamp']);
+  S.hand.you = ['Temple of Malady'];
+  actLand('you', 'Temple of Malady');
+  cierto(S.bf.you[0].tapped, 'entra girado');
+  S.passes = passesNeeded(); actResolve();
+  igual((S.pend || []).map(d => d.tipo), ['adivinar']);
+  igual(siguienteDecision().tipo, 'adivinar', 'la mesa abre la decisión');
+  cumplirAdivinar(S.pend[0].id, [{ nombre: 'Matter Reshaper', destino: 'fondo' }]);
+  igual(S.lib.you, ['Wastes', 'Swamp', 'Matter Reshaper']); igual(S.pend, []);
+  agregarAlCampo('you', 'Temple of Silence');
+  cierto(S.bf.you[1].tapped, 'también al ponerlo directo en el campo');
+});
+prueba('Solemn Simulacrum: busca una tierra básica, entra girada y se baraja; «No buscar» no baraja (CR 701.23a, 603.5)', () => {
+  mesaConBiblioteca(['Matter Reshaper', 'Wastes', 'Swamp', 'Glaring Fleshraker']);
+  const s = agregarAlCampo('you', 'Solemn Simulacrum'); fireTriggers({ type: 'etb', perm: s, ctrl: 'you' }, null);
+  S.passes = passesNeeded(); actResolve();
+  const d = S.pend[0];
+  igual([d.tipo, d.filtro, d.destino, d.puedes], ['buscar', 'basic land', 'bfg', true]);
+  igual(candidatosBusqueda(d).map(x => x.n), ['Swamp', 'Wastes'], 'solo tierras básicas');
+  igual(cumplirBusqueda(d.id, 'Matter Reshaper').lvl, 'err', 'una carta que no cumple se rechaza');
+  cumplirBusqueda(d.id, 'Swamp');
+  const sw = S.bf.you.find(q => q.name === 'Swamp');
+  cierto(sw && sw.tapped, 'Swamp en el campo, girada'); igual(S.lib.you.length, 3); igual(S.pend, []);
+  mesaConBiblioteca(['Matter Reshaper', 'Wastes', 'Swamp']);
+  const s2 = agregarAlCampo('you', 'Solemn Simulacrum'); fireTriggers({ type: 'etb', perm: s2, ctrl: 'you' }, null);
+  S.passes = passesNeeded(); actResolve();
+  cumplirBusqueda(S.pend[0].id, null);
+  igual(S.lib.you, ['Matter Reshaper', 'Wastes', 'Swamp'], 'sin buscar, la biblioteca queda igual');
+});
+prueba("Herald's Horn y compañía: al entrar se elige un tipo de criatura; se sugiere Eldrazi y se rechaza lo que no es tipo (CR 614.12)", () => {
+  mesaConBiblioteca(['Matter Reshaper', 'Glaring Fleshraker', 'Wastes']);
+  const h = agregarAlCampo('you', "Herald's Horn");
+  cierto(faltaTipo(h)); igual(siguienteDecision().tipo, 'tipo');
+  igual(tiposSugeridos('you')[0].tipo, 'Eldrazi');
+  cierto(tiposDeCriatura().length > 250 && tiposDeCriatura().includes('Time Lord'), 'lista oficial completa');
+  igual(elegirTipo(h.id, 'Banana').lvl, 'err');
+  elegirTipo(h.id, 'eldrazi');
+  igual(h.tipo, 'Eldrazi'); cierto(!faltaTipo(h)); igual(siguienteDecision(), null);
+  for (const n of ["Urza's Incubator", 'Roaming Throne', 'Secluded Courtyard', 'Unclaimed Territory']) cierto(pideTipo(cardByName(n)), n + ' pide tipo');
+});
+prueba('Roaming Throne duplica solo los disparos de otras criaturas del tipo elegido (CR 603.2d)', () => {
+  const cuenta = tipo => {
+    S.fmt = 'commander'; mesaNueva(); S.step = 3;
+    const th = agregarAlCampo('you', 'Roaming Throne'); if (tipo) th.tipo = tipo;
+    const s = agregarAlCampo('you', 'Solemn Simulacrum'); fireTriggers({ type: 'etb', perm: s, ctrl: 'you' }, null);
+    return S.stack.length;
+  };
+  igual(cuenta('Golem'), 2, 'Solemn es Golem'); igual(cuenta('Eldrazi'), 1); igual(cuenta(null), 1, 'sin tipo elegido no duplica');
+});
 
 /* =========================================================================
    LA PÁGINA COMPLETA (en un marco): cargar, ejemplo, lanzar, analizar, aplicar

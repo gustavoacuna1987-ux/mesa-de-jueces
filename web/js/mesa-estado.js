@@ -12,6 +12,7 @@ const dueñoDe = q => (S.bf.you.includes(q) ? 'you' : 'opp');
 function agregarAlCampo(p, nombre, { sick = false } = {}) {
   const c = cardByName(nombre);
   const q = { id: uid++, name: c ? c.n : nombre, card: c, ctrl: p, tapped: false, sick };
+  if (typeof entraGirada === 'function' && entraGirada(c)) q.tapped = true;   // «This land enters tapped» (CR 614.1c)
   S.bf[p].push(q);
   return q;
 }
@@ -206,6 +207,7 @@ function restaurar(txt) {
   s.ex = s.ex || { you: [], opp: [] };
   s.lib = s.lib || { you: [], opp: [] };
   s.partida = s.partida || null;
+  s.pend = s.pend || [];
   Object.assign(S, s);
   uid = Math.max(uid, d.uid || 1);
   if (d.MESA) MESA.decks = d.MESA.decks || MESA.decks;
@@ -242,7 +244,7 @@ function mesaNueva() {
     pool: { you: '', opp: '' }, lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
-    stack: [], log: [], loyalty: {},
+    stack: [], log: [], loyalty: {}, pend: [],
   });
   applyFormat(S.fmt);
   S.log = [];

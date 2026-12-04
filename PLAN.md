@@ -153,4 +153,13 @@ Orden: primero Ugin's Labyrinth y Ugin, the Ineffable (los dos casos del dueño)
   otra habilidad la devuelve a la mano (CR 603.5, 607.2a). Vale para cualquier impronta «exile … from your hand».
 - [x] **Ugin, the Ineffable** (04-12-2026): «Lanzar» muestra el coste rebajado; al pagar se descuenta {2} menos
   de la reserva y se explica (CR 601.2f). Lee cualquier «X spells you cast cost {N} less to cast».
-- [ ] El resto de las tres familias. Código en `web/js/dinamicas.js`.
+- [x] **Elecciones al entrar** (04-12-2026):
+  - Herald's Horn, Urza's Incubator, Roaming Throne, Secluded Courtyard y Unclaimed Territory piden un tipo de
+    criatura al entrar (sugiere los más comunes del mazo; la lista oficial sale de CR 205.3m) y lo muestran en la carta.
+  - Los Temples entran girados («This land enters tapped», CR 614.1c) y piden adivinar 1 al resolverse.
+  - Solemn Simulacrum (y cualquier «search your library for a … card, put it …») abre la búsqueda con solo las
+    cartas que sirven, «No encontré nada» y, si es un «puedes», «No buscar».
+  - Corrección: Roaming Throne duplicaba los disparos de cualquier permanente tuyo; ahora solo los de otras
+    criaturas del tipo elegido (CR 603.2d).
+- [ ] Costes rebajados que faltan (Herald's Horn e Incubator ya tienen su tipo elegido) y maná con condición.
+  Código en `web/js/dinamicas.js`.

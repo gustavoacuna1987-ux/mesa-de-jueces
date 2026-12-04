@@ -7,7 +7,7 @@
  * - Las imágenes de las cartas vienen de Scryfall y no pasan por aquí (las guarda el navegador por su cuenta).
  * Rutas relativas a esta carpeta: funciona igual en github.io/mesa-de-jueces/ y en un dominio propio. */
 'use strict';
-var VERSION = 'mdj-7';
+var VERSION = 'mdj-8';
 var ARCHIVOS = [
   './',
   'css/mesa.css',

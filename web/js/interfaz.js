@@ -71,8 +71,8 @@ function hacer(fn, { cerrar = true } = {}) {
   const nuevas = S.log.slice(n0);
   const mala = nuevas.find(e => e.lvl === 'err');
   if (mala) aviso('El juez dice que no: ' + (mala.findings.find(f => f.lvl === 'err') || {}).msg, 'err');
-  const pend = improntaPendiente('you'), preguntar = pend && !MESA.preguntada.has(pend.id);
-  if (!mala && preguntar) { MESA.preguntada.add(pend.id); abrirImpronta(pend.id); }   // Ugin's Labyrinth: elegir qué exiliar
+  const dec = siguienteDecision(), preguntar = dec && !MESA.preguntada.has(dec.clave);
+  if (!mala && preguntar) { MESA.preguntada.add(dec.clave); abrirDecision(dec); }   // elegir qué exiliar, tipo, adivinar, buscar
   else if (!mala && esMovil() && nuevas.length && $('#hoja').hidden) aviso(nuevas[0].text);   // con una hoja abierta, ella ya lo muestra
   return r;
 }
@@ -158,7 +158,7 @@ function gruposDeCampo(p) {
   const porClave = new Map();
   for (const q of S.bf[p]) {
     const k = [q.name, q.token ? 't' : '', q.tapped ? 'g' : '', q.sick ? 's' : '', q.attacking ? 'a' : '', q.blocking ? 'b' : '',
-      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : ''].join('|');
+      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : '', q.tipo || ''].join('|');
     const agrupar = S.grouped && (q.token || isType(q.card, 'land') || true);
     const kk = agrupar ? k : k + '|' + q.id;
     if (!porClave.has(kk)) { const g = []; porClave.set(kk, g); filas[CLAVE_ORDEN(q)].push(g); }
@@ -176,6 +176,8 @@ function permHTML(grupo) {
   else if (q.sick && criatura && !has(q.card, 'haste')) b.push('<span class="bd zz">mareo</span>');
   if (q.token) b.push('<span class="bd fi">ficha</span>');
   if (q.imprintPend) b.push('<span class="bd im pend">¿exiliar?</span>');
+  else if (faltaTipo(q)) b.push('<span class="bd im pend">¿tipo?</span>');
+  else if (q.tipo && pideTipo(q.card)) b.push(`<span class="bd im" title="Tipo elegido: ${esc(q.tipo)}">${esc(q.tipo)}</span>`);
   else if (cartaImpronta(q)) b.push(`<span class="bd im" title="Exilió ${esc(q.imprint)}"><span class="largo">exilió </span>${esc(q.imprint.split(',')[0])}</span>`);
   if (criatura && !imgURL(q.card) && ptOf(q.card)) b.push(`<span class="bd pt">${esc(ptOf(q.card))}</span>`);
   const cl = [MESA.atacantes.has(q.id) ? 'sel' : '', q.attacking ? 'atacando' : '', q.blocking || MESA.bloqueos.some(x => x[0] === q.id) ? 'bloqueando' : ''].join(' ');
@@ -395,6 +397,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -415,6 +418,7 @@ function renderPila() {
   $('#latPilaN').classList.toggle('hot', S.stack.length > 0);
   const tc = $('#tallyCero'); if (tc) tc.onclick = () => hacer(() => resetTally());
   $$('#panelPila [data-obj]').forEach(e => e.onclick = () => abrirObjeto(+e.dataset.obj));
+  $$('#panelPila [data-pend]').forEach(b => b.onclick = () => { const d = (S.pend || []).find(x => x.id === +b.dataset.pend); if (d) abrirDecision({ clave: 'pend' + d.id, tipo: d.tipo, d }); });
   $$('#panelPila [data-paga]').forEach(e => e.onchange = () => { marcarDeshacer(); const o = S.stack.find(x => x.id === +e.dataset.paga); if (o) o.pay = e.checked; renderAll(); });
 }
 
@@ -563,6 +567,52 @@ function abrirImpronta(id) {
   });
 }
 
+/* ---------- decisiones al entrar o al resolver ---------- */
+function abrirDecision(dec) {
+  if (dec.tipo === 'impronta') return abrirImpronta(dec.q.id);
+  if (dec.tipo === 'tipo') return abrirTipo(dec.q.id);
+  const d = dec.d;
+  if (dec.tipo === 'adivinar') return abrirMirar(d.p, d.n, { como: 'adivinar', fijo: true, titulo: `${esc(d.fuente)}: adivinar ${d.n}`, listo: lista => cumplirAdivinar(d.id, lista) });
+  if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
+}
+function abrirTipo(id) {
+  const q = buscarPerm(id);
+  if (!q) return;
+  abrirHoja(`${esc(q.name)}: elige tipo`, cuerpo => {
+    const q1 = buscarPerm(id);
+    if (!q1) return cerrarHoja();
+    const sug = tiposSugeridos(q1.ctrl);
+    const ops = sug.map((s, j) => ({ id: 'tp' + j, grupo: j === 0 ? 'Los más comunes en tu mazo' : '', titulo: esc(s.tipo), pri: j === 0,
+      sub: `${s.k} carta${s.k === 1 ? '' : 's'} de ese tipo`, fn: () => elegirTipo(id, s.tipo) }));
+    pintarConOpciones(cuerpo, q1.card, q1.name, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">Al entrar eliges un tipo de criatura ${reglaHTML('614.12')}. Sus habilidades que dicen «the chosen type» usan ese tipo.</p>`,
+      abajo: `<label class="campo-et" for="tpOtro">Otro tipo</label>
+        <div class="fila"><input id="tpOtro" list="tpLista" placeholder="Ej.: Elf, Human, Dragon" autocomplete="off" style="flex:1"><button class="btn sec" id="tpOk">Elegir</button></div>
+        <datalist id="tpLista">${tiposDeCriatura().map(t => `<option value="${esc(t)}">`).join('')}</datalist>`,
+    });
+    const ok = () => { const v = cuerpo.querySelector('#tpOtro').value.trim(); if (v) hacer(() => elegirTipo(id, v)); };
+    cuerpo.querySelector('#tpOk').onclick = ok;
+    cuerpo.querySelector('#tpOtro').onkeydown = e => { if (e.key === 'Enter') ok(); };
+  }, { nueva: true });
+}
+function abrirBusquedaPend(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  const fuente = cardByName(d0.fuente);
+  abrirHoja(`${esc(d0.fuente)}: buscar`, cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    const destino = { hand: 'a tu mano', bf: 'al campo', bfg: 'al campo girada' }[d.destino];
+    const ops = candidatosBusqueda(d).map((x, j) => ({ id: 'bs' + j, grupo: j === 0 ? `Cartas ${esc(filtroEnEspanol(d.filtro))} de tu biblioteca` : '', titulo: `${esc(x.n)}${x.k > 1 ? ` <span class="muted">×${x.k}</span>` : ''}`, pri: j === 0,
+      sub: `Va ${destino} y se baraja el resto`, fn: () => cumplirBusqueda(id, x.n) }));
+    ops.push({ id: 'bsNo', grupo: ops.length ? '' : 'No hay ninguna en la biblioteca', titulo: 'No encontré nada', sub: 'Se baraja igual (CR 701.23b)', fn: () => cumplirBusqueda(id, '') });
+    if (d.puedes) ops.push({ id: 'bsSin', titulo: 'No buscar', sub: 'Es un «puedes» (CR 603.5): sin buscar tampoco se baraja', fn: () => cumplirBusqueda(id, null) });
+    pintarConOpciones(cuerpo, fuente, d.fuente, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">Se resolvió su habilidad: buscas una carta ${esc(filtroEnEspanol(d.filtro))} y va ${destino} ${reglaHTML('701.23a')}.</p>`,
+    });
+  }, { nueva: true });
+}
+
 /* ---------- carta de la mano ---------- */
 function abrirCartaMano(p, i) {
   const n = S.hand[p][i];
@@ -630,6 +680,8 @@ function abrirPermanente(ids) {
     }
     // impronta pendiente (Ugin's Labyrinth…)
     if (q1.imprintPend) opcionesImpronta(q1).forEach(o => ops.push(o));
+    if (pideTipo(c)) ops.push({ id: 'tipo', grupo: 'Al entrar', titulo: q1.tipo ? `Tipo elegido: ${esc(q1.tipo)}` : 'Elegir tipo de criatura', pri: !q1.tipo,
+      sub: q1.tipo ? 'Toca para corregirlo si te equivocaste' : 'Se elige al entrar (CR 614.12)', cerrar: false, fn: () => abrirTipo(q1.id) });
     // habilidades activadas
     const habs = habilidadesActivadas(c);
     const libreDe = () => vivos.find(x => !x.tapped) || q1;
@@ -669,7 +721,7 @@ function abrirPermanente(ids) {
     if (fmt().cmd && S.commander[p] && norm(S.commander[p]) === norm(q1.name))
       ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
     ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); } });
-    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? 'con mareo' : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', `controla ${pname(p)}`].filter(Boolean).join(' · ');
+    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? 'con mareo' : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', q1.tipo ? `tipo ${q1.tipo}` : '', `controla ${pname(p)}`].filter(Boolean).join(' · ');
     pintarConOpciones(cuerpo, c, q1.name, ops, { arriba: `<div class="chica muted" style="margin-bottom:8px">${esc(estado)}</div>` });
   }, { nueva: true });
 }
@@ -844,12 +896,12 @@ function abrirBiblioteca(p) {
 
 const ETQ_DESTINO = { arriba: 'Arriba', fondo: 'Fondo', hand: 'Mano', gy: 'Cementerio', ex: 'Exilio' };
 const DESTINOS_COMO = { mirar: ['arriba', 'fondo', 'hand', 'gy', 'ex'], adivinar: ['arriba', 'fondo'], vigilar: ['arriba', 'gy'] };
-function abrirMirar(p, n) {
+function abrirMirar(p, n, { como: comoInicial = 'mirar', fijo = false, titulo = '', listo = null } = {}) {
   const lista = S.lib[p].slice(0, n).map(nombre => ({ nombre, destino: 'arriba' }));
-  let como = 'mirar';
-  abrirHoja(`Las ${lista.length} de arriba`, cuerpo => {
+  let como = comoInicial;
+  abrirHoja(titulo || `Las ${lista.length} de arriba`, cuerpo => {
     cuerpo.innerHTML = `
-      <div class="seg" id="mrComo">${[['mirar', 'Mirar'], ['adivinar', 'Adivinar'], ['vigilar', 'Vigilar']].map(([k, t]) => `<button data-c="${k}" class="${como === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="seg" id="mrComo" ${fijo ? 'hidden' : ''}>${[['mirar', 'Mirar'], ['adivinar', 'Adivinar'], ['vigilar', 'Vigilar']].map(([k, t]) => `<button data-c="${k}" class="${como === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <p class="chica muted">${{ mirar: 'Elige dónde va cada una.', adivinar: `Adivinar: cada una arriba o al fondo ${reglaHTML('701.22a')}.`, vigilar: `Vigilar: cada una arriba o al cementerio ${reglaHTML('701.25a')}.` }[como]}
         Las que quedan arriba van en este orden (la 1 queda primera); usa ↑ ↓ para cambiarlo.</p>
       <div class="mirar">${lista.map((x, i) => `<div class="mr-it">${cartaHTML(cardByName(x.nombre), { nombre: x.nombre, attrs: `data-carta-nombre="${esc(x.nombre)}"` })}
@@ -868,8 +920,8 @@ function abrirMirar(p, n) {
       const i = +b.dataset.i, j = i + +b.dataset.mv;
       [lista[i], lista[j]] = [lista[j], lista[i]]; repintarHoja();
     });
-    cuerpo.querySelector('#mrListo').onclick = () => { HOJA.pila = []; hacer(() => decidirArriba(p, lista, como)); };
-  }, { nueva: false });
+    cuerpo.querySelector('#mrListo').onclick = () => { HOJA.pila = []; hacer(() => (listo ? listo(lista) : decidirArriba(p, lista, como))); };
+  }, { nueva: !!listo });
 }
 function abrirBuscar(p) {
   let q = '', destino = 'hand';

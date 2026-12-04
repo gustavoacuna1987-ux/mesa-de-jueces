@@ -191,6 +191,7 @@ function actLand(p, name) {
     S.bf[p].push(entered);
     { const i = S.hand[p].findIndex(x => norm(x) === norm(name)); if (i >= 0) S.hand[p].splice(i, 1); }   // solo una copia
     f.push(F('ok', 'Jugar una tierra no usa la pila y no puede ser respondido', '305.1', 'Es una acción especial: se aplica de inmediato.'));
+    if (typeof alEntrar === 'function') f.push(...alEntrar(entered));   // entra girada, elige tipo… (dinamicas.js)
   }
   const entry = push(`${pname(p)} juega ${name}`, lvl, f);
   if (entered) fireTriggers({ type: 'etb', perm: entered, ctrl: p }, null);
@@ -450,6 +451,7 @@ function actResolve() {
     if (o.isCopy) S.tally.tokens++;
     if (o.isCopy) f.push(F('ok', `Entra al campo una FICHA copia de ${o.card.n}`, '111.13', 'La ficha tiene las características del hechizo copiado. Si deja el campo, deja de existir (CR 111.7).'));
     else f.push(F('ok', `${o.name} entra al campo de batalla`, '608.3a'));
+    if (typeof alEntrar === 'function') f.push(...alEntrar(entered));
     if (isType(o.card, 'creature')) f.push(F('note', `Con mareo de invocación${has(o.card, 'haste') ? ', pero tiene Prisa' : ''}`, '302.6'));
     if (o.fromCmd) f.push(F('note', 'Si tu comandante fuera a ir a cualquier zona, puedes devolverlo a la zona de mando', '903.9'));
   } else if (o.kind === 'spell' && o.card) {

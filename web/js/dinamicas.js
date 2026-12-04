@@ -88,6 +88,8 @@ function efectosEspeciales(o) {
   let m;
   if ((m = ef.match(RE_IMPRONTA))) return resolverImpronta(o, m);
   if (RE_DEVOLVER_IMPRONTA.test(ef)) return devolverImpronta(o);
+  if ((m = ef.match(RE_ADIVINAR))) return resolverAdivinar(o, +m[1]);
+  if ((m = ef.match(RE_BUSCAR))) return resolverBuscar(o, m);
   return null;
 }
 /** Maná que da una habilidad «Add {C}. If a card is exiled with this land, add {C}{C} instead.» con carta exiliada. */
@@ -151,4 +153,120 @@ function textoRebaja(p, card) {
   const { rebajas, efectiva } = rebajaAplicable(p, card, 0);
   if (!rebajas.length) return '';
   return `Cuesta ${costeRebajado(card.mc, efectiva)} en vez de ${card.mc}: ${rebajas.map(r => `${r.fuente} −{${r.n}}`).join(', ')} (CR 601.2f)`;
+}
+
+/* ---------- al entrar: girada y «as this enters, choose a creature type» (CR 614.1c, 614.12) ---------- */
+const RE_ENTRA_GIRADA = /^this \w+ enters tapped\.?$/i;
+const RE_ELEGIR_TIPO = /^as this \w+ enters, choose a creature type\.?$/i;
+const entraGirada = card => !!card && paragraphs(card).some(t => RE_ENTRA_GIRADA.test(t.trim()));
+const pideTipo = card => !!card && paragraphs(card).some(t => RE_ELEGIR_TIPO.test(t.trim()));
+const faltaTipo = q => !!q && !q.tipo && pideTipo(q.card);
+/** Lo que pasa al entrar un permanente, antes de cualquier disparo. Devuelve hallazgos para el registro. */
+function alEntrar(q) {
+  const f = [];
+  if (q && entraGirada(q.card)) { q.tapped = true; f.push(F('ok', `${q.name} entra girada`, '614.1c', 'Es un efecto de reemplazo: entra así, no se gira después.')); }
+  if (q && pideTipo(q.card)) f.push(F('warn', `Al entrar eliges un tipo de criatura para ${q.name}`, '614.12', 'Se elige mientras entra: no usa la pila y nadie puede responder antes.'));
+  return f;
+}
+/** Todos los tipos de criatura (CR 205.3m), leídos de las reglas. */
+let TIPOS_CRIATURA = null;
+function tiposDeCriatura() {
+  if (TIPOS_CRIATURA) return TIPOS_CRIATURA;
+  const t = ((DB.ruleByN && DB.ruleByN.get('205.3m')) || {}).t || '';
+  const i = t.indexOf('Advisor');
+  TIPOS_CRIATURA = i < 0 ? [] : t.slice(i).replace(/\.\s*$/, '').replace(/,? and /, ', ').split(/,\s*/).map(s => s.trim()).filter(Boolean);
+  if (/Time Lord/.test(t) && !TIPOS_CRIATURA.includes('Time Lord')) TIPOS_CRIATURA.push('Time Lord');   // el único de dos palabras
+  TIPOS_CRIATURA.sort((a, b) => a.localeCompare(b));
+  return TIPOS_CRIATURA;
+}
+/** Subtipos de una carta (lo que va después de «—»). */
+const subtiposDe = card => (String((card && card.tl) || '').split('—')[1] || '').split('//')[0].trim().split(/\s+/).filter(Boolean);
+/** Tipos de criatura más comunes entre tus cartas (mazo, mano, campo, cementerio y comandante). */
+function tiposSugeridos(p, max = 6) {
+  const validos = new Set(tiposDeCriatura().map(norm));
+  const cuenta = new Map();
+  const nombres = [...(S.lib[p] || []), ...(S.hand[p] || []), ...(S.gy[p] || []), ...(S.bf[p] || []).map(q => q.name), S.commander[p]].filter(Boolean);
+  for (const n of nombres) {
+    const c = cardByName(n);
+    if (!c || !/creature|kindred|tribal/i.test(c.tl || '')) continue;
+    for (const s of subtiposDe(c)) if (validos.has(norm(s))) cuenta.set(s, (cuenta.get(s) || 0) + 1);
+  }
+  return [...cuenta].sort((a, b) => b[1] - a[1]).slice(0, max).map(([t, k]) => ({ tipo: t, k }));
+}
+/** Elegir el tipo de criatura de un permanente que lo pide al entrar. */
+function elegirTipo(permId, tipo) {
+  const q = buscarPerm(permId);
+  if (!q || !pideTipo(q.card)) return push('Elegir tipo de criatura', 'err', [F('err', 'Esta carta no pide elegir un tipo de criatura', '614.12')]);
+  const t = tiposDeCriatura().find(x => norm(x) === norm(tipo || ''));
+  if (!t) return push(`${q.name}: elegir tipo`, 'err', [F('err', `«${tipo}» no es un tipo de criatura`, '205.3m', 'Debe ser uno de la lista oficial, como Eldrazi, Elf o Human.')]);
+  q.tipo = t;
+  const f = [F('ok', `${q.name}: eliges ${t}`, '614.12', 'La elección queda fija mientras siga en el campo; si sale y vuelve, se elige de nuevo (CR 400.7).')];
+  const efectos = paragraphs(q.card).filter(x => /chosen type/i.test(x)).length;
+  if (efectos) f.push(F('note', `Sus ${efectos} habilidad(es) que dicen «the chosen type» se refieren ahora a ${t}`, '607.2a'));
+  return push(`${q.name}: tipo elegido ${t}`, 'ok', f);
+}
+
+/* ---------- decisiones al resolver: adivinar y buscar en la biblioteca ---------- */
+const RE_ADIVINAR = /^scry (\d+)\b/i;
+const RE_BUSCAR = /(you may )?search your library for an? ([\w -]+?) card, (?:reveal it, )?put (?:that card|it) (onto the battlefield( tapped)?|into your hand)/i;
+/** Deja una decisión pendiente para el jugador (S.pend) y devuelve el hallazgo. */
+function decisionPendiente(o, d) {
+  S.pend = S.pend || [];
+  S.pend.push({ id: uid++, p: o.ctrl, fuente: o.name.split(' — ')[0].split(':')[0], ...d });
+}
+function resolverAdivinar(o, n) {
+  if (!hayBiblioteca(o.ctrl) || !S.lib[o.ctrl].length)
+    return [F('note', `Adivinas ${n}: sin partida en curso no hay biblioteca, apúntalo si importa`, '701.22a')];
+  decisionPendiente(o, { tipo: 'adivinar', n: Math.min(n, S.lib[o.ctrl].length) });
+  return [F('warn', `Adivinas ${n}: mira la de arriba y decide si queda arriba o va al fondo`, '701.22a')];
+}
+function resolverBuscar(o, m) {
+  const destino = m[3].startsWith('into') ? 'hand' : m[4] ? 'bfg' : 'bf';
+  if (!hayBiblioteca(o.ctrl)) return [F('note', 'Sin partida en curso no hay biblioteca: busca y apúntalo a mano', '701.23a')];
+  decisionPendiente(o, { tipo: 'buscar', filtro: m[2].trim(), destino, puedes: !!m[1] });
+  return [F('warn', `Buscas una carta ${filtroEnEspanol(m[2].trim())} en tu biblioteca${m[1] ? ' (puedes no hacerlo)' : ''}`, '701.23a')];
+}
+/** «basic land» → «de tierra básica», para los textos. */
+const FILTRO_ES = { 'basic land': 'de tierra básica', land: 'de tierra', creature: 'de criatura', artifact: 'de artefacto', 'colorless creature': 'de criatura incolora', 'eldrazi creature': 'de criatura Eldrazi' };
+const filtroEnEspanol = f => FILTRO_ES[String(f || '').toLowerCase()] || String(f || '');
+/** ¿La carta cumple el filtro de búsqueda («basic land», «land», «Eldrazi creature»)? */
+const cumpleFiltro = (card, filtro) => !!card && filtro.split(/\s+/).filter(Boolean).every(w => descriptorMatches(card, w));
+/** Opciones de una búsqueda pendiente: nombres distintos de la biblioteca que sirven, con cuántas hay. */
+function candidatosBusqueda(d) {
+  const cuenta = new Map();
+  for (const n of S.lib[d.p] || []) if (cumpleFiltro(cardByName(n), d.filtro)) cuenta.set(n, (cuenta.get(n) || 0) + 1);
+  return [...cuenta].map(([n, k]) => ({ n, k })).sort((a, b) => a.n.localeCompare(b.n));
+}
+const quitarPend = id => { S.pend = (S.pend || []).filter(x => x.id !== id); };
+/** Cumplir una búsqueda pendiente: nombre elegido, '' = no encontré (se baraja), null = no buscar (no se baraja). */
+function cumplirBusqueda(id, nombre) {
+  const d = (S.pend || []).find(x => x.id === id);
+  if (!d) return push('Buscar', 'err', [F('err', 'Esa búsqueda ya se resolvió', '701.23a')]);
+  if (nombre === null) {
+    quitarPend(id);
+    return push(`${d.fuente}: no buscas`, 'ok', [F('ok', 'Decidiste no buscar: el «puedes» lo permite, y como no buscaste tampoco barajas', '603.5')]);
+  }
+  if (!nombre) { quitarPend(id); return barajarBiblioteca(d.p); }
+  if (!cumpleFiltro(cardByName(nombre), d.filtro)) return push(`Buscar ${nombre}`, 'err', [F('err', `${nombre} no es una carta ${filtroEnEspanol(d.filtro)}`, '701.23a')]);
+  quitarPend(id);
+  return buscarEnBiblioteca(d.p, S.lib[d.p].indexOf(nombre), d.destino);
+}
+/** Cumplir un adivinar pendiente: lista [{ nombre, destino: 'arriba'|'fondo' }]. */
+function cumplirAdivinar(id, lista) {
+  const d = (S.pend || []).find(x => x.id === id);
+  if (!d) return push('Adivinar', 'err', [F('err', 'Ese adivinar ya se resolvió', '701.22a')]);
+  const e = decidirArriba(d.p, lista, 'adivinar');
+  if (e.lvl !== 'err') quitarPend(id);
+  return e;
+}
+/** La siguiente decisión que espera a un jugador (o null): { clave, tipo, ... }. */
+function siguienteDecision() {
+  for (const p of ['you', 'opp']) {
+    for (const q of S.bf[p] || []) {
+      if (q.imprintPend) return { clave: 'imp' + q.id, tipo: 'impronta', q };
+      if (faltaTipo(q)) return { clave: 'tipo' + q.id, tipo: 'tipo', q };
+    }
+  }
+  const d = (S.pend || [])[0];
+  return d ? { clave: 'pend' + d.id, tipo: d.tipo, d } : null;
 }
