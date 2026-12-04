@@ -137,7 +137,9 @@ function activarHabilidad(p, id, h, eleccion = null) {
   if (h.tipo === 'mana') {
     if (q) q.tapped = yaGirado || h.gira;
     const ops = typeof opcionesDeMana === 'function' ? opcionesDeMana(h.efecto, p) : [];
-    const mana = eleccion || manaQueAgrega(h.efecto) || (ops.length === 1 ? ops[0] : null);
+    const conImpronta = typeof manaConImpronta === 'function' ? manaConImpronta(q, h.efecto) : null;   // dinamicas.js
+    const mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || (ops.length === 1 ? ops[0] : null);
+    if (conImpronta) e.findings.push(F('ok', `Con ${q.imprint} exiliada, ${q.name} agrega ${conImpronta} en vez de lo normal`, '607.2a'));
     if (mana) {
       S.pool[p] = (S.pool[p] || '') + mana;
       e.findings.push(F('ok', `Se agrega ${mana} a la reserva de maná (ahora: ${S.pool[p]})`, '106.4', 'El maná que no se usa se vacía al terminar cada paso y fase (CR 106.4).'));
@@ -148,7 +150,7 @@ function activarHabilidad(p, id, h, eleccion = null) {
   }
   if (q && h.gira && !q.tapped) q.tapped = true;
   const top = S.stack[S.stack.length - 1];
-  if (top && top.kind === 'ability') { top.effect = h.efecto; top.card = top.card || (q && q.card); }
+  if (top && top.kind === 'ability') { top.effect = h.efecto; top.card = top.card || (q && q.card); if (q) top.srcPerm = q.id; }
   return e;
 }
 
@@ -208,7 +210,7 @@ function restaurar(txt) {
   uid = Math.max(uid, d.uid || 1);
   if (d.MESA) MESA.decks = d.MESA.decks || MESA.decks;
 }
-const MESA = { deshacer: [], rehacer: [], decks: { you: null, opp: null }, atacantes: new Set(), bloqueos: [] };
+const MESA = { deshacer: [], rehacer: [], decks: { you: null, opp: null }, atacantes: new Set(), bloqueos: [], preguntada: new Set() };
 /** Llamar ANTES de cada cambio que el usuario pueda querer deshacer. */
 function marcarDeshacer() {
   MESA.deshacer.push(serializar());

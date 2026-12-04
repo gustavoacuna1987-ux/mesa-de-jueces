@@ -131,3 +131,26 @@ T maná en el turno T; Sol Ring sube el promedio; la simulación con semilla fij
   («Partida» queda en «Más» de la mesa).
 - **Pendiente de consultar:** renombrar el repositorio cambiaría la dirección web (`…/mesa-de-jueces/`). Los datos
   guardados en el navegador siguen con las claves `mdj.*` para no perder mazos.
+
+## Cartas con decisiones (aprobado el 04-12-2026, en curso)
+
+El dueño notó al jugar que faltan interacciones: Ugin's Labyrinth no preguntó si exiliar una carta ni dio
+{C}{C} después, y Ugin, the Ineffable no rebajó en {2} los hechizos incoloros. Revisando su mazo, son tres familias:
+
+1. **Elecciones al entrar** (9 cartas: Ugin's Labyrinth, Herald's Horn, Urza's Incubator, Roaming Throne,
+   Secluded Courtyard, Unclaimed Territory, Solemn Simulacrum, los dos Temples). Al entrar, una hoja pregunta
+   (exiliar o no, qué tipo de criatura, adivinar 1…). La elección queda marcada en la carta en la mesa.
+2. **Costes rebajados** (7: Ugin, the Ineffable, Herald's Horn, Urza's Incubator, Conduit of Ruin, It That
+   Heralds the End, Emrakul, Mutated Cultist). Al lanzar, el coste ya viene rebajado y se dice por qué (CR 601.2f).
+3. **Maná con condición** (7: Ugin's Labyrinth con carta exiliada, Eldrazi Temple, Shrine of the Forsaken Gods,
+   Corrupted Crossroads, Unclaimed Territory, Secluded Courtyard, Inventors' Fair). La opción de maná aparece
+   solo cuando se cumple, y al pagar se avisa si ese maná no sirve para ese hechizo.
+
+Orden: primero Ugin's Labyrinth y Ugin, the Ineffable (los dos casos del dueño), con pruebas; luego el resto.
+
+- [x] **Ugin's Labyrinth** (04-12-2026): al resolverse el disparo se abre «¿qué exilias?» con las incoloras de valor 7+
+  de la mano y «No exiliar nada»; la carta queda marcada en la mesa («exilió Ulamog»), da {C}{C} al girarla y su
+  otra habilidad la devuelve a la mano (CR 603.5, 607.2a). Vale para cualquier impronta «exile … from your hand».
+- [x] **Ugin, the Ineffable** (04-12-2026): «Lanzar» muestra el coste rebajado; al pagar se descuenta {2} menos
+  de la reserva y se explica (CR 601.2f). Lee cualquier «X spells you cast cost {N} less to cast».
+- [ ] El resto de las tres familias. Código en `web/js/dinamicas.js`.

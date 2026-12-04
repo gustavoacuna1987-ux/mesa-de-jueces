@@ -247,7 +247,7 @@ function pagarConReserva(reserva, mc, extraGenerico = 0) {
   if (req.x) return null;
   const pool = parsePool(reserva);
   for (const c of 'WUBRGC') { if (pool[c] < req[c]) return null; pool[c] -= req[c]; }
-  let gen = req.gen + extraGenerico;
+  let gen = req.gen + extraGenerico;                       // extra negativo = rebaja ya calculada (dinamicas.js)
   for (const h of req.hybrid) {
     const col = h.filter(o => /^[WUBRGC]$/.test(o)).sort((a, b) => pool[b] - pool[a]);
     const op = col.find(o => pool[o] > 0);
@@ -257,10 +257,12 @@ function pagarConReserva(reserva, mc, extraGenerico = 0) {
     if (h.includes('P')) continue;                          // fireja: se paga con 2 vidas (CR 107.4f)
     return null;
   }
+  gen = Math.max(0, gen);
   const orden = ['C', ...'WUBRG'.split('').sort((a, b) => pool[b] - pool[a])];
   for (const c of orden) while (gen > 0 && pool[c] > 0) { pool[c]--; gen--; }
   return gen > 0 ? null : reservaEnTexto(pool);
 }
+const textoExtra = n => (n > 0 ? ` + {${n}}` : n < 0 ? ` − {${-n}}` : '');
 /** Descuenta un coste de la reserva y lo anota en la entrada del registro (si había maná en la reserva). */
 function pagarYAnotar(p, mc, extra, e) {
   if (!e || e.lvl === 'err' || (!mc && !extra)) return e;
@@ -270,27 +272,27 @@ function pagarYAnotar(p, mc, extra, e) {
   }
   const resto = pagarConReserva(S.pool[p], mc, extra);
   if (resto == null) {
-    e.findings.push(F('warn', `La reserva (${S.pool[p]}) no alcanza para pagar ${mc}${extra ? ` + {${extra}}` : ''}: no se descontó nada`, '601.2h', 'Ajusta la reserva a mano si pagaste de otra forma.'));
+    e.findings.push(F('warn', `La reserva (${S.pool[p]}) no alcanza para pagar ${mc}${textoExtra(extra)}: no se descontó nada`, '601.2h', 'Ajusta la reserva a mano si pagaste de otra forma.'));
     e.lvl = worst(e.findings);
     return e;
   }
   const antes = S.pool[p];
   S.pool[p] = resto;
-  e.findings.push(F('ok', `Pagas ${mc}${extra ? ` + {${extra}}` : ''} con la reserva: ${antes} → ${resto || 'vacía'}`, '601.2h'));
+  e.findings.push(F('ok', `Pagas ${mc}${textoExtra(extra)} con la reserva: ${antes} → ${resto || 'vacía'}`, '601.2h'));
   return e;
 }
 /** Lanzar desde la mano y pagar con la reserva. */
 function lanzarDesdeMano(p, nombre, opts = {}) {
   const c = cardByName(nombre);
   const e = actCast(p, nombre, opts);
-  if (c && !isType(c, 'land')) pagarYAnotar(p, c.mc || '', 0, e);
+  if (c && !isType(c, 'land')) pagarYAnotar(p, c.mc || '', anotarRebajas(p, c, 0, e), e);   // rebajas: dinamicas.js
   return e;
 }
 /** Lanzar el comandante (con impuesto) y pagar con la reserva. */
 function lanzarComandante(p) {
   const c = cardByName(S.commander[p]);
   const e = actCastCommander(p);
-  if (c) pagarYAnotar(p, c.mc || '', Math.max(0, S.cmdCast[p] - 1) * 2, e);
+  if (c) pagarYAnotar(p, c.mc || '', anotarRebajas(p, c, Math.max(0, S.cmdCast[p] - 1) * 2, e), e);
   return e;
 }
 /** Parte de maná de un coste de habilidad («{2}, {T}, Sacrifice…» → «{2}»). */

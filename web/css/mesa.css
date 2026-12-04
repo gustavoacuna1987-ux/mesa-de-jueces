@@ -202,6 +202,12 @@ main { min-height: 0; overflow: hidden; }
 .bd.fi { bottom: 4px; left: 4px; background: #0b1412e6; color: var(--tx2); font-size: 10px; font-weight: 600; }
 .bd.at { top: 4px; left: 4px; background: var(--err); color: #fff; font-size: 10.5px; }
 .bd.bl { top: 4px; left: 4px; background: var(--info); color: #08121f; font-size: 10.5px; }
+.bd.im { bottom: 4px; left: 4px; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; background: #0b1412e6; color: var(--oro); border: 1px solid var(--oro); font-size: 10px; font-weight: 600; }
+.bd.im.pend { background: var(--oro); color: var(--oro-tx); animation: latido 1.4s ease-in-out infinite; }
+@keyframes latido { 50% { opacity: .55; } }
+.girada .bd.im .largo { display: none; }
+@media (max-width: 860px) { .bd.im .largo { display: none; } }
+@media (prefers-reduced-motion: reduce) { .bd.im.pend { animation: none; } }
 .carta.sel { box-shadow: 0 0 0 3px var(--oro), 0 6px 16px #000a; }
 .carta.atacando { box-shadow: 0 0 0 3px var(--err), 0 6px 16px #000a; }
 .carta.bloqueando { box-shadow: 0 0 0 3px var(--info), 0 6px 16px #000a; }

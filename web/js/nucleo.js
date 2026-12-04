@@ -35,7 +35,9 @@ function cargarRulings() {
 function indexarCartas(cartas) {
   DB.cards = cartas;
   for (const c of cartas) {
-    DB.byName.set(norm(c.n), c); DB.byOracle.set(c.o, c);
+    const previa = DB.byName.get(norm(c.n));   // si una carta y una ficha se llaman igual (Llanowar Elves), gana la carta
+    if (!previa || (previa.ly === 'token' && c.ly !== 'token')) DB.byName.set(norm(c.n), c);
+    DB.byOracle.set(c.o, c);
     const s = c.n.split(' // ')[0]; if (!DB.byName.has(norm(s))) DB.byName.set(norm(s), c);
   }
 }

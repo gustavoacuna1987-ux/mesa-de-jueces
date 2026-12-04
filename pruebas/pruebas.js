@@ -304,11 +304,80 @@ prueba('probar() no roba ni cambia la biblioteca', () => conMazo(MAZO_99, 'comma
   probar(() => actNoResponse());
   igual(S.lib.you, lib); igual(S.hand.you, mano);
 }));
+prueba('Una carta y una ficha con el mismo nombre: el nombre lleva a la carta (Llanowar Elves cuesta {G})', () => {
+  igual(cardByName('Llanowar Elves').mc, '{G}');
+});
 prueba('Lanzar una de dos cartas iguales deja la otra en la mano', () => {
   S.fmt = 'any'; mesaNueva(); S.step = 3;
   S.hand.you = ['Wastes', 'Wastes'];
   actLand('you', 'Wastes');
   igual(S.hand.you, ['Wastes']);
+});
+
+/* =========================================================================
+   CARTAS CON DECISIONES: impronta, maná condicional y rebajas de coste
+   ========================================================================= */
+function mesaLaberinto() {
+  S.fmt = 'commander'; mesaNueva(); S.step = 3;
+  S.hand.you = ["Ugin's Labyrinth", 'Ulamog, the Defiler', 'Matter Reshaper', 'Cultivate'];
+  actLand('you', "Ugin's Labyrinth");
+  S.passes = passesNeeded(); actResolve();
+  return S.bf.you.find(q => q.name === "Ugin's Labyrinth");
+}
+prueba("Ugin's Labyrinth: al resolverse pregunta qué exiliar; solo sirven incoloras de valor 7+ (CR 603.5, 607.2a)", () => {
+  const lab = mesaLaberinto();
+  cierto(lab.imprintPend, 'queda esperando la decisión');
+  igual(candidatosImpronta(lab), ['Ulamog, the Defiler'], 'Matter Reshaper (3) y Cultivate (verde) no sirven');
+  igual(imprimir(lab.id, 'Matter Reshaper').lvl, 'err', 'una carta que no cumple se rechaza');
+  const e = imprimir(lab.id, 'Ulamog, the Defiler');
+  igual(e.lvl, 'ok'); igual(lab.imprint, 'Ulamog, the Defiler');
+  igual(S.ex.you, ['Ulamog, the Defiler']); cierto(!S.hand.you.includes('Ulamog, the Defiler'));
+  cierto(!lab.imprintPend, 'ya no pregunta');
+});
+prueba("Ugin's Labyrinth: con carta exiliada da {C}{C}; sin ella, {C}; devolverla a la mano vuelve a {C}", () => {
+  const lab = mesaLaberinto();
+  const [mana, devolver] = habilidadesActivadas(lab.card);
+  imprimir(lab.id, 'Ulamog, the Defiler');
+  activarHabilidad('you', lab.id, mana);
+  igual(S.pool.you, 'CC', 'con Ulamog exiliado');
+  lab.tapped = false; S.pool.you = '';
+  activarHabilidad('you', lab.id, devolver);
+  S.passes = passesNeeded(); actResolve();
+  cierto(S.hand.you.includes('Ulamog, the Defiler'), 'Ulamog vuelve a la mano'); igual(S.ex.you, []);
+  lab.tapped = false;
+  activarHabilidad('you', lab.id, mana);
+  igual(S.pool.you, 'C', 'sin carta exiliada');
+  const otro = mesaLaberinto();
+  imprimir(otro.id, '');
+  cierto(!otro.imprintPend && !otro.imprint, '«No exiliar nada» también cierra la decisión');
+});
+prueba("Ugin's Labyrinth: sin cartas que sirvan no pregunta; la carta exiliada se guarda con la mesa", () => {
+  S.fmt = 'commander'; mesaNueva(); S.step = 3;
+  S.hand.you = ["Ugin's Labyrinth", 'Cultivate'];
+  actLand('you', "Ugin's Labyrinth"); S.passes = passesNeeded(); actResolve();
+  cierto(!S.bf.you[0].imprintPend, 'nada que elegir');
+  const lab = mesaLaberinto(); imprimir(lab.id, 'Ulamog, the Defiler');
+  const txt = serializar(); mesaNueva(); restaurar(txt);
+  igual(S.bf.you.find(q => q.name === "Ugin's Labyrinth").imprint, 'Ulamog, the Defiler');
+});
+prueba('Ugin, the Ineffable: los hechizos incoloros cuestan {2} menos; los de color no (CR 601.2f)', () => {
+  S.fmt = 'commander'; mesaNueva(); S.step = 3;
+  agregarAlCampo('you', 'Ugin, the Ineffable');
+  igual(rebajasDeCoste('you', cardByName('Matter Reshaper')).map(r => r.n), [2]);
+  igual(rebajasDeCoste('you', cardByName('Cultivate')), [], 'Cultivate es verde');
+  igual(rebajasDeCoste('you', cardByName('Wastes')), [], 'las tierras no se lanzan');
+  igual(costeRebajado('{2}{C}', 2), '{C}'); igual(costeRebajado('{1}{C}', 2), '{C}', 'no toca {C}'); igual(costeRebajado('{2}', 5), '{0}');
+  S.hand.you = ['Matter Reshaper', 'Cultivate']; S.pool.you = 'C';
+  const e = lanzarDesdeMano('you', 'Matter Reshaper');
+  cierto(e.lvl !== 'err' && e.lvl !== 'warn', 'con {C} alcanza para Matter Reshaper rebajado: ' + e.findings.map(f => f.msg).join(' | '));
+  cierto(e.findings.some(f => f.rule === '601.2f' && /Ugin/.test(f.msg)), 'explica la rebaja');
+  igual(S.pool.you, '', 'pagó {C}');
+  S.stack = []; S.pool.you = 'CCG';
+  lanzarDesdeMano('you', 'Cultivate');
+  igual(S.pool.you, '', 'Cultivate paga {2}{G} completo');
+  S.stack = []; S.pool.you = 'CCCCCCCCCC'; S.hand.you = ['Ulamog, the Defiler'];
+  lanzarDesdeMano('you', 'Ulamog, the Defiler');
+  igual(S.pool.you, 'CC', 'Ulamog (10) cuesta 8');
 });
 
 /* =========================================================================

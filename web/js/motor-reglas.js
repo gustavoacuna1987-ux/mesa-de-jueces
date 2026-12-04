@@ -215,8 +215,10 @@ function actCast(p, name, opts = {}) {
   }
 
   if (card) {
-    const pay = canPay(card.mc, S.pool[p]);
-    if (pay === false) f.push(F('warn', `El maná declarado (${S.pool[p]}) no alcanza para ${card.mc || 'este coste'}`, '601.2f', 'Los costes se pagan al final del proceso de lanzar; si no puedes pagar, el lanzamiento se revierte.'));
+    const rebaja = typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0).efectiva : 0;   // dinamicas.js
+    const coste = rebaja ? costeRebajado(card.mc, rebaja) : card.mc;
+    const pay = canPay(coste, S.pool[p]);
+    if (pay === false) f.push(F('warn', `El maná declarado (${S.pool[p]}) no alcanza para ${coste || 'este coste'}${rebaja ? ` (ya rebajado en {${rebaja}})` : ''}`, '601.2f', 'Los costes se pagan al final del proceso de lanzar; si no puedes pagar, el lanzamiento se revierte.'));
     if (needsTarget(card)) {
       f.push(F('note', 'Este hechizo requiere objetivos: decláralos al ponerlo en la pila', '601.2c', 'Los objetivos se eligen al lanzar, no al resolver. No puedes cambiarlos después salvo que un efecto lo diga.'));
       const shields = [];
@@ -257,10 +259,11 @@ function actCastCommander(p) {
   const tax = S.cmdCast[p] * 2;
   f.push(F('note', `Impuesto de comandante: +{${tax}} (lo has lanzado ${S.cmdCast[p]} vez/veces antes desde la zona de mando)`, '903.8', 'El impuesto solo cuenta los lanzamientos desde la zona de mando, no desde la mano ni el cementerio.'));
   if (card && !isType(card, 'legendary')) f.push(F('err', `${card.n} no es legendaria y no puede ser comandante`, '903.3'));
-  const total = (card ? (card.cmc || 0) : 0) + tax;
+  const rebajaCmd = card && typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, tax).efectiva : 0;
+  const total = (card ? (card.cmc || 0) : 0) + tax - rebajaCmd;
   if (S.pool[p] && S.pool[p].trim()) {
     const avail = poolTotal(parsePool(S.pool[p]));
-    if (avail < total) f.push(F('warn', `Necesitas al menos ${total} maná en total (coste ${card ? card.cmc : '?'} + impuesto ${tax}) y declaraste ${avail}`, '601.2f'));
+    if (avail < total) f.push(F('warn', `Necesitas al menos ${total} maná en total (coste ${card ? card.cmc : '?'} + impuesto ${tax}${rebajaCmd ? ` − rebaja ${rebajaCmd}` : ''}) y declaraste ${avail}`, '601.2f'));
   }
   S.cmdCast[p]++;
   const e = actCast(p, name, { fromCmd: true });

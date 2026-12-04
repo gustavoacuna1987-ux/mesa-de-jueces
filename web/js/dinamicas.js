@@ -1,0 +1,154 @@
+/* =========================================================================
+   DINÁMICAS DE CARTAS QUE PIDEN DECISIONES
+   - Impronta (Ugin's Labyrinth…): al entrar, elegir qué carta de la mano exiliar.
+   - Maná condicional: «Add {C}. If a card is exiled with this land, add {C}{C} instead.»
+   - Rebajas de coste: «Colorless spells you cast cost {2} less to cast.» (Ugin, the Ineffable)
+   ========================================================================= */
+
+/* ---------- impronta: exiliar una carta de la mano, ligada al permanente (CR 607.2a) ---------- */
+const RE_IMPRONTA = /you may exile an? ([\w -]*?)card(?: with mana value (\d+) or greater)? from your hand/i;
+const RE_DEVOLVER_IMPRONTA = /return the exiled card to its owner's hand/i;
+const RE_MANA_IMPRONTA = /if a card is exiled with this \w+, add ((?:\{[WUBRGC0-9]\})+) instead/i;
+
+/** ¿La carta de la mano cumple lo que pide la impronta pendiente? */
+function sirveParaImpronta(card, pend) {
+  if (!card || !pend) return false;
+  const palabras = (pend.filtro || '').split(/\s+/).filter(Boolean);
+  return palabras.every(w => descriptorMatches(card, w)) && (card.cmc || 0) >= (pend.min || 0);
+}
+/** Nombres (sin repetir) de las cartas de la mano que se pueden exiliar con la impronta pendiente. */
+function candidatosImpronta(q) {
+  if (!q || !q.imprintPend) return [];
+  return [...new Set(S.hand[q.ctrl] || [])].filter(n => sirveParaImpronta(cardByName(n), q.imprintPend));
+}
+/** La carta exiliada con este permanente, si sigue en el exilio. */
+function cartaImpronta(q) {
+  if (!q || !q.imprint) return null;
+  return (S.ex[q.ctrl] || []).includes(q.imprint) ? q.imprint : null;
+}
+/** Primer permanente tuyo que espera que elijas qué exiliar (o null). */
+function improntaPendiente(p = 'you') {
+  return (S.bf[p] || []).find(q => q.imprintPend) || null;
+}
+
+/** Resolver el disparo de impronta: deja la decisión pendiente en el permanente. */
+function resolverImpronta(o, m) {
+  const q = buscarPerm(o.srcPerm);
+  if (!q) return [F('note', 'La carta ya no está en el campo: no hay con qué ligar la carta exiliada', '607.2a')];
+  q.imprintPend = { filtro: (m[1] || '').trim(), min: m[2] ? +m[2] : 0 };
+  const cands = candidatosImpronta(q);
+  const PALABRA = { colorless: 'incolora', artifact: 'de artefacto', creature: 'de criatura', instant: 'instantánea', sorcery: 'de conjuro', land: 'de tierra' };
+  const filtroEs = q.imprintPend.filtro.split(/\s+/).filter(Boolean).map(w => PALABRA[w.toLowerCase()] || w).join(' ');
+  const que = `una carta ${filtroEs ? filtroEs + ' ' : ''}${q.imprintPend.min ? `de valor de maná ${q.imprintPend.min} o más` : ''}`.replace(/\s+/g, ' ').trim();
+  if (!cands.length) {
+    delete q.imprintPend;
+    return [F('note', `No tienes en la mano ${que}: no se exilia nada`, '603.5', `${q.name} queda sin carta exiliada.`)];
+  }
+  return [F('warn', `Elige si exilias ${que} de tu mano (puedes no hacerlo): sirven ${cands.join(', ')}`, '603.5',
+    'Es un «puedes»: la decisión se toma al resolverse el disparo. Toca la carta en el campo si la ventana se cerró.')];
+}
+/** Exiliar la carta elegida (o ninguna, con nombre vacío) y ligarla al permanente. */
+function imprimir(permId, nombre) {
+  const q = buscarPerm(permId);
+  if (!q || !q.imprintPend) return push('Impronta', 'err', [F('err', 'Esta carta no está esperando que elijas qué exiliar', '607.2a')]);
+  if (!nombre) {
+    delete q.imprintPend;
+    return push(`${q.name}: no exilia nada`, 'ok', [F('ok', 'Decidiste no exiliar ninguna carta: el «puedes» lo permite', '603.5'),
+      F('note', `${q.name} produce su maná normal mientras no tenga una carta exiliada`, '607.2a')]);
+  }
+  const c = cardByName(nombre), i = S.hand[q.ctrl].indexOf(nombre);
+  if (i < 0) return push(`${q.name} exilia ${nombre}`, 'err', [F('err', `${nombre} no está en tu mano`, '607.2a')]);
+  if (!sirveParaImpronta(c, q.imprintPend)) return push(`${q.name} exilia ${nombre}`, 'err', [F('err', `${nombre} no cumple lo que pide ${q.name}`, '607.2a')]);
+  delete q.imprintPend;
+  S.hand[q.ctrl].splice(i, 1);
+  S.ex[q.ctrl].push(nombre);
+  q.imprint = nombre;
+  const f = [F('ok', `${nombre} va de tu mano al exilio`, '406.3'),
+    F('ok', `Queda ligada a ${q.name}: sus otras habilidades se fijan en «la carta exiliada»`, '607.2a',
+      'Si este permanente deja el campo, la carta sigue exiliada pero ya no está ligada a nada (CR 607.2a y 400.7).')];
+  const h = habilidadesActivadas(q.card).find(x => RE_MANA_IMPRONTA.test(x.efecto));
+  if (h) f.push(F('note', `Desde ahora, al girarla agrega ${h.efecto.match(RE_MANA_IMPRONTA)[1]} en vez de lo normal`, '106.4'));
+  return push(`${q.name} exilia ${nombre}`, 'ok', f);
+}
+/** «Return the exiled card to its owner's hand»: la carta ligada vuelve a la mano. */
+function devolverImpronta(o) {
+  const q = buscarPerm(o.srcPerm);
+  const n = cartaImpronta(q);
+  if (!n) return [F('note', 'No hay ninguna carta exiliada con este permanente: la habilidad no hace nada', '607.2a')];
+  S.ex[q.ctrl].splice(S.ex[q.ctrl].indexOf(n), 1);
+  S.hand[q.ctrl].push(n);
+  delete q.imprint;
+  return [F('ok', `${n} vuelve del exilio a tu mano`, '607.2a'),
+    F('note', `${q.name} vuelve a producir su maná normal`, '106.4')];
+}
+/** Efectos de habilidades que el lector general no entiende. null si no corresponde. */
+function efectosEspeciales(o) {
+  if (o.kind !== 'trigger' && o.kind !== 'ability') return null;
+  const ef = o.effect || '';
+  let m;
+  if ((m = ef.match(RE_IMPRONTA))) return resolverImpronta(o, m);
+  if (RE_DEVOLVER_IMPRONTA.test(ef)) return devolverImpronta(o);
+  return null;
+}
+/** Maná que da una habilidad «Add {C}. If a card is exiled with this land, add {C}{C} instead.» con carta exiliada. */
+function manaConImpronta(q, efecto) {
+  const m = String(efecto || '').match(RE_MANA_IMPRONTA);
+  if (!m || !cartaImpronta(q)) return null;
+  return m[1].replace(/\{(\d+)\}/g, (_, n) => 'C'.repeat(+n)).replace(/[{}]/g, '');
+}
+
+/* ---------- rebajas de coste (CR 601.2f) ---------- */
+const RE_REBAJA = /^(.*?)\bspells you cast cost \{(\d+)\} less to cast\.?$/i;
+
+/** Qué permanentes de p rebajan el coste de esta carta: [{ fuente, n, texto }]. */
+function rebajasDeCoste(p, card) {
+  const out = [];
+  if (!card || isType(card, 'land')) return out;
+  for (const q of S.bf[p] || []) {
+    if (!q.card) continue;
+    for (const par of paragraphs(q.card)) {
+      const m = par.trim().match(RE_REBAJA);
+      if (!m) continue;
+      const filtro = m[1].trim();
+      if (/\b(first|each turn|opponents?|that)\b/i.test(filtro)) continue;   // variantes que aún no se leen
+      if (filtro.split(/\s+/).filter(Boolean).every(w => descriptorMatches(card, w)))
+        out.push({ fuente: q.name, n: +m[2], texto: par.trim() });
+    }
+  }
+  return out;
+}
+/** Parte genérica de un coste de maná ({3}{C} → 3). */
+const genericoDe = mc => (String(mc || '').match(/\{(\d+)\}/g) || []).reduce((s, t) => s + +t.slice(1, -1), 0);
+/** El coste con la parte genérica rebajada ({2}{C} − 2 → {C}). No baja de {0} (CR 601.2f). */
+function costeRebajado(mc, n) {
+  const simbolos = String(mc || '').match(/\{[^}]+\}/g) || [];
+  const gen = Math.max(0, genericoDe(mc) - n);
+  const resto = simbolos.filter(s => !/^\{\d+\}$/.test(s));
+  const out = (gen ? `{${gen}}` : '') + resto.join('');
+  return out || '{0}';
+}
+/** Total de la rebaja que de verdad se aplica (solo a la parte genérica, extra incluido). */
+function rebajaAplicable(p, card, extra = 0) {
+  const rebajas = rebajasDeCoste(p, card);
+  const total = rebajas.reduce((s, r) => s + r.n, 0);
+  return { rebajas, total, efectiva: Math.min(total, genericoDe(card && card.mc) + extra) };
+}
+/** Anota las rebajas en la entrada del registro y devuelve el genérico extra ya rebajado (puede ser negativo). */
+function anotarRebajas(p, card, extra, e) {
+  if (!e || e.lvl === 'err') return extra;
+  const { rebajas, total, efectiva } = rebajaAplicable(p, card, extra);
+  if (!rebajas.length) return extra;
+  const quien = rebajas.map(r => `${r.fuente} (−{${r.n}})`).join(', ');
+  const gen = genericoDe(card.mc), deLaCarta = Math.min(efectiva, gen), deExtra = extra - (efectiva - deLaCarta);
+  const paga = costeRebajado(card.mc, deLaCarta) + (deExtra > 0 ? ` + {${deExtra}}` : '');
+  e.findings.push(F('ok', `Cuesta {${total}} menos por ${quien}: pagas ${paga} en vez de ${card.mc}${extra ? ` + {${extra}}` : ''}`, '601.2f',
+    'La rebaja se aplica al calcular el coste total, antes de pagar. Solo baja la parte genérica (el número): nunca los símbolos de color ni {C}.'));
+  if (efectiva < total) e.findings.push(F('note', `La rebaja sobra en {${total - efectiva}}: el coste no puede bajar de {0} ni tocar los símbolos de color`, '601.2f'));
+  return extra - efectiva;
+}
+/** Texto corto para la opción «Lanzar»: «Cuesta {C} (Ugin, the Ineffable −{2})». */
+function textoRebaja(p, card) {
+  const { rebajas, efectiva } = rebajaAplicable(p, card, 0);
+  if (!rebajas.length) return '';
+  return `Cuesta ${costeRebajado(card.mc, efectiva)} en vez de ${card.mc}: ${rebajas.map(r => `${r.fuente} −{${r.n}}`).join(', ')} (CR 601.2f)`;
+}

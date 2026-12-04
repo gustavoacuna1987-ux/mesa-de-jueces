@@ -59,6 +59,7 @@ function effectSource(obj) {
 }
 
 function applyEffects(obj) {
+  if (typeof efectosEspeciales === 'function') { const fx = efectosEspeciales(obj); if (fx) return fx; }   // dinamicas.js
   const src = effectSource(obj);
   const acts = parseEffects(src);
   const f = [];

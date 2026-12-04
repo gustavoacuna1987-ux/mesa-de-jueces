@@ -71,7 +71,9 @@ function hacer(fn, { cerrar = true } = {}) {
   const nuevas = S.log.slice(n0);
   const mala = nuevas.find(e => e.lvl === 'err');
   if (mala) aviso('El juez dice que no: ' + (mala.findings.find(f => f.lvl === 'err') || {}).msg, 'err');
-  else if (esMovil() && nuevas.length && $('#hoja').hidden) aviso(nuevas[0].text);   // con una hoja abierta, ella ya lo muestra
+  const pend = improntaPendiente('you'), preguntar = pend && !MESA.preguntada.has(pend.id);
+  if (!mala && preguntar) { MESA.preguntada.add(pend.id); abrirImpronta(pend.id); }   // Ugin's Labyrinth: elegir qué exiliar
+  else if (!mala && esMovil() && nuevas.length && $('#hoja').hidden) aviso(nuevas[0].text);   // con una hoja abierta, ella ya lo muestra
   return r;
 }
 
@@ -156,7 +158,7 @@ function gruposDeCampo(p) {
   const porClave = new Map();
   for (const q of S.bf[p]) {
     const k = [q.name, q.token ? 't' : '', q.tapped ? 'g' : '', q.sick ? 's' : '', q.attacking ? 'a' : '', q.blocking ? 'b' : '',
-      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : ''].join('|');
+      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : ''].join('|');
     const agrupar = S.grouped && (q.token || isType(q.card, 'land') || true);
     const kk = agrupar ? k : k + '|' + q.id;
     if (!porClave.has(kk)) { const g = []; porClave.set(kk, g); filas[CLAVE_ORDEN(q)].push(g); }
@@ -173,6 +175,8 @@ function permHTML(grupo) {
   else if (q.blocking) b.push('<span class="bd bl">bloquea</span>');
   else if (q.sick && criatura && !has(q.card, 'haste')) b.push('<span class="bd zz">mareo</span>');
   if (q.token) b.push('<span class="bd fi">ficha</span>');
+  if (q.imprintPend) b.push('<span class="bd im pend">¿exiliar?</span>');
+  else if (cartaImpronta(q)) b.push(`<span class="bd im" title="Exilió ${esc(q.imprint)}"><span class="largo">exilió </span>${esc(q.imprint.split(',')[0])}</span>`);
   if (criatura && !imgURL(q.card) && ptOf(q.card)) b.push(`<span class="bd pt">${esc(ptOf(q.card))}</span>`);
   const cl = [MESA.atacantes.has(q.id) ? 'sel' : '', q.attacking ? 'atacando' : '', q.blocking || MESA.bloqueos.some(x => x[0] === q.id) ? 'bloqueando' : ''].join(' ');
   return `<div class="ranura ${q.tapped ? 'girada' : ''}">${cartaHTML(q.card, { nombre: q.name, attrs: `data-grupo="${grupo.map(x => x.id).join(',')}"`, clases: cl, badges: b.join('') })}</div>`;
@@ -402,7 +406,7 @@ function renderPila() {
       return `<div class="obj ${i === 0 ? 'tope' : ''}" data-obj="${o.id}">
         <span class="mini" ${art ? `style="background-image:url('${art}')"` : ''}>${art ? '' : (o.kind === 'spell' ? '◆' : '⚡')}</span>
         <span><div class="on1">${esc(nombre)}</div><div class="on2">${esc(sub)}</div></span>${tag}
-        ${o.optional ? `<label class="pago" onclick="event.stopPropagation()"><input type="checkbox" data-paga="${o.id}" ${o.pay ? 'checked' : ''}> Pagar ${esc(o.cost || 'el coste')} al resolver</label>` : ''}
+        ${o.optional ? `<label class="pago" onclick="event.stopPropagation()"><input type="checkbox" data-paga="${o.id}" ${o.pay ? 'checked' : ''}> ${o.cost ? 'Pagar ' + esc(o.cost) : 'Hacerlo («puedes»)'} al resolver</label>` : ''}
       </div>`;
     }).join('') + '<div class="fondo-pila">— fondo de la pila —</div>';
   }
@@ -535,6 +539,30 @@ function pintarConOpciones(cuerpo, carta, nombre, ops, { arriba = '', abajo = ''
   const fb = cuerpo.querySelector('[data-ficha]'); if (fb) fb.onclick = () => abrirFicha(c);
 }
 
+/* ---------- impronta: elegir qué carta de la mano exiliar ---------- */
+function opcionesImpronta(q) {
+  const cands = candidatosImpronta(q);
+  const ops = cands.map((n, j) => {
+    const c = cardByName(n);
+    return { id: 'imp' + j, grupo: j === 0 ? 'Al entrar: ¿exilias una carta de tu mano?' : '', titulo: `Exiliar ${esc(n)}`, pri: j === 0,
+      sub: c ? `Valor de maná ${c.cmc}${c.mc ? ' · ' + manaHTML(c.mc) : ''}` : '', fn: () => imprimir(q.id, n) };
+  });
+  ops.push({ id: 'impNo', grupo: cands.length ? '' : 'Al entrar: ¿exilias una carta de tu mano?', titulo: 'No exiliar nada', sub: 'Es un «puedes» (CR 603.5): la tierra dará su maná normal', fn: () => imprimir(q.id, '') });
+  return ops;
+}
+function abrirImpronta(id) {
+  const q = buscarPerm(id);
+  if (!q) return;
+  abrirHoja(`${esc(q.name)}: ¿qué exilias?`, cuerpo => {
+    const q1 = buscarPerm(id);
+    if (!q1 || !q1.imprintPend) return cerrarHoja();
+    const t = (habilidadesActivadas(q1.card).find(h => RE_MANA_IMPRONTA.test(h.efecto)) || {}).efecto;
+    pintarConOpciones(cuerpo, q1.card, q1.name, opcionesImpronta(q1), {
+      arriba: `<p class="chica" style="margin:0 0 10px">Se resolvió su habilidad de impronta. Elige una carta de tu mano o ninguna.${t ? ' Si exilias una, al girarla agregará ' + manaHTML(t.match(RE_MANA_IMPRONTA)[1]) + ' en vez de ' + manaHTML('{C}') + '.' : ''}</p>`,
+    });
+  });
+}
+
 /* ---------- carta de la mano ---------- */
 function abrirCartaMano(p, i) {
   const n = S.hand[p][i];
@@ -546,7 +574,7 @@ function abrirCartaMano(p, i) {
     const tierra = c && isType(c, 'land');
     const objetivo = c && needsTarget(c) && !tierra;
     if (tierra) ops.push({ id: 'jugar', titulo: 'Jugar la tierra' + quien, v: probar(() => actLand(p, n)), pri: true, fn: () => actLand(p, n) });
-    else ops.push({ id: 'lanzar', titulo: 'Lanzar' + quien, v: probar(() => actCast(p, n, {})), pri: true,
+    else ops.push({ id: 'lanzar', titulo: 'Lanzar' + quien, v: probar(() => actCast(p, n, {})), pri: true, sub: c ? esc(textoRebaja(p, c)).replace(/(\{[^}]+\})+/g, m => manaHTML(m)) : '',
       fn: () => lanzarDesdeMano(p, n, { targets: (($('#objetivos') || {}).value || '').trim() }) });
     ops.push({ id: 'campo', grupo: 'Ajustes del tablero', titulo: 'Ponerla en el campo sin lanzarla', sub: 'Para efectos que la ponen en juego directamente', fn: () => moverDeMano(p, n, 'bf') });
     ops.push({ id: 'desc', titulo: 'Descartar', sub: 'Va al cementerio', fn: () => moverDeMano(p, n, 'gy') });
@@ -600,6 +628,8 @@ function abrirPermanente(ids) {
       if (vivos.some(x => MESA.bloqueos.some(b => b[0] === x.id))) ops.push({ id: 'nobl', titulo: 'Quitar el bloqueo', fn: () => { MESA.bloqueos = MESA.bloqueos.filter(b => !ids.includes(b[0])); } });
       if (!atacantes.length) ops.push({ id: 'sinat', titulo: 'No hay atacantes declarados', sub: 'Primero el jugador activo declara atacantes (CR 508.1)', fn: () => {} });
     }
+    // impronta pendiente (Ugin's Labyrinth…)
+    if (q1.imprintPend) opcionesImpronta(q1).forEach(o => ops.push(o));
     // habilidades activadas
     const habs = habilidadesActivadas(c);
     const libreDe = () => vivos.find(x => !x.tapped) || q1;
@@ -613,11 +643,13 @@ function abrirPermanente(ids) {
           v, fn: () => activarHabilidad(p, libreDe().id, h, m), sub: j === 0 ? esc(h.texto) : '' }));
         return;
       }
+      const conImp = h.tipo === 'mana' ? manaConImpronta(libreDe(), h.efecto) : null;
       ops.push({ id: 'h' + k, grupo, titulo: `${h.tipo === 'mana' ? 'Maná: ' : h.tipo === 'loyalty' ? 'Lealtad: ' : 'Activar: '}${corto}`,
-        v, fn: () => activarHabilidad(p, libreDe().id, h), sub: h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '' });
+        v, fn: () => activarHabilidad(p, libreDe().id, h),
+        sub: conImp ? `Con ${esc(libreDe().imprint)} exiliada agrega ${manaHTML('{' + conImp.split('').join('}{') + '}')} (CR 607.2a)` : h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '' });
       const enderezados = vivos.filter(x => !x.tapped);
       if (h.tipo === 'mana' && h.gira && enderezados.length > 1 && (manaQueAgrega(h.efecto) || opsMana.length === 1) && !manaDelCoste(h.coste))
-        ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${(manaQueAgrega(h.efecto) || opsMana[0]).repeat(enderezados.length)} a la reserva`,
+        ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${enderezados.map(x => manaConImpronta(x, h.efecto) || manaQueAgrega(h.efecto) || opsMana[0]).join('')} a la reserva`,
           fn: () => enderezados.forEach(x => activarHabilidad(p, x.id, h)) });
     });
     // estado
@@ -637,7 +669,7 @@ function abrirPermanente(ids) {
     if (fmt().cmd && S.commander[p] && norm(S.commander[p]) === norm(q1.name))
       ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
     ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); } });
-    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? 'con mareo' : '', q1.token ? 'ficha' : '', `controla ${pname(p)}`].filter(Boolean).join(' · ');
+    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? 'con mareo' : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', `controla ${pname(p)}`].filter(Boolean).join(' · ');
     pintarConOpciones(cuerpo, c, q1.name, ops, { arriba: `<div class="chica muted" style="margin-bottom:8px">${esc(estado)}</div>` });
   }, { nueva: true });
 }
@@ -653,7 +685,7 @@ function abrirObjeto(id) {
     const i = S.stack.indexOf(ob), tope = i === S.stack.length - 1;
     const ops = [];
     if (tope) ops.push({ id: 'res', titulo: 'Resolver (nadie responde)', pri: true, sub: `Ronda completa de ${passesNeeded()} pases (CR 117.4)`, fn: () => actNoResponse() });
-    if (ob.optional) ops.push({ id: 'pay', titulo: ob.pay ? `No pagar ${esc(ob.cost || 'el coste')}` : `Pagar ${esc(ob.cost || 'el coste')}`, sub: 'La decisión se toma al resolver (CR 603.3)', cerrar: false, fn: () => { ob.pay = !ob.pay; } });
+    if (ob.optional) ops.push({ id: 'pay', titulo: ob.cost ? (ob.pay ? `No pagar ${esc(ob.cost)}` : `Pagar ${esc(ob.cost)}`) : (ob.pay ? 'No hacerlo («puedes»)' : 'Sí hacerlo («puedes»)'), sub: 'La decisión se toma al resolver (CR 603.3)', cerrar: false, fn: () => { ob.pay = !ob.pay; } });
     if (!tope) ops.push({ id: 'sube', titulo: 'Subir una posición', sub: 'Solo vale entre disparos que fueron a la pila a la vez (CR 603.3b)', cerrar: false, fn: () => moverEnPila(id, 1) });
     if (i > 0) ops.push({ id: 'baja', titulo: 'Bajar una posición', cerrar: false, fn: () => moverEnPila(id, -1) });
     ops.push({ id: 'cont', titulo: ob.kind === 'spell' ? 'Contrarrestar' : 'Contrarrestar la habilidad', fn: () => quitarDeLaPila(id) });
