@@ -88,8 +88,10 @@ function leerTexto(txt) {
     }
     if (linea.startsWith('//') || linea.startsWith('#')) continue;
     if (/^(name|nombre)\s+/i.test(linea) && !vistoAlgo) continue;      // "Name Mi mazo" de MTGA
+    // ManaBox: «// COMMANDER», el comandante y una línea en blanco; lo que sigue (sin encabezado) es el mazo.
+    if (lineaVacia && sec === 'cmd') sec = 'main';
     // MTGA / MTGO: una línea en blanco separa el mazo del banquillo
-    if (lineaVacia && sec === 'main') sec = 'side';
+    else if (lineaVacia && sec === 'main') sec = 'side';
     lineaVacia = false;
     const m = linea.match(/^(\d+)\s*[xX]?\s+(.+)$/);
     const qty = m ? +m[1] : 1;

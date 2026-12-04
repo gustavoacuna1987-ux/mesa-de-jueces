@@ -157,6 +157,12 @@ prueba('ManaBox (texto): comandante, mazo, banquillo; ignora el maybeboard y las
   igual(m.bad, []);
   igual(formatoSugerido(m), 'commander');
 });
+prueba('ManaBox (texto, «// COMMANDER»): la línea en blanco cierra el comandante y lo que sigue es el mazo', () => {
+  const m = leerMazo(`// COMMANDER\n1 Ulalek, Fused Atrocity (M3C) 143 *F*\n\n1 Desolation Twin (PBFZ) 6s *F*\n1 Timeless Lotus (PDMU) 239p\n1 Snow-Covered Island (KHM) 278 *F*\n1 Sol Ring (M3C) 305\n \n`);
+  igual(m.cmd.map(c => c.n), ['Ulalek, Fused Atrocity']);
+  igual(m.main.map(x => x.card.n), ['Desolation Twin', 'Timeless Lotus', 'Snow-Covered Island', 'Sol Ring']);
+  igual(m.side, []); igual(m.bad, []);
+});
 prueba('ManaBox (CSV): columnas Name y Quantity, comillas y foil', () => {
   const csv = `Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price
 "Ulalek, Fused Atrocity",MH3,Modern Horizons 3,208,foil,mythic,1,101,aaa,12.5
