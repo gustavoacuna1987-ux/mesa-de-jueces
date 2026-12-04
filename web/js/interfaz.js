@@ -78,13 +78,14 @@ function hacer(fn, { cerrar = true } = {}) {
 /* =========================================================================
    NAVEGACIÓN
    ========================================================================= */
-const VISTAS = ['mesa', 'mazos', 'consulta', 'ayuda'];
+const VISTAS = ['mesa', 'mazos', 'estadisticas', 'consulta', 'ayuda'];
 function mostrarVista(v) {
   if (!VISTAS.includes(v)) v = 'mesa';
   $$('.vista').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   if (v === 'mazos') renderMazos();
+  if (v === 'estadisticas' && typeof renderEstadisticas === 'function') renderEstadisticas();
   if (v === 'mesa' && S.log) ajustarMesa();
 }
 $$('#nav button').forEach(b => b.onclick = () => mostrarVista(b.dataset.v));

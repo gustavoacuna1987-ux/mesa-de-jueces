@@ -314,6 +314,62 @@ prueba('Lanzar una de dos cartas iguales deja la otra en la mano', () => {
 /* =========================================================================
    LA PÁGINA COMPLETA (en un marco): cargar, ejemplo, lanzar, analizar, aplicar
    ========================================================================= */
+/* =========================================================================
+   ESTADÍSTICAS (etapa 3)
+   ========================================================================= */
+const cerca = (a, b, tol, msg) => cierto(Math.abs(a - b) <= tol, `${msg}: esperaba ~${b} y obtuve ${a}`);
+prueba('Exacto: tierras en la mano inicial (hipergeométrica) y ver una carta', () => {
+  const d = distribucionTierras(99, 38, 7);
+  cerca(d.reduce((s, x) => s + x, 0), 1, 1e-9, 'la distribución suma 1');
+  cerca(d[0], combinaciones(61, 7) / combinaciones(99, 7), 1e-12, 'cero tierras');
+  cerca(d[3], 0.2957, 0.0005, 'tres tierras (≈30 %)');
+  cerca(probVer(99, 1, 7), 7 / 99, 1e-12, 'una carta entre las 7 primeras');
+  igual(cartasVistas(1, true), 8); igual(cartasVistas(1, false), 7); igual(cartasVistas(4, false), 10);
+});
+prueba('Perfil de cartas: tierras, giradas, búsqueda y aceleradores', () => {
+  const pf = n => perfilCarta(cardByName(n), 'WUBRGC');
+  const sol = pf('Sol Ring'); cierto(sol.acelerador && sol.mana === 2, 'Sol Ring da 2');
+  cierto(pf('Arcane Signet').acelerador && pf('Arcane Signet').mana === 1, 'Arcane Signet da 1');
+  cierto(pf('Thran Dynamo').mana === 3, 'Thran Dynamo da 3');
+  cierto(!pf('Basalt Monolith').acelerador, 'Basalt Monolith no se endereza: no cuenta como fuente estable');
+  const elfo = pf('Llanowar Elves'); cierto(elfo.acelerador && elfo.criatura, 'Llanowar Elves es criatura de maná');
+  cierto(pf('Temple of Malady').girada, 'Temple of Malady entra girada');
+  cierto(!pf('Shivan Reef').girada && pf('Shivan Reef').colores.includes('U'), 'Shivan Reef entra sin girar y da U');
+  const mire = pf('Bloodstained Mire'); igual([mire.tierra, mire.mana, mire.colores], [true, 1, 'BR'], 'Bloodstained Mire busca Swamp o Mountain');
+  igual(pf('Wastes').colores, 'C');
+  igual([pf('Forest').mana, pf('Forest').colores], [1, 'G'], 'Forest (texto vacío) da G');
+  igual(pf('Snow-Covered Island').colores, 'U', 'Snow-Covered Island da U');
+  igual(pf('Everflowing Chalice').cmc, 2, 'Everflowing Chalice cuesta 2 con un multikicker');
+});
+const mazoDe = txt => perfilMazo(leerMazo(txt));
+prueba('Simulación: un mazo de puras tierras tiene exactamente T maná en el turno T', () => {
+  const r = simularPartidas(mazoDe('99 Wastes'), { partidas: 300, turnos: 8, regla: { min: 0, max: 7 }, multijugador: false, semilla: 7 });
+  for (let T = 1; T <= 8; T++) { igual(probManaAlMenos(r, T, T), 1, `al menos ${T} en el turno ${T}`); igual(probManaAlMenos(r, T, T + 1), 0, `no más de ${T}`); }
+  igual(r.tamMano[7], 300, 'nadie hace mulligan');
+  igual(r.colores.C[1], 300, 'incoloro desde el turno 1');
+});
+prueba('Simulación: Sol Ring sube el maná; la misma semilla da lo mismo; mulligan con la regla', () => {
+  const sin = simularPartidas(mazoDe('99 Wastes'), { partidas: 2000, turnos: 6, regla: { min: 0, max: 7 }, semilla: 3 });
+  const con = simularPartidas(mazoDe('4 Sol Ring\n95 Wastes'), { partidas: 2000, turnos: 6, regla: { min: 0, max: 7 }, semilla: 3 });
+  cierto(manaPromedio(con, 4) > manaPromedio(sin, 4) + 0.2, `Sol Ring debía subir el promedio: ${manaPromedio(sin, 4)} → ${manaPromedio(con, 4)}`);
+  igual(JSON.stringify(simularPartidas(mazoDe('4 Sol Ring\n95 Wastes'), { partidas: 300, semilla: 9 })), JSON.stringify(simularPartidas(mazoDe('4 Sol Ring\n95 Wastes'), { partidas: 300, semilla: 9 })), 'misma semilla, mismo resultado');
+  // con 99 tierras y la regla «2 a 5 tierras», toda mano de 7 es mulligan: se baja hasta 5 (primero gratis en Commander)
+  const m = simularPartidas(mazoDe('99 Wastes'), { partidas: 200, regla: { min: 2, max: 5 }, semilla: 5 });
+  igual(m.tamMano[5], 200, 'se queda con 5');
+});
+prueba('Simulación: el comandante y las cartas clave se pueden lanzar cuando alcanza el maná', () => {
+  const pm = mazoDe(MAZO_99);
+  igual(pm.total, 99); igual(pm.comandante.n, 'Ulalek, Fused Atrocity');
+  const r = simularPartidas(pm, { partidas: 1000, turnos: 10, claves: ['Glaring Fleshraker'], semilla: 11 });
+  igual(pm.comandante.cmc, 5, 'Ulalek cuesta 5 (cinco híbridos {C/W}…)');
+  igual(probLanzarHasta(r, '__cmd', 2), 0, 'ni con Sol Ring en el turno 1 se llega a 5 en el turno 2');
+  cierto(probLanzarHasta(r, '__cmd', 3) > 0, 'con Sol Ring, en el turno 3 a veces sí');
+  cierto(probLanzarHasta(r, '__cmd', 5) > 0.95, 'con 95 tierras, Ulalek sale a más tardar en el turno 5');
+  igual(turnoConProb(r, '__cmd', 0.5), 5, 'mediana del comandante');
+  const ver = probVer(99, 1, cartasVistas(10, true));
+  cierto(probLanzarHasta(r, 'Glaring Fleshraker', 10) <= ver + 0.03, 'no se puede lanzar más seguido de lo que se ve');
+});
+
 async function pruebaPagina() {
   const f = document.createElement('iframe');
   document.body.appendChild(f);
@@ -393,6 +449,16 @@ async function pruebaPagina() {
     igual(cortadas.map(c => c.getAttribute('aria-label')), [], `ninguna carta cortada (${lado})`);
     cierto(parseFloat(campo.style.getPropertyValue('--cw')) >= 50, `las cartas no quedan diminutas (${lado}): ${campo.style.getPropertyValue('--cw')}`);
   }
+  // Estadísticas: lo exacto aparece al tiro; lo simulado, al apretar «Simular»
+  w.mostrarVista('estadisticas');
+  cierto(/\d+ %/.test(d.querySelector('#estPag .est-hero .v').textContent), 'la mano inicial muestra un porcentaje');
+  igual(d.querySelectorAll('#estPag .eb').length, 8, 'barras de 0 a 7 tierras');
+  cierto(!d.querySelector('#estPag .est-calor'), 'sin simular no hay tabla de maná');
+  d.querySelector('#estSim').click();
+  await hasta(() => d.querySelector('#estPag .est-calor'), 30000, 'la simulación no terminó');
+  igual(W('EST').r.partidas, 10000, 'se simulan 10.000 partidas');
+  cierto(/Ulalek/.test(d.querySelector('#estPag .est-claves').textContent), 'el comandante aparece en cartas clave');
+  w.mostrarVista('mesa');
   localStorage.removeItem('mdj.mesa.v1'); localStorage.removeItem('mdj.mazos.v1');
   f.remove();
 }

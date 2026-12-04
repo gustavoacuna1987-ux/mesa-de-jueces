@@ -80,6 +80,8 @@ Pestañas nuevas: **Mesa** · **Mazos** · **Estadísticas** · **Práctica** ·
 
 - **Etapa 0 (hecha, 04-12-2026):** datos separados en `web/datos/` (cartas y reglas al abrir, rulings cuando se piden), motores en `web/js/`, guardado de mesa y mazos en el navegador, 20 pruebas (`pruebas/`) que corren en Chrome en cada publicación. Publicada en GitHub Pages.
 - **Etapa 1 (hecha, 04-12-2026):** mesa visual con imágenes, una sola mesa, tocar para jugar (con la regla cuando no se puede), barra de turno, panel de análisis sobre la pila con «aplicar el mejor orden», deshacer/rehacer, versión de teléfono (pila y bitácora en un cajón), importación desde ManaBox, instalable y sin internet.
+- **Tablero (04-12-2026):** en Mac el campo se cortaba (la mano ocupaba su tamaño completo y el campo era lo único que se encogía). Ahora la mesa prueba varios acomodos (3, 2 o 1 fila; bajar de línea o superponer) y se queda con el que deja ver más de cada carta; la mano del rival va en su encabezado y la tuya asoma desde abajo. Prueba: con 20 permanentes ninguna carta queda cortada.
+- **Etapa 3 (hecha, 04-12-2026):** pestaña Estadísticas (`web/js/estadisticas.js` el motor, `web/js/vista-estadisticas.js` la pantalla). Detalle abajo.
 - **Etapa 2 (hecha, 04-12-2026):** partidas de prueba con biblioteca, mulligan, robo automático, mirar/buscar y maná real. Detalle abajo. Probada con el mazo Eldrazi del dueño (las 100 cartas se reconocen).
 
 ## Etapa 2: partidas de prueba (detalle, hecha)
@@ -96,3 +98,32 @@ Con el mazo Eldrazi del dueño (100 cartas, Ulalek; importado de ManaBox) como c
 
 Queda para después: tapar la mano del rival y jugar sus turnos con cartas (etapa 4), y que la máquina decida jugadas.
 - **Por probar con el dueño:** su lista real exportada de ManaBox, y una pasada en el iPhone.
+
+## Etapa 3: estadísticas (detalle, hecha el 04-12-2026)
+
+Una pestaña nueva, **Estadísticas**, que responde preguntas de construcción con tu mazo. Se calcula solo al
+apretar «Calcular» (se ve el avance); nada corre a escondidas.
+
+1. **Mano inicial (exacto):** cuántas tierras traen las 7 cartas (de 0 a 7), con la probabilidad de cada caso
+   calculada con la fórmula hipergeométrica, sin simular. En Commander se baraja sin el comandante (99 cartas).
+2. **Mulligan (simulado):** con tu regla («me quedo con entre 2 y 5 tierras», ajustable), qué porcentaje de
+   las partidas se queda con 7, con 6 y con 5 o menos. Mulligan de Londres; el primero gratis en Commander.
+3. **Maná por turno (simulado, 10.000 partidas):** con cuánto maná empiezas cada turno del 1 al 10, contando
+   tierras (las que entran giradas cuentan desde el turno siguiente) y aceleradores (Sol Ring, Signets,
+   Talismanes, criaturas de maná) que se lanzan apenas se puede. Tabla «llegar a N maná en el turno T».
+4. **Colores:** cuántas fuentes de cada color (incluido el incoloro {C}, clave en Eldrazi) tiene el mazo y la
+   probabilidad de tener al menos una en el turno 2, 3 y 4.
+5. **Cartas clave:** eliges cartas del mazo y ves la probabilidad de haberla visto (exacto) y de haberla podido
+   lanzar (simulado) en cada turno. El comandante aparece solo: está siempre disponible en la zona de mando.
+
+**Supuestos (se muestran en la pantalla):** partida en solitario sin interacción («goldfish»); juegas una tierra
+por turno si tienes; los aceleradores se lanzan primero; el color no se revisa al lanzar (sí en «Colores»);
+en Commander todos roban en el turno 1, en 1 contra 1 quien empieza no roba.
+
+**Pruebas:** la distribución exacta suma 1 y coincide con la fórmula; un mazo de puras tierras tiene exactamente
+T maná en el turno T; Sol Ring sube el promedio; la simulación con semilla fija da siempre lo mismo.
+
+## Propuestas pendientes del dueño (04-12-2026)
+
+- **Nombre nuevo:** el dueño pidió cambiarlo. Opciones propuestas en la conversación; se cambia cuando elija.
+- **Diseño nuevo:** el dueño autorizó proponer uno mejor y cambiar el original; va junto con el nombre.

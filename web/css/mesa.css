@@ -97,7 +97,7 @@ select { width: auto; padding-right: 28px; }
 main { min-height: 0; overflow: hidden; }
 .vista { display: none; height: 100%; }
 .vista.on { display: block; }
-#v-mazos, #v-consulta, #v-ayuda { overflow-y: auto; }
+#v-mazos, #v-estadisticas, #v-consulta, #v-ayuda { overflow-y: auto; }
 .pag { max-width: 1180px; margin: 0 auto; padding: 24px 20px 80px; }
 .pag.angosta { max-width: 760px; }
 .dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -392,6 +392,57 @@ mark { background: #d6b04633; color: var(--oro2); border-radius: 3px; padding: 0
 .mr-bt .btn { min-height: 34px; }
 #bsDest, #mrComo, #npEmp { flex-wrap: wrap; }
 
+/* ---------- estadísticas ---------- */
+.est-ctrl { display: flex; flex-direction: column; gap: 4px; }
+.est-campos { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: flex-end; }
+.est-campos select { min-width: 0; }
+#estMazo { max-width: 320px; width: 100%; }
+.est-regla { display: inline-flex; align-items: center; gap: 6px; color: var(--tx2); min-height: 40px; }
+.est-regla select { padding: 6px 24px 6px 10px; }
+.est-sim { margin: 12px 0 0; }
+.est-barra { width: 160px; height: 6px; border-radius: 3px; background: var(--sup3); overflow: hidden; }
+.est-barra i { display: block; height: 100%; background: var(--oro); transition: width .1s; }
+.est-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; align-items: start; }
+.est-p h2 { margin-bottom: 10px; }
+.est-ancho { grid-column: 1 / -1; }
+.est-hero { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.est-hero .v { font-size: 34px; font-weight: 800; line-height: 1; color: var(--tx); font-variant-numeric: tabular-nums; }
+.est-hero .l { color: var(--tx2); font-size: 14.5px; }
+.est-nota { font-size: 14px; color: var(--tx2); margin: 12px 0 6px; }
+/* barras: una serie, marcas finas con punta redonda de 4 px apoyadas en la base */
+.est-barras { display: flex; align-items: flex-end; gap: 2px; height: 150px; border-bottom: 1px solid var(--linea2); padding-top: 18px; }
+.eb { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; cursor: default; }
+.eb i { display: block; width: min(34px, 70%); background: #4a5262; border-radius: 4px 4px 0 0; }
+.eb.dentro i { background: var(--oro); }
+.eb:hover i { filter: brightness(1.15); }
+.eb .ev { position: absolute; top: -18px; font-size: 12px; color: var(--tx2); white-space: nowrap; }
+.eb b { position: absolute; bottom: -22px; font-size: 12.5px; color: var(--tx2); font-weight: 600; }
+.est-eje { margin-top: 26px; font-size: 12.5px; color: var(--tx3); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.est-ley { display: inline-flex; align-items: center; gap: 5px; }
+.est-ley i { width: 10px; height: 10px; border-radius: 3px; background: #4a5262; display: inline-block; }
+.est-ley i.dentro { background: var(--oro); }
+.est-tabla-alt { margin: 6px 0; font-size: 13px; color: var(--tx2); }
+.est-tabla-alt summary { cursor: pointer; color: var(--tx3); }
+.est-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+.est-t { border-collapse: separate; border-spacing: 2px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.est-t th { text-align: left; font-weight: 600; color: var(--tx3); font-size: 12.5px; padding: 4px 8px; white-space: nowrap; }
+.est-t td { padding: 6px 8px; text-align: center; white-space: nowrap; color: var(--tx); }
+.est-t td:first-child, .est-t tr > th:first-child { text-align: left; }
+.est-t .num { text-align: right; color: var(--tx2); }
+.est-t tr.prom td { color: var(--tx2); }
+.est-t .grupo { text-align: center; border-bottom: 1px solid var(--linea2); }
+/* calor: una sola tinta (dorado) mezclada con la superficie; el texto siempre en tinta de texto */
+td.calor { background: color-mix(in oklab, var(--oro) var(--p), var(--sup2)); border-radius: 4px; min-width: 48px; cursor: default; }
+td.calor.fuerte { color: var(--oro-tx); font-weight: 650; }
+.est-claves tr > th:first-child { color: var(--tx); font-size: 13.5px; font-weight: 600; max-width: 300px; white-space: normal; }
+.est-carta { border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.est-carta:hover { color: var(--oro2); }
+.est-quitar { border: 0; background: none; color: var(--tx3); cursor: pointer; font-size: 17px; padding: 0 4px; margin-left: 4px; }
+.est-quitar:hover { color: var(--err); }
+.est-claves .chip { margin-left: 6px; font-size: 11px; }
+.est-sup ul { margin: 0; padding-left: 18px; color: var(--tx2); font-size: 14px; line-height: 1.7; }
+.est-tip { position: fixed; z-index: 70; max-width: 280px; background: var(--sup3); color: var(--tx); border: 1px solid var(--linea2); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 8px 24px #000a; pointer-events: none; }
+
 @media (max-width: 1400px) {
   :root { --cw: 92px; }
 }
@@ -429,8 +480,17 @@ mark { background: #d6b04633; color: var(--oro2); border-radius: 3px; padding: 0
   .acciones .k { display: none; }
   .acciones .principal { max-width: 58vw; flex: 1 1 auto; }
   .cab .marca { display: none; }
-  .nav { gap: 0; }
+  .nav { gap: 0; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 24px; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav button { padding: 6px 8px; }
   .dos { grid-template-columns: minmax(0, 1fr); }
+  .est-grid { grid-template-columns: minmax(0, 1fr); }
+  .est-t th, .est-t td { padding: 4px 5px; font-size: 12.5px; }
+  td.calor { min-width: 40px; }
+  .est-p { padding: 14px; }
+  .est-hero .v { font-size: 28px; }
+  .est-campos > div { width: 100%; }
+  #estModo, #estEmp { display: flex; } #estModo button, #estEmp button { flex: 1; }
   .hoja { align-items: flex-end; }
   .hoja-caja, .hoja.ancha .hoja-caja { width: 100vw; max-height: 92dvh; border-radius: 16px 16px 0 0; padding-bottom: var(--seg-b); }
   .ficha { grid-template-columns: 120px minmax(0, 1fr); gap: 12px; }
