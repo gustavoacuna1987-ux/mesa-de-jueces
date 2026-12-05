@@ -12,6 +12,7 @@
 const RE_NO_ES_INSTRUCCION = [
   /^activate only\b/i, /^spend this mana only\b/i, /^(?:,?\s*)?(?:then )?shuffle\.?$/i,
   /^it'?s still a land\.?$/i, /^[\s.,;—-]*$/, /^(?:it|they) (?:has|have) "/i,   // habilidades de la ficha creada
+  /^add an additional \{C\}\.?$/i,   // Forsaken Monument: lo suma al girar para maná (mesa-estado.js, CR 605.1b)
 ];
 /** Restos de una oración ya leída por otra regla («this way.»): menos de tres palabras. */
 const esResto = s => s.replace(/[^\w\s{}]/g, ' ').trim().split(/\s+/).filter(Boolean).length < 3;
@@ -45,7 +46,7 @@ function queNoEntiende(efecto, { kind = 'trigger', lealtad = false } = {}) {
     if (nivel === 'parcial') parcial = true;
   }
   resto = resto.replace(RE_GASTO, ' ').replace(RE_ACTIVAR_SI, ' ');
-  const faltan = oracionesDe(resto).filter(s => !RE_NO_ES_INSTRUCCION.some(re => re.test(s)) && !esResto(s) && !parseEffects(s).length);
+  const faltan = oracionesDe(resto).filter(s => !RE_NO_ES_INSTRUCCION.some(re => re.test(s)) && !esResto(s) && !parseEffects(s).length && !leerOracion(s));
   return { faltan, parcial };
 }
 
@@ -54,14 +55,16 @@ function queNoEntiende(efecto, { kind = 'trigger', lealtad = false } = {}) {
 function momentoDe(cond) {
   const c = String(cond || '').toLowerCase().trim();
   if (/^when you cast this spell$/.test(c)) return { ok: true };
-  if (/^when you cast this spell and whenever/.test(c))
-    return { ok: true, parcial: true, motivo: 'Detecta solo una de sus dos partes: no se dispara al lanzarla' };
+  if (/^when you cast this spell and whenever this \w+ attacks$/.test(c)) return { ok: true };
   if (/^when(?:ever)? (?:you|an opponent|another player|a player|each player|one or more opponents) casts? /.test(c)) return { ok: true };
   if (/\bleaves?\b/.test(c)) return { ok: false, motivo: `No detecta cuándo sale del campo: «${cond}»` };
   if (/\benters\b/.test(c)) return { ok: true };
   if (/\battacks\b/.test(c) && /^when/.test(c)) return { ok: true };
   if (/^at the beginning of /.test(c)) return { ok: true };
   if (/\b(dies|is put into a graveyard)\b/.test(c)) return { ok: true };
+  if (/^whenever you attack$/.test(c)) return { ok: true };
+  if (/^whenever one or more \+1\/\+1 counters are put on this \w+$/.test(c)) return { ok: true };
+  if (/^whenever you tap a permanent for \{c\}$/.test(c)) return { ok: true };
   return { ok: false, motivo: `No detecta este momento: «${cond}»` };
 }
 
@@ -78,7 +81,8 @@ function estaticaConocida(par) {
   if (RE_REBAJA.test(t) && !/\b(opponents?|that|this)\b/i.test((t.match(RE_REBAJA) || [])[1] || '')) return true;
   if (RE_REBAJA_CEMENTERIO.test(t) || RE_ENTRA_GIRADA.test(t) || RE_ELEGIR_TIPO.test(t)) return true;
   if (/triggers? an additional time/i.test(t) || /^you have no maximum hand size/i.test(t)) return true;
-  if (esEstaticaDeCapas(t) && !RE_ANIQUILA_X.test(t)) return true;   // características vivas (caracteristicas.js); aniquilador espera al combate
+  if (esEstaticaDeCapas(t) && !RE_ANIQUILA_X.test(t)) return true;
+  if (RE_NO_SE_ENDEREZA.test(t)) return true;   // características vivas (caracteristicas.js); aniquilador espera al combate
   return false;
 }
 const nombreClave = k => { const m = k.trim().match(PALABRAS_CLAVE); return m ? m[0].toLowerCase().replace(/ from$/, '') : /^enchant\b/i.test(k) ? 'enchant' : k.toLowerCase(); };

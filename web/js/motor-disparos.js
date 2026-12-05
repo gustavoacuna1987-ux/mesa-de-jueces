@@ -149,6 +149,7 @@ function condMatches(cond, ev, src) {
   }
   if (ev.type === 'attack') {
     if (!/attacks?\b/.test(c) || !/when/.test(c)) return null;
+    if (/^whenever you attack\b/.test(c)) return ev.ctrl === src.ctrl && ev.perms.length ? { sure: true } : null;   // una vez por declaración (CR 508.3a)
     if (isSelf(cond)) return ev.perms.some(p => p.id === src.id) ? { sure: true } : null;
     const yours = /you control/.test(c);
     if (yours && ev.ctrl !== src.ctrl) return null;
@@ -161,6 +162,12 @@ function condMatches(cond, ev, src) {
     if (/your (upkeep|end step|draw step|precombat|postcombat)/.test(c) && ev.player !== src.ctrl) return null;
     if (/each opponent'?s?/.test(c) && ev.player === src.ctrl) return null;
     return { sure: true };
+  }
+  if (ev.type === 'counters') {   // «Whenever one or more +1/+1 counters are put on this creature» (CR 122.6)
+    const m = c.match(/counters? (?:are|is) put on (.+)$/);
+    if (!m || !isSelf(m[1]) || ev.perm.id !== src.id) return null;
+    const tipo = c.match(/(\+1\/\+1|-1\/-1|\w+) counters?/);
+    return !tipo || tipo[1] === ev.tipo || !/[+-]1\//.test(tipo[1]) ? { sure: true } : null;
   }
   if (ev.type === 'dies') {
     if (!/dies|is put into a graveyard/.test(c)) return null;
@@ -215,7 +222,7 @@ function extraTriggers(trig, srcPerm) {
 function collectTriggers(ev) {
   const found = [];
   const seats = ['you', 'opp'];
-  for (const p of seats) for (const src of S.bf[p]) {
+  for (const p of seats) for (const src of [...S.bf[p], ...(ev.type === 'dies' && ev.perm && ev.perm.ctrl === p && !S.bf[p].includes(ev.perm) ? [ev.perm] : [])]) {   // «cuando muere» mira hacia atrás (CR 603.10a)
     if (!src.card || caracteristicas(src).anula) continue;   // perdió sus habilidades (Imprisoned in the Moon…)
     for (const cl of triggerClauses(src.card)) {
       const m = condMatches(cl.cond, ev, src);

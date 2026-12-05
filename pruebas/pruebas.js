@@ -656,7 +656,7 @@ const estados = n => coberturaCarta(cardByName(n)).map(h => h.tipo[0] + ':' + h.
 prueba('Qué entiende: Titans\' Vanguard no sabe poner contadores; Garruk\'s Uprising roba y da arrolladora', () => {
   const tv = coberturaCarta(cardByName("Titans' Vanguard"));
   const d = tv.find(h => h.tipo === 'disparo');
-  igual(d.estado, 'no'); cierto(/\+1\/\+1 counter/.test(d.motivo), d.motivo);
+  igual(d.estado, 'si', 'desde el paso 3 la lee la gramática');
   igual(tv.find(h => h.texto === 'Trample').estado, 'no');
   igual(estados("Garruk's Uprising"), ['d:si', 'e:si', 'd:si'], 'la arrolladora la calcula caracteristicas.js');
   igual(estados('Sol Ring'), ['a:si']);
@@ -665,7 +665,7 @@ prueba('Qué entiende: Titans\' Vanguard no sabe poner contadores; Garruk\'s Upr
 prueba('Qué entiende: palabras clave separadas, momentos que no detecta y restos que no cuentan', () => {
   igual(coberturaCarta(cardByName('Sire of Seven Deaths')).filter(h => h.tipo === 'clave').length, 7, 'reach, first strike, vigilance, menace, trample, lifelink, ward');
   const tw = coberturaCarta(cardByName('Twins of Discord')).find(h => h.tipo === 'disparo');
-  igual(tw.estado, 'no'); cierto(/no detecta/i.test(tw.motivo));
+  igual(tw.estado, 'no'); cierto(/no sabe hacer/i.test(tw.motivo), 'detecta «cuando atacas» pero no sabe elegir par o impar');
   igual(estados('Mutated Cultist'), ['c:si', 'd:si', 'c:no'], 'sin el resto «this way.»');
   igual(estados('Awakening Zone'), ['d:si'], 'lo que tiene la ficha no es una instrucción');
   igual(coberturaCarta(cardByName('Emrakul, the Promised End')).find(h => /protection/.test(h.texto)).estado, 'parcial');
@@ -682,13 +682,14 @@ prueba('Nunca en silencio: al resolver avisa lo que no sabe hacer, y al entrar l
   mesaConBiblioteca(['Wastes', 'Swamp', 'Forest']);
   S.hand.you = ["Titans' Vanguard"]; S.pool.you = 'CCCRG';
   lanzarDesdeMano('you', "Titans' Vanguard"); S.passes = passesNeeded();
+  actResolve(); S.passes = passesNeeded();   // primero su disparo al lanzarla
   const entra = actResolve();
   cierto(entra.findings.some(x => /no aplica solo: «Trample»/.test(x.msg)), 'avisa la arrolladora al entrar');
-  const v = S.bf.you.find(q => q.name === "Titans' Vanguard"); v.sick = false;
-  S.step = STEPS.findIndex(x => x.k === 'attack'); actAttack([v.id]);
+  const m = agregarAlCampo('you', 'Matter Reshaper');
+  moverPermanente(m.id, 'gy');
   S.passes = passesNeeded(); const r = actResolve();
   const w = r.findings.find(x => x.rule === '608.2');
-  cierto(w && w.lvl === 'warn' && /\+1\/\+1 counter on each colorless creature you control»/.test(w.msg), r.findings.map(x => x.msg).join(' | '));
+  cierto(w && w.lvl === 'warn' && /reveal the top card of your library/.test(w.msg), r.findings.map(x => x.msg).join(' | '));
   mesaConBiblioteca(['Wastes', 'Swamp']);
   agregarAlCampo('you', 'Kozilek, Butcher of Truth');
   const g = agregarAlCampo('you', "Garruk's Uprising"); fireTriggers({ type: 'etb', perm: g, ctrl: 'you' }, null);
@@ -808,6 +809,161 @@ prueba('Contadores −1/−1 hasta resistencia 0: acción basada en estado (CR 7
   fijarContador(m, '-1/-1', 2);
   igual(ptVivo(m), '1/0');
   cierto(actSBA().findings.some(x => x.rule === '704.5f' && /resistencia 0/.test(x.msg)));
+});
+
+/* ---------- lector por gramática: verbos y objetivos (gramatica.js, CR 115, 601.2c, 608.2b) ---------- */
+const oId = q => ({ zona: 'bf', id: q.id, nombre: q.name });
+prueba('Gramática: lee verbo, cuántos y filtro; no lee viñetas ni lo que no sabe', () => {
+  const g = leerOracion('Exile target permanent that\'s one or more colors.');
+  igual(g.verbo, 'exiliar'); igual(g.objetivo.n, 1); igual(g.objetivo.filtro.alternativas, [['permanent', 'colored']]);
+  const u = leerOracion('exile two target permanents.'); igual(u.objetivo.n, 2);
+  const w = leerOracion('Exile target artifact, enchantment, or land.'); igual(w.objetivo.filtro.alternativas, [['artifact'], ['enchantment'], ['land']]);
+  const b = leerOracion("Return target nonland permanent you don't control to its owner's hand."); igual(b.verbo, 'aMano'); igual(b.objetivo.filtro.quien, 'rival');
+  const r = leerOracion('return up to one target Eldrazi creature card from your graveyard to your hand.'); igual(r.verbo, 'revivir'); cierto(r.objetivo.hasta); igual(r.objetivo.filtro.zona, 'gy');
+  const c = leerOracion('counter target spell an opponent controls unless they pay {1}.'); igual(c.salvo, '{1}'); igual(c.objetivo.filtro.zona, 'pila');
+  igual(leerOracion('• Target creature gets +3/-3 until end of turn.'), null, 'los modos se eligen a mano');
+  igual(leerOracion('reveal the top card of your library.'), null);
+  igual(filtroAlEspanol(b.objetivo.filtro), 'permanente que no es tierra que no controlas');
+});
+prueba('Devourer of Destiny: al lanzarla pide objetivo con color, respeta el manto y exilia (CR 115.4, 702.18b)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const verde = agregarAlCampo('opp', "Garruk's Uprising"), incolora = agregarAlCampo('opp', 'Sol Ring'), mio = agregarAlCampo('you', 'Forsaken Monument');
+  const k = agregarAlCampo('opp', 'Kozilek, Butcher of Truth'), ec = agregarAlCampo('opp', 'Eldrazi Conscription'); unirA(ec.id, k.id);
+  S.hand.you = ['Devourer of Destiny']; S.pool.you = 'CCCCCCC';
+  lanzarDesdeMano('you', 'Devourer of Destiny');
+  const t = S.stack.find(o => /al lanzarlo/.test(o.name));
+  cierto(t && faltanObjetivos(t), 'el disparo pide objetivo');
+  igual(siguienteDecision().tipo, 'objetivos');
+  const cands = candidatosObjetivo(t, objetivosPedidos(t)[0]).map(c => c.nombre);
+  igual(cands, ["Garruk's Uprising"], 'solo permanentes con color: no el Sol Ring ni el Monument incoloro');
+  igual(elegirObjetivos(t.id, [[oId(incolora)]]).lvl, 'err', 'el Sol Ring no es legal');
+  igual(elegirObjetivos(t.id, [[oId(verde)]]).lvl, 'ok');
+  igual(siguienteDecision(), null);
+  S.passes = passesNeeded(); actResolve();
+  cierto(S.ex.opp.includes("Garruk's Uprising") && !S.bf.opp.includes(verde));
+  cierto(S.bf.you.includes(mio) && S.bf.opp.includes(incolora));
+});
+prueba('Objetivo que deja de ser legal: no hace nada (CR 608.2b); sin objetivos legales el disparo sale de la pila (CR 603.3d)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const verde = agregarAlCampo('opp', "Garruk's Uprising");
+  S.hand.you = ['Devourer of Destiny', 'Devourer of Destiny']; S.pool.you = 'CCCCCCCCCCCCCC';
+  lanzarDesdeMano('you', 'Devourer of Destiny');
+  const t = S.stack.find(o => o.kind === 'trigger');
+  elegirObjetivos(t.id, [[oId(verde)]]);
+  moverPermanente(verde.id, 'hand');
+  S.passes = passesNeeded(); const r = actResolve();
+  cierto(r.findings.some(x => x.rule === '608.2b'), 'avisa que ya no es legal');
+  S.stack = [];
+  lanzarDesdeMano('you', 'Devourer of Destiny');
+  const t2 = S.stack.find(o => o.kind === 'trigger');
+  igual(candidatosObjetivo(t2, objetivosPedidos(t2)[0]).length, 0);
+  sinObjetivosLegales(t2.id);
+  cierto(!S.stack.includes(t2), 'el disparo se va');
+});
+prueba('Ugin, the Ineffable −3 destruye, pero no a un indestructible; Tectonic Edge destruye una no básica (CR 701.8a, 702.12b)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const ug = agregarAlCampo('you', 'Ugin, the Ineffable');
+  const v = agregarAlCampo('opp', "Garruk's Uprising");
+  activarHabilidad('you', ug.id, habDe(ug, h => /^Destroy/.test(h.efecto)));
+  const a = S.stack[S.stack.length - 1];
+  elegirObjetivos(a.id, [[oId(v)]]);
+  S.passes = passesNeeded(); actResolve();
+  cierto(S.gy.opp.includes("Garruk's Uprising"));
+  const d = agregarAlCampo('opp', 'Darksteel Myr');   // indestructible, pero incoloro: no es objetivo
+  igual(candidatosObjetivo({ ctrl: 'you' }, leerOracion('Destroy target creature.').objetivo).map(c => c.nombre), ['Darksteel Myr']);
+  const o = { id: 77, kind: 'ability', name: 'Prueba', ctrl: 'you', effect: 'Destroy target creature.', objetivos: [[oId(d)]] };
+  const f = resolverGramatica(o);
+  cierto(f.some(x => x.rule === '702.12b') && S.bf.opp.includes(d), 'sigue en el campo');
+});
+prueba("Ugin's Binding devuelve a la mano; Spawnbed Protector revive del cementerio a la mano; Artisan, al campo", () => {
+  mesaConBiblioteca(['Wastes']);
+  const v = agregarAlCampo('opp', "Garruk's Uprising"), mio = agregarAlCampo('you', 'Sol Ring');
+  S.hand.you = ["Ugin's Binding"]; S.pool.you = 'CCU';
+  lanzarDesdeMano('you', "Ugin's Binding");
+  const sp = S.stack[S.stack.length - 1];
+  igual(candidatosObjetivo(sp, objetivosPedidos(sp)[0]).map(c => c.nombre), ["Garruk's Uprising"], 'no los tuyos');
+  elegirObjetivos(sp.id, [[oId(v)]]);
+  S.passes = passesNeeded(); actResolve();
+  cierto(S.hand.opp.includes("Garruk's Uprising") && S.gy.you.includes("Ugin's Binding"));
+  S.gy.you = ['Matter Reshaper', 'Wastes', 'Kozilek, Butcher of Truth'];
+  const o = { id: 78, kind: 'trigger', name: 'Spawnbed Protector — prueba', ctrl: 'you', effect: 'return up to one target Eldrazi creature card from your graveyard to your hand.' };
+  igual(candidatosObjetivo(o, objetivosPedidos(o)[0]).map(c => c.nombre), ['Matter Reshaper', 'Kozilek, Butcher of Truth']);
+  o.objetivos = [[{ zona: 'gy', p: 'you', nombre: 'Matter Reshaper' }]];
+  resolverGramatica(o);
+  cierto(S.hand.you.includes('Matter Reshaper') && !S.gy.you.includes('Matter Reshaper'));
+  const a = { id: 79, kind: 'trigger', name: 'Artisan — prueba', ctrl: 'you', effect: 'you may return target creature card from your graveyard to the battlefield.', objetivos: [[{ zona: 'gy', p: 'you', nombre: 'Kozilek, Butcher of Truth' }]] };
+  resolverGramatica(a);
+  cierto(S.bf.you.some(q => q.name === 'Kozilek, Butcher of Truth'));
+});
+prueba('Hope-Ender Coatl contrarresta salvo que paguen {1}: pregunta y respeta la respuesta (CR 701.6a)', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.stack = [{ id: 500, kind: 'spell', name: 'Cultivate', card: cardByName('Cultivate'), ctrl: 'opp' }];
+  const o = { id: 501, kind: 'trigger', name: 'Hope-Ender Coatl — al lanzarlo', ctrl: 'you', effect: 'counter target spell an opponent controls unless they pay {1}.' };
+  S.stack.push(o);
+  igual(candidatosObjetivo(o, objetivosPedidos(o)[0]).map(c => c.nombre), ['Cultivate']);
+  elegirObjetivos(o.id, [[{ zona: 'pila', id: 500, nombre: 'Cultivate' }]]);
+  S.passes = passesNeeded(); actResolve();
+  const d = S.pend.find(x => x.tipo === 'pagaOno');
+  cierto(d, 'pregunta si pagó');
+  cumplirPagaOno(d.id, false);
+  cierto(!S.stack.length && S.gy.opp.includes('Cultivate'));
+});
+prueba("Titans' Vanguard: al lanzarla y al atacar pone un +1/+1 en cada criatura incolora tuya", () => {
+  mesaConBiblioteca(['Wastes']);
+  const u = agregarAlCampo('you', 'Matter Reshaper'), g = agregarAlCampo('you', 'Solemn Simulacrum'), o = agregarAlCampo('opp', 'Matter Reshaper');
+  S.hand.you = ["Titans' Vanguard"]; S.pool.you = 'CCCRG';
+  lanzarDesdeMano('you', "Titans' Vanguard");
+  const t = S.stack.find(x => x.kind === 'trigger');
+  cierto(t, 'se dispara al lanzarla');
+  S.passes = passesNeeded(); const r = actResolve();
+  cierto(!r.findings.some(x => x.rule === '608.2'), 'ya no dice «hazlo a mano»');
+  igual(contadoresDe(u)['+1/+1'], 1); igual(contadoresDe(g)['+1/+1'], 1); igual(contadoresDe(o)['+1/+1'], undefined, 'las del rival no');
+  S.passes = passesNeeded(); actResolve();   // entra la Vanguard
+  const v = S.bf.you.find(q => q.name === "Titans' Vanguard"); v.sick = false;
+  S.step = STEPS.findIndex(x => x.k === 'attack'); actAttack([v.id]);
+  S.passes = passesNeeded(); actResolve();
+  igual(contadoresDe(u)['+1/+1'], 2); igual(contadoresDe(v)['+1/+1'], 1, 'ella también es incolora (devoid)');
+  igual(ptVivo(u), '5/4');
+});
+prueba('Momentos: «cuando atacas» (Twins of Discord), «cuando le ponen contadores» (Basking Broodscale), Forsaken Monument da {C} de más', () => {
+  mesaConBiblioteca(['Wastes']);
+  const tw = agregarAlCampo('you', 'Twins of Discord'), m = agregarAlCampo('you', 'Matter Reshaper'); m.sick = false;
+  S.step = STEPS.findIndex(x => x.k === 'attack');
+  actAttack([m.id]);
+  cierto(S.stack.some(o => /Twins of Discord/.test(o.name)), 'se dispara aunque ella no ataque');
+  mesaConBiblioteca(['Wastes']);
+  const b = agregarAlCampo('you', 'Basking Broodscale');
+  activarHabilidad('you', b.id, habDe(b, h => /adapt/i.test(h.efecto)));
+  S.passes = passesNeeded(); actResolve();
+  igual(contadoresDe(b)['+1/+1'], 1, 'adaptar 1');
+  cierto(S.stack.some(o => /Basking Broodscale/.test(o.name)), 'disparo de contadores');
+  igual(coberturaCarta(cardByName('Basking Broodscale')).filter(h => h.tipo !== 'clave').map(h => h.estado), ['si', 'si']);
+  mesaConBiblioteca(['Wastes']);
+  agregarAlCampo('you', 'Forsaken Monument');
+  const w = agregarAlCampo('you', 'Wastes'), sr = agregarAlCampo('you', 'Sol Ring');
+  activarHabilidad('you', w.id, habDe(w, h => h.tipo === 'mana'));
+  igual(S.pool.you, 'CC');
+  activarHabilidad('you', sr.id, habDe(sr, h => h.tipo === 'mana'));
+  igual(S.pool.you, 'CCCCC', 'Sol Ring da {C}{C} y el Monument uno más');
+});
+prueba('Basalt Monolith no se endereza en tu paso de enderezar y «Untap this artifact» sí lo endereza; Timeless Lotus entra girado', () => {
+  mesaConBiblioteca(['Wastes']);
+  const b = agregarAlCampo('you', 'Basalt Monolith'); b.tapped = true;
+  S.step = STEPS.length - 1; S.active = 'opp';
+  advance([]);
+  igual(S.active, 'you'); cierto(b.tapped, 'sigue girado');
+  S.step = 3; S.pool.you = 'CCC';
+  activarHabilidad('you', b.id, habDe(b, h => /untap/i.test(h.efecto)));
+  S.passes = passesNeeded(); actResolve();
+  cierto(!b.tapped);
+  cierto(agregarAlCampo('you', 'Timeless Lotus').tapped);
+});
+prueba('All Is Dust: cada jugador sacrifica sus permanentes con color, a la vez (CR 701.21a)', () => {
+  mesaConBiblioteca(['Wastes']);
+  agregarAlCampo('you', "Garruk's Uprising"); agregarAlCampo('you', 'Sol Ring'); agregarAlCampo('opp', 'Llanowar Elves'); agregarAlCampo('opp', 'Matter Reshaper');
+  S.hand.you = ['All Is Dust']; S.pool.you = 'CCCCCCC';
+  lanzarDesdeMano('you', 'All Is Dust'); S.passes = passesNeeded(); actResolve();
+  igual(S.bf.you.map(q => q.name), ['Sol Ring']); igual(S.bf.opp.map(q => q.name), ['Matter Reshaper']);
 });
 
 /* ---------- buscar con «o»: fetchlands y Landscapes (CR 701.23a) ---------- */

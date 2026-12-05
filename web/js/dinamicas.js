@@ -216,8 +216,11 @@ function textoRebaja(p, card) {
 
 /* ---------- al entrar: girada y «as this enters, choose a creature type» (CR 614.1c, 614.12) ---------- */
 const RE_ENTRA_GIRADA = /^this \w+ enters tapped\.?$/i;
+const RE_NO_SE_ENDEREZA = /^this \w+ doesn't untap during (?:your|its controller's) untap step\.?$/i;
+/** ¿Se queda girado en el paso de enderezar? (Basalt Monolith, CR 502.3) */
+const noSeEndereza = q => !!q && !caracteristicas(q).anula && paragraphs(q.card).some(t => RE_NO_SE_ENDEREZA.test(t.trim()));
 const RE_ELEGIR_TIPO = /^as this \w+ enters, choose a creature type\.?$/i;
-const entraGirada = card => !!card && paragraphs(card).some(t => RE_ENTRA_GIRADA.test(t.trim()));
+const entraGirada = card => !!card && paragraphs(card).some(t => RE_ENTRA_GIRADA.test(t.trim()) || norm(t.trim()) === norm(`${card.n.split(',')[0]} enters tapped.`));   // «Timeless Lotus enters tapped.»
 const pideTipo = card => !!card && paragraphs(card).some(t => RE_ELEGIR_TIPO.test(t.trim()));
 const faltaTipo = q => !!q && !q.tipo && pideTipo(q.card);
 /** Lo que pasa al entrar un permanente, antes de cualquier disparo. Devuelve hallazgos para el registro. */
@@ -425,6 +428,7 @@ function siguienteDecision() {
       if (esAura(q) && !q.adj && !q.unirNo) return { clave: 'unir' + q.id, tipo: 'unir', q };
     }
   }
+  for (const o of S.stack.slice().reverse()) if (typeof faltanObjetivos === 'function' && faltanObjetivos(o)) return { clave: 'obj' + o.id, tipo: 'objetivos', o };   // gramatica.js
   const d = (S.pend || [])[0];
   return d ? { clave: 'pend' + d.id, tipo: d.tipo, d } : null;
 }
@@ -432,7 +436,7 @@ function siguienteDecision() {
 /* ---------- «When you cast this spell» (CR 603.2: la fuente es el hechizo en la pila) ---------- */
 function dispararAlLanzar(p, card, spellId) {
   if (!S.autoTriggers || !card) return 0;
-  const clausulas = triggerClauses(card).filter(t => /^when you cast this spell$/i.test(t.cond.trim()));
+  const clausulas = triggerClauses(card).filter(t => /^when you cast this spell(?: and whenever this \w+ attacks)?$/i.test(t.cond.trim()));   // Titans' Vanguard: las dos
   let n = 0;
   for (const cl of clausulas) {
     const eff = analyseEffect(cl.effect);
@@ -717,7 +721,9 @@ function ajustarContador(id, tipo, d) {
     if (!q.token) S.gy[q.ctrl].push(q.name);
     f.push(F('warn', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i'));
   }
-  return push(`Contadores de ${q.name}`, worst(f), f);
+  const e = push(`Contadores de ${q.name}`, worst(f), f);
+  if (ahora > antes) fireTriggers({ type: 'counters', perm: q, ctrl: q.ctrl, tipo }, null);   // «cuando le ponen contadores» (CR 122.6)
+  return e;
 }
 
 /** Habilidades con modos: «Choose one.» seguida de viñetas «• …». */
@@ -737,6 +743,7 @@ function doblarContadores(o) {
   if (c[LEALTAD] == null && lealtadDe(q) != null) c[LEALTAD] = lealtadDe(q);
   for (const t of Object.keys(c)) c[t] *= 2;
   q.cont = c;
+  for (const t of Object.keys(c)) if (c[t] > 0 && t !== LEALTAD) fireTriggers({ type: 'counters', perm: q, ctrl: q.ctrl, tipo: t }, null);
   return [F('ok', `Se doblan los contadores de ${q.name}: ${antes} → ${resumenContadores(q)}`, '701.10e',
     'Se le ponen tantos contadores de cada tipo como ya tiene (ruling de Aetheric Amplifier). Cuenta como poner contadores.')];
 }

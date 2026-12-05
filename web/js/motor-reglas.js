@@ -78,7 +78,7 @@ const S = {
   cmdTaken: { you: 0 },                    // daño de comandante que tú has recibido
   cmdCast: { you: 0, opp: 0 },             // veces lanzado desde la zona de mando
   commander: { you: '', opp: '' },
-  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [],
+  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [],
   lands: { you: 0, opp: 0 },
   bf: { you: [], opp: [] },
   hand: { you: [], opp: [] },
@@ -563,8 +563,10 @@ function advance(f) {
   for (const q of [...S.bf.you, ...S.bf.opp]) { q.attacking = false; q.blocking = null; }
   if (S.step >= STEPS.length - 1) {
     S.step = 0; S.turn++; S.active = OPP(S.active); S.lands = { you: 0, opp: 0 };
-    for (const q of S.bf[S.active]) { q.tapped = false; q.sick = false; }
+    const quietos = S.bf[S.active].filter(q => q.tapped && typeof noSeEndereza === 'function' && noSeEndereza(q));
+    for (const q of S.bf[S.active]) { if (!quietos.includes(q)) q.tapped = false; q.sick = false; }
     if (f) f.push(F('note', `Comienza el turno ${S.turn} de ${pname(S.active)}: endereza sus permanentes y pierden el mareo de invocación`, '502.1'));
+    if (f && quietos.length) f.push(F('note', `${quietos.map(q => q.name).join(', ')} no se endereza${quietos.length > 1 ? 'n' : ''}: su texto lo impide`, '502.3'));
   } else {
     S.step++;
     if (!step().prio && f) f.push(F('note', `El paso "${step().n}" no otorga prioridad a ningún jugador`, step().r, 'Se salta salvo que haya disparos pendientes.'));

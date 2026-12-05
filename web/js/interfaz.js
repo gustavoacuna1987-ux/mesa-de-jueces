@@ -407,7 +407,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
-  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? `¿pagó ${esc(d.coste)}?` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -583,12 +583,57 @@ function abrirDecision(dec) {
   if (dec.tipo === 'impronta') return abrirImpronta(dec.q.id);
   if (dec.tipo === 'tipo') return abrirTipo(dec.q.id);
   if (dec.tipo === 'unir') return abrirUnir(dec.q.id);
+  if (dec.tipo === 'objetivos') return abrirObjetivos(dec.o.id);
   const d = dec.d;
+  if (dec.tipo === 'pagaOno') return abrirPagaOno(d.id);
   if (dec.tipo === 'adivinar') return abrirMirar(d.p, d.n, { como: 'adivinar', fijo: true, titulo: `${esc(d.fuente)}: adivinar ${d.n}`, listo: lista => cumplirAdivinar(d.id, lista) });
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
   if (dec.tipo === 'contadores') return abrirContadores(d.id);
   if (dec.tipo === 'buscarVarias') return abrirBuscarVarias(d.id);
 }
+/* ---------- objetivos (CR 601.2c, 603.3d) ---------- */
+/** «Elige el objetivo»: uno o más specs, en orden; con «hasta» se puede elegir ninguno. */
+function abrirObjetivos(stackId) {
+  const o0 = S.stack.find(x => x.id === stackId);
+  if (!o0) return;
+  const est = { k: 0, listas: [] };   // spec en curso y lo elegido para cada uno
+  const avanzar = () => { est.k++; return est.k >= objetivosPedidos(o0).length ? elegirObjetivos(stackId, est.listas) : null; };
+  abrirHoja(`${esc(o0.card ? o0.card.n : o0.name.split(' — ')[0])}: objetivo`, cuerpo => {
+    const o = S.stack.find(x => x.id === stackId);
+    if (!o || o.objetivos || o.sinObjetivos) return cerrarHoja();
+    const specs = objetivosPedidos(o), k = est.k, sp = specs[k];
+    if (!sp) return cerrarHoja();
+    const ya = est.listas[k] || (est.listas[k] = []);
+    const cands = candidatosObjetivo(o, sp).filter(c => !ya.some(x => x.zona === c.zona && (x.id ?? x.nombre) === (c.id ?? c.nombre)));
+    const dueño = c => { const q = c.zona === 'bf' && buscarPerm(c.id); return q && q.ctrl !== o.ctrl ? ` <span class="muted">(de ${esc(pname(q.ctrl))})</span>` : c.zona === 'gy' ? ' <span class="muted">(cementerio)</span>' : c.zona === 'pila' ? ' <span class="muted">(en la pila)</span>' : ''; };
+    const ops = cands.map((c, i) => ({ id: 'ob' + i, grupo: i === 0 ? `Elige ${sp.hasta ? 'hasta ' : ''}${sp.n > 1 ? sp.n + ': ' : ''}${filtroAlEspanol(sp.filtro)}` : '',
+      titulo: `${esc(c.nombre)}${dueño(c)}`, pri: i === 0, sub: c.aviso ? esc(c.aviso) : '', cerrar: false,
+      fn: () => { ya.push(c); return ya.length >= sp.n ? avanzar() : null; } }));
+    if (sp.hasta || ya.length) ops.push({ id: 'obNo', grupo: cands.length ? 'Otra opción' : '', titulo: ya.length ? 'Listo con estos' : 'Ninguno',
+      sub: sp.hasta && !ya.length ? 'Dice «hasta»: puedes no elegir (CR 601.2c)' : '', cerrar: false, fn: avanzar });
+    if (!cands.length && !ya.length && !sp.hasta) ops.push({ id: 'obSin', grupo: 'No hay objetivos legales', titulo: o.kind === 'spell' ? 'Avisar: no se podía lanzar' : 'Quitar el disparo de la pila',
+      sub: o.kind === 'spell' ? 'Sin objetivos legales un hechizo no se puede lanzar (CR 601.2c)' : 'Un disparo sin objetivos legales sale de la pila (CR 603.3d)', fn: () => sinObjetivosLegales(stackId) });
+    ops.push({ id: 'obMano', grupo: 'A mano', titulo: 'Lo elijo en la mesa', sub: 'Playmat no hará la parte con objetivo: hazla tú',
+      fn: () => { o.sinObjetivos = true; return push(`${o.name.split(' — ')[0]}: objetivo a mano`, 'note', [F('note', 'El objetivo se elige en la mesa; Playmat no hará esa parte', '601.2c')]); } });
+    pintarConOpciones(cuerpo, o.card, o.name, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">«${esc(sp.texto)}» ${reglaHTML(REGLA_OBJETIVO[o.kind] || '601.2c')}. Se elige ahora, al ponerlo en la pila, y se revisa al resolverse ${reglaHTML('608.2b')}.${specs.length > 1 ? ` Objetivo ${k + 1} de ${specs.length}.` : ''}${ya.length ? ` Elegido: ${esc(ya.map(x => x.nombre).join(', '))}.` : ''}</p>`,
+    });
+  }, { nueva: true });
+}
+/** «Counter target spell unless they pay {1}»: ¿pagó su controlador? */
+function abrirPagaOno(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  abrirHoja(`${esc(d0.fuente)}: ¿pagó ${esc(d0.coste)}?`, cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, [
+      { id: 'pSi', grupo: `¿Quien controla ${esc(d.nombre)} pagó ${esc(d.coste)}?`, titulo: 'Sí, pagó', sub: 'El hechizo sigue en la pila', fn: () => cumplirPagaOno(id, true) },
+      { id: 'pNo', titulo: 'No pagó', pri: true, sub: 'Se contrarresta y va al cementerio (CR 701.6a)', fn: () => cumplirPagaOno(id, false) },
+    ], { arriba: `<p class="chica" style="margin:0 0 10px">Pagar es opcional y lo decide quien controla el hechizo ${reglaHTML('701.6a')}.</p>` });
+  }, { nueva: true });
+}
+
 /* ---------- auras y equipos ---------- */
 /** Opciones de la hoja de un aura o equipo: unir, equipar (con la pila) o separar. */
 function opcionesAdjuntos(q) {
@@ -893,6 +938,8 @@ function abrirObjeto(id) {
     if (ob.optional) ops.push({ id: 'pay', titulo: ob.cost ? (ob.pay ? `No pagar ${esc(ob.cost)}` : `Pagar ${esc(ob.cost)}`) : (ob.pay ? 'No hacerlo («puedes»)' : 'Sí hacerlo («puedes»)'), sub: `La decisión y el pago se hacen al resolver (CR 603.5)${ob.cost && manaDelCoste(ob.cost) ? ` · tu reserva: ${esc(S.pool[ob.ctrl] || 'vacía')}` : ''}`, cerrar: false, fn: () => { ob.pay = !ob.pay; } });
     if (!tope) ops.push({ id: 'sube', titulo: 'Subir una posición', sub: 'Solo vale entre disparos que fueron a la pila a la vez (CR 603.3b)', cerrar: false, fn: () => moverEnPila(id, 1) });
     if (i > 0) ops.push({ id: 'baja', titulo: 'Bajar una posición', cerrar: false, fn: () => moverEnPila(id, -1) });
+    if (objetivosPedidos(ob).length) ops.push({ id: 'objs', titulo: ob.objetivos ? `Objetivo: ${esc(ob.targets || 'ninguno')}` : 'Elegir objetivo', pri: !ob.objetivos, cerrar: false,
+      sub: ob.objetivos ? 'Toca para corregirlo si te equivocaste al elegir (CR 601.2c)' : 'Se elige al ponerlo en la pila (CR 601.2c, 603.3d)', fn: () => { delete ob.objetivos; delete ob.sinObjetivos; abrirObjetivos(id); } });
     ops.push({ id: 'cont', titulo: ob.kind === 'spell' ? 'Contrarrestar' : 'Contrarrestar la habilidad', fn: () => quitarDeLaPila(id) });
     const info = `<div class="chica muted" style="margin-bottom:8px">${tope ? 'En el tope: se resuelve primero' : `Posición ${S.stack.length - i} desde arriba`} · controla ${esc(pname(ob.ctrl))}${ob.isCopy ? ' · es una copia' : ''}</div>
       ${ob.kind !== 'spell' ? `<div class="panel" style="padding:12px"><div class="chica muted">${esc(ob.name.split(' — ')[1] || '')}</div><div>${esc(ob.effect || '')}</div></div>` : ''}`;

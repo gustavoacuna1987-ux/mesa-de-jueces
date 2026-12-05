@@ -157,8 +157,10 @@ function activarHabilidad(p, id, h, eleccion = null) {
     if (q) q.tapped = yaGirado || h.gira;
     const ops = typeof opcionesDeMana === 'function' ? opcionesDeMana(h.efecto, p) : [];
     const conImpronta = typeof manaConImpronta === 'function' ? manaConImpronta(q, h.efecto) : null;   // dinamicas.js
-    const mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || (ops.length === 1 ? ops[0] : null);
+    let mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || (ops.length === 1 ? ops[0] : null);
     if (conImpronta) e.findings.push(F('ok', `Con ${q.imprint} exiliada, ${q.name} agrega ${conImpronta} en vez de lo normal`, '607.2a'));
+    const extra = mana && /C/.test(mana) && h.gira ? (S.bf[p] || []).filter(x => !caracteristicas(x).anula && paragraphs(x.card).some(t => /^whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(t.trim()))) : [];
+    if (extra.length) { S.pool[p] = (S.pool[p] || '') + 'C'.repeat(extra.length);   /* aparte: sin la condición de gasto del maná original */ e.findings.push(F('ok', `${extra.map(x => x.name).join(', ')}: agrega {C} adicional`, '605.1b', 'Es una habilidad disparada de maná: no usa la pila y se resuelve al instante.')); }
     if (mana && typeof agregarManaCondicionado === 'function' && agregarManaCondicionado(p, q, h, mana, e)) return e;   // dinamicas.js
     if (mana) {
       S.pool[p] = (S.pool[p] || '') + mana;
@@ -232,6 +234,7 @@ function restaurar(txt) {
   s.lanzados = s.lanzados || [];
   s.poolR = s.poolR || { you: [], opp: [] };
   s.gratis = s.gratis || [];
+  s.hastaFin = s.hastaFin || [];
   s.rebajaSig = s.rebajaSig || null;
   Object.assign(S, s);
   uid = Math.max(uid, d.uid || 1);
@@ -266,7 +269,7 @@ function cargarMesaGuardada() {
 function mesaNueva() {
   Object.assign(S, {
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
-    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], lands: { you: 0, opp: 0 },
+    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
     stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null,

@@ -65,7 +65,7 @@ let CAR_CACHE = { firma: null, mapa: null };
 function firmaMesa() {
   let s = '';
   for (const p of ['you', 'opp']) { for (const q of S.bf[p]) s += `${q.id},${q.adj || ''},${q.tipo || ''},${q.cont ? JSON.stringify(q.cont) : ''};`; s += '|'; }
-  return s;
+  return s + JSON.stringify(S.hastaFin || []);
 }
 /** Calcula las características de todos los permanentes de la mesa (por capas). */
 function calcularMesa() {
@@ -143,6 +143,7 @@ function calcularMesa() {
       } else if ((m = t.match(RE_UNIDA)) && m[3] && M.get(src.id).unidaA) mod(M.get(src.id).unidaA, +m[3], +m[4], src.name);
     }
   }
+  for (const x of S.hastaFin || []) { const q = todos.find(y => y.id === x.id); if (q) mod(q, x.dp, x.dt, x.fuente + ' (hasta el fin del turno)'); }
   for (const q of todos) {
     const ct = contadoresDe(q), mas = ct['+1/+1'] || 0, menos = ct['-1/-1'] || 0;
     if (mas || menos) mod(q, mas - menos, mas - menos, 'contadores');

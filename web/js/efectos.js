@@ -61,10 +61,11 @@ function effectSource(obj) {
 function applyEffects(obj) {
   const falta = typeof avisoNoEntiende === 'function' ? avisoNoEntiende(obj) : [];   // nunca en silencio (cobertura.js)
   if (typeof efectosEspeciales === 'function') { const fx = efectosEspeciales(obj); if (fx) return fx.concat(falta); }   // dinamicas.js
-  const src = effectSource(obj);
+  const g = typeof resolverGramatica === 'function' ? resolverGramatica(obj) : null;   // verbos y objetivos (gramatica.js)
+  const src = g ? oracionesEfecto(effectSource(obj)).filter(s => !leerOracion(s)).join(' ') : effectSource(obj);
   const acts = parseEffects(src);
-  const f = [];
-  if (!acts.length) return falta;
+  const f = g || [];
+  if (!acts.length) return f.concat(falta);
   const ctrl = obj.ctrl, opps = seatList().filter(s => s !== ctrl);
   const born = [];
 

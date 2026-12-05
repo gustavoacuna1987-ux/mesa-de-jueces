@@ -132,7 +132,7 @@ T maná en el turno T; Sol Ring sube el promedio; la simulación con semilla fij
 - **Pendiente de consultar:** renombrar el repositorio cambiaría la dirección web (`…/mesa-de-jueces/`). Los datos
   guardados en el navegador siguen con las claves `mdj.*` para no perder mazos.
 
-## Pulir el motor por familias, no carta por carta (aprobado el 05-12-2026; pasos 1 y 2 hechos)
+## Pulir el motor por familias, no carta por carta (aprobado el 05-12-2026; pasos 1, 2 y 3 hechos)
 
 El dueño vio que Titans' Vanguard no hacía nada al lanzarla ni al atacar, y pidió dejar de arreglar interacciones
 sueltas y pulir el motor entendiendo cómo funciona Magic. Se midió qué entiende Playmat del mazo de Ulalek:
@@ -183,7 +183,7 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    a Forsaken Monument (es artefacto, no criatura): el motor lo rechaza. Mazo de Ulalek: 156 de 231 habilidades
    solas (antes 144), 8 a medias, 67 a mano. Arrolladora y aniquilador ya se calculan, pero hacen algo recién con
    el combate (paso 4).
-3. **Lector por gramática.** En vez de una regla por carta:
+3. [x] **Lector por gramática.** En vez de una regla por carta:
    - *Momentos* (cuándo se dispara): al lanzar (la carta u otra), al entrar, al atacar (ella o «cuando atacas»), al
      morir o salir, al empezar un paso, al ponerle contadores, al girar para maná; habilidades con dos momentos («y»);
      condiciones «si…» (ya hecho).
@@ -191,6 +191,32 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
      contadores (a un objetivo o «a cada…»), exiliar, destruir, devolver, sacrificar (objetivo o «cada…»), buscar,
      mirar las de arriba, moler o exiliar de arriba, ganar el control, contrarrestar, girar y enderezar.
    - *Objetivos*: si el efecto dice «target», Playmat pide elegirlo entre los legales (como el Amplifier) (CR 601.2c).
+   Detalle (aprobado el 05-12-2026 al pedir «sigue»). Lo que quedaba a mano en el mazo de Ulalek, por familia:
+   - *Con objetivo* (la familia más grande, 16 habilidades): exiliar (Devourer of Destiny, Ugin, Eye of the Storms,
+     Ulamog, the Ceaseless Hunger, World Breaker), destruir (Tectonic Edge, Ugin, the Ineffable), devolver a la mano
+     (Ugin's Binding, Ingenuity Engine), devolver del cementerio al campo o a la mano (Artisan of Kozilek, Spawnbed
+     Protector), contrarrestar salvo que pague (Hope-Ender Coatl), «+3/−3 hasta el fin del turno» y «exiliar y
+     devolver girada» (Eldrazi Confluence).
+     Cómo: cuando algo con «target» llega a la pila, Playmat abre «Elige el objetivo» con los legales (tipo, color,
+     quién lo controla, cementerio o pila; manto y antimaleficio lo impiden, CR 115.4, 702.11b, 702.18b). «Hasta
+     uno» permite ninguno. Si no hay ninguno legal, el disparo sale de la pila (CR 603.3d). Al resolverse se revisa
+     que siga siendo legal; si no, no hace nada (CR 608.2b).
+   - *A cada uno*: «pon un contador +1/+1 en cada criatura incolora que controlas» (Titans' Vanguard), «cada jugador
+     sacrifica los permanentes con color» (All Is Dust), «devuelve cada permanente que no es tierra que no controlas»
+     (Ugin's Binding desde el cementerio).
+   - *Momentos*: «cuando la lanzas **y** cuando ataca» (Titans' Vanguard), «cuando atacas» (Twins of Discord),
+     «cuando le ponen contadores +1/+1» (Basking Broodscale), «cuando giras un permanente para {C}» (Forsaken
+     Monument agrega {C} más; es habilidad de maná, no usa la pila, CR 605.1b).
+   - *Sueltos*: «Untap this artifact» y «no se endereza en tu paso de enderezar» (Basalt Monolith), buscar una tierra
+     básica de dos o tres tipos (Landscapes), «Timeless Lotus enters tapped» (con su nombre).
+   - Queda para después (se avisa «a mano»): kicker al lanzar (Wastescape Battlemage, Sowing Mycospawn), mirar las de
+     arriba (Ancient Stirrings, Herald's Horn, Matter Reshaper), ganar el control (Hideous Taskmaster, Emrakul) y
+     exiliar la biblioteca del rival (los Ulamog: Playmat no lleva la biblioteca del rival).
+   Hecho (`web/js/gramatica.js`, 05-12-2026): objetivos con su hoja «Elige el objetivo», los verbos de arriba, «a
+   cada uno», los momentos nuevos y los sueltos. También se arregló que «cuando esta criatura muere» no se disparaba
+   nunca (Matter Reshaper, Solemn Simulacrum: ahora miran hacia atrás, CR 603.10a) y que las búsquedas con «o»
+   (Bloodstained Mire, Landscapes) no encontraban nada (publicado aparte el mismo día). Los modos de Eldrazi
+   Confluence siguen a mano: falta elegir modos al lanzar un hechizo. Mazo de Ulalek: 176 de 231 solas (antes 156).
 4. **Combate completo.** Daño de combate (sin bloquear al jugador, bloqueadas a sus bloqueadores, arrolladora,
    toque mortal, muertes por estado CR 704.5g), daño de comandante, Annihilator, «ataca cada combate si puede» y
    «solo la pueden bloquear tres o más».
