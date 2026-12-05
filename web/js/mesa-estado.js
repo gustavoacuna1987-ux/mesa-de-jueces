@@ -13,6 +13,7 @@ function agregarAlCampo(p, nombre, { sick = false } = {}) {
   const c = cardByName(nombre);
   const q = { id: uid++, name: c ? c.n : nombre, card: c, ctrl: p, tapped: false, sick };
   if (typeof entraGirada === 'function' && entraGirada(c)) q.tapped = true;   // «This land enters tapped» (CR 614.1c)
+  if (typeof contadoresIniciales === 'function') contadoresIniciales(q);    // lealtad del planeswalker (CR 306.5b)
   S.bf[p].push(q);
   return q;
 }
@@ -108,7 +109,9 @@ function moverEnPila(id, delta) {
 function habilidadesActivadas(card) {
   if (!card) return [];
   const out = [];
-  for (const par of paragraphs(card)) {
+  const pars = paragraphs(card);
+  for (let ip = 0; ip < pars.length; ip++) {
+    const par = pars[ip];
     const t = par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, '');
     if (/^(whenever|when|at the beginning of|as long as|if\b)/i.test(t)) continue;
     const m = t.match(/^((?:[+−\-]?\d+|[+−\-]X|\{[^}]+\}|[^:."]){1,90}?):\s+(.+)$/);
@@ -118,7 +121,13 @@ function habilidadesActivadas(card) {
     let tipo = 'normal';
     if (/^[+−\-]?(\d+|X)$/.test(coste)) tipo = 'loyalty';
     else if (/^add\b/i.test(efecto) && !/\btarget\b/i.test(efecto)) tipo = 'mana';
-    out.push({ coste, efecto, tipo, texto: `${coste}: ${efecto}`, gira: /\{T\}/.test(coste) });
+    const h = { coste, efecto, tipo, texto: `${coste}: ${efecto}`, gira: /\{T\}/.test(coste) };
+    if (typeof RE_ELIGE_MODO !== 'undefined' && RE_ELIGE_MODO.test(efecto)) {   // «Choose one.» + viñetas (dinamicas.js)
+      h.modos = [];
+      for (let j = ip + 1; j < pars.length && /^[•●▪]/.test(pars[j]); j++) h.modos.push(pars[j].replace(/^[•●▪]\s*/, ''));
+      if (!h.modos.length) delete h.modos;
+    }
+    out.push(h);
   }
   return out;
 }
@@ -134,8 +143,11 @@ function activarHabilidad(p, id, h, eleccion = null) {
   const yaGirado = q && q.tapped;
   const falta = typeof faltaRequisito === 'function' ? faltaRequisito(p, h) : null;   // dinamicas.js
   if (falta) return push(`${pname(p)} activa ${q ? q.name : ''}: ${h.texto}`, 'err', [falta]);
+  const sinLealtad = typeof faltaLealtad === 'function' && q ? faltaLealtad(q, h) : null;   // CR 606.6
+  if (sinLealtad) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [sinLealtad]);
   const e = actActivate(p, id, h.tipo, `${q ? q.name : ''}: ${h.texto}`);
   if (e.lvl === 'err') return e;
+  if (typeof pagarLealtad === 'function' && q && h.tipo === 'loyalty') pagarLealtad(q, h, e);   // CR 606.4
   if (typeof pagarYAnotar === 'function') pagarYAnotar(p, manaDelCoste(h.coste), 0, e, q && q.card, 'habilidad');   // partida.js
   const vida = String(h.coste).match(/pay (\d+) life/i);
   if (vida) { S.life[p] -= +vida[1]; e.findings.push(F('ok', `Pagas ${vida[1]} vida${vida[1] === '1' ? '' : 's'} → ${S.life[p]}`, '119.4')); }
@@ -156,7 +168,9 @@ function activarHabilidad(p, id, h, eleccion = null) {
   }
   if (q && h.gira && !q.tapped) q.tapped = true;
   const top = S.stack[S.stack.length - 1];
-  if (top && top.kind === 'ability') { top.effect = typeof efectoSinCondiciones === 'function' ? efectoSinCondiciones(h.efecto) : h.efecto; top.card = top.card || (q && q.card); if (q) top.srcPerm = q.id; }
+  if (top && top.kind === 'ability') { top.effect = typeof efectoSinCondiciones === 'function' ? efectoSinCondiciones(h.efecto) : h.efecto;
+    if (h.tipo === 'loyalty') top.lealtad = true;
+    if (h.objetivoId) { top.objetivoId = h.objetivoId; const t = buscarPerm(h.objetivoId); if (t) top.targets = t.name; } top.card = top.card || (q && q.card); if (q) top.srcPerm = q.id; }
   return e;
 }
 

@@ -538,7 +538,7 @@ function actSBA() {
         const t = q.card && (q.card.t != null ? q.card.t : null);
         if (t !== null && /^\d+$/.test(String(t)) && +t <= 0) f.push(F('err', `${q.name} tiene resistencia ${t} y se pone en el cementerio`, '704.5f'));
       }
-      if (isType(q.card, 'planeswalker') && q.card && q.card.l === '0') f.push(F('err', `${q.name} tiene 0 de lealtad y se pone en el cementerio`, '704.5i'));
+      if (isType(q.card, 'planeswalker') && (typeof lealtadDe === 'function' ? lealtadDe(q) === 0 : q.card && q.card.l === '0')) f.push(F('err', `${q.name} tiene 0 de lealtad y se pone en el cementerio`, '704.5i'));
     }
     const legends = {};
     for (const q of S.bf[p]) if (isType(q.card, 'legendary')) legends[q.name] = (legends[q.name] || 0) + 1;

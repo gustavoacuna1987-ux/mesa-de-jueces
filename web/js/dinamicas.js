@@ -90,6 +90,9 @@ function efectosEspeciales(o) {
   let m;
   if (cumpleSiIntermedio(o.ctrl, ef) === false)
     return [F('note', 'Al resolverse ya no se cumple su condición «si controlas…»: no hace nada', '603.4')];
+  if (o.kind === 'ability' && RE_DOBLAR_PERM.test(ef)) return doblarContadores(o);
+  if (o.kind === 'ability' && RE_DOBLAR_JUGADOR.test(ef)) return [F('note', 'Playmat no lleva los contadores de los jugadores (veneno, energía, experiencia): dóblalos a mano', '701.10e')];
+  if (o.kind === 'ability' && o.lealtad) { const mana = manaDeLealtad(o); if (mana) return mana; }
   if ((m = ef.match(RE_IMPRONTA))) return resolverImpronta(o, m);
   if (RE_DEVOLVER_IMPRONTA.test(ef)) return devolverImpronta(o);
   if ((m = ef.match(RE_ADIVINAR))) return resolverAdivinar(o, +m[1]);
@@ -220,6 +223,7 @@ function alEntrar(q) {
   const f = [];
   if (q && entraGirada(q.card)) { q.tapped = true; f.push(F('ok', `${q.name} entra girada`, '614.1c', 'Es un efecto de reemplazo: entra así, no se gira después.')); }
   if (q && pideTipo(q.card)) f.push(F('warn', `Al entrar eliges un tipo de criatura para ${q.name}`, '614.12', 'Se elige mientras entra: no usa la pila y nadie puede responder antes.'));
+  f.push(...contadoresIniciales(q));
   return f;
 }
 /** Todos los tipos de criatura (CR 205.3m), leídos de las reglas. */
@@ -509,4 +513,113 @@ function textoManaCondicionado(p, card) {
   const si = R.filter(r => manaSirve(r, card) !== false), no = R.filter(r => manaSirve(r, card) === false);
   if (si.length) return `Usa primero ${si.map(r => `${llaves(r.m)} de ${r.fuente}`).join(' y ')}`;
   return `${no.map(r => `${llaves(r.m)} de ${r.fuente}`).join(' y ')} no ${no.length > 1 ? 'sirven' : 'sirve'} para esta carta`;
+}
+
+/* ---------- contadores en los permanentes (CR 122), lealtad (CR 306.5, 606) y doblar (CR 701.10e) ---------- */
+const LEALTAD = 'lealtad';
+const contadoresDe = q => (q && q.cont) || {};
+/** Lealtad de un planeswalker: sus contadores de lealtad (si aún no se anotaron, la impresa). null si no tiene. */
+function lealtadDe(q) {
+  if (!q) return null;
+  if (q.cont && q.cont[LEALTAD] != null) return q.cont[LEALTAD];
+  if (!isType(q.card, 'planeswalker')) return null;
+  const l = parseInt(q.card && q.card.l, 10);
+  return isNaN(l) ? null : l;
+}
+/** Cambia los contadores de un tipo. Siempre un objeto nuevo: las fotos de probar() comparten el viejo. */
+function fijarContador(q, tipo, n) {
+  const c = { ...contadoresDe(q) };
+  if (tipo === LEALTAD && c[LEALTAD] == null && lealtadDe(q) != null) c[LEALTAD] = lealtadDe(q);
+  c[tipo] = Math.max(0, n);
+  if (!c[tipo] && tipo !== LEALTAD) delete c[tipo];
+  q.cont = c;
+  return c[tipo] || 0;
+}
+const NOMBRE_CONTADOR = t => (t === LEALTAD ? 'lealtad' : t);
+/** «lealtad 7 · +1/+1 2» */
+function resumenContadores(q) {
+  const c = { ...contadoresDe(q) };
+  if (c[LEALTAD] == null && lealtadDe(q) != null) c[LEALTAD] = lealtadDe(q);
+  return Object.entries(c).filter(([, n]) => n > 0 || false).map(([t, n]) => `${NOMBRE_CONTADOR(t)} ${n}`).join(' · ');
+}
+/** Al entrar: el planeswalker recibe sus contadores de lealtad (CR 306.5b). */
+function contadoresIniciales(q) {
+  if (!q || !isType(q.card, 'planeswalker') || (q.cont && q.cont[LEALTAD] != null)) return [];
+  const l = lealtadDe(q);
+  if (l == null) return [];
+  fijarContador(q, LEALTAD, l);
+  return [F('ok', `${q.name} entra con ${l} contadores de lealtad`, '306.5b', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después.')];
+}
+/** Coste de lealtad de una habilidad: +2 → 2, 0 → 0, −11 → −11; null si es X o no es de lealtad. */
+function costeLealtad(h) {
+  if (!h || h.tipo !== 'loyalty') return null;
+  const m = String(h.coste).trim().match(/^([+−\-]?)(\d+)$/);
+  if (!m) return null;
+  return (m[1] === '−' || m[1] === '-' ? -1 : 1) * +m[2];
+}
+/** −N exige tener al menos N contadores de lealtad (CR 606.6). */
+function faltaLealtad(q, h) {
+  const n = costeLealtad(h), l = lealtadDe(q);
+  if (n == null || n >= 0 || l == null || l >= -n) return null;
+  return F('err', `${q.name} tiene ${l} de lealtad: no alcanza para ${h.coste}`, '606.6', 'Una habilidad con coste de lealtad negativo solo se activa si el permanente tiene al menos esa cantidad de contadores.');
+}
+/** Paga el coste de lealtad al activar (CR 606.4). Si queda en 0, va al cementerio (CR 704.5i). */
+function pagarLealtad(q, h, e) {
+  const n = costeLealtad(h), l = lealtadDe(q);
+  if (n == null || l == null || !e || e.lvl === 'err') return;
+  const nueva = fijarContador(q, LEALTAD, l + n);
+  e.findings.push(F('ok', `Pagas ${h.coste}: lealtad de ${q.name} ${l} → ${nueva}`, '606.4', 'El coste se paga al activar: los contadores se ponen o se quitan antes de que la habilidad se resuelva.'));
+  if (/^add\b/i.test(h.efecto))
+    e.findings.push(F('warn', `Es una habilidad de lealtad, no de maná: usa la pila y con ella ya usaste la habilidad de lealtad de ${q.name} este turno`, '605.1a',
+      'Las habilidades de lealtad nunca son de maná. Si la usas, no puedes activar otra de este planeswalker hasta tu próximo turno (CR 606.3).'));
+  if (!nueva) {
+    e.findings.push(F('warn', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i', 'La habilidad ya está en la pila y se resuelve igual (CR 113.7a).'));
+    e.lvl = worst(e.findings);
+    S.bf[q.ctrl] = S.bf[q.ctrl].filter(x => x !== q);
+    if (!q.token) S.gy[q.ctrl].push(q.name);
+  }
+}
+/** Ajuste a mano desde la hoja de la carta (daño a un planeswalker, efectos que Playmat no lee). */
+function ajustarContador(id, tipo, d) {
+  const q = buscarPerm(id);
+  if (!q) return null;
+  const antes = tipo === LEALTAD ? (lealtadDe(q) || 0) : (contadoresDe(q)[tipo] || 0);
+  const ahora = fijarContador(q, tipo, antes + d);
+  const f = [F('ok', `${NOMBRE_CONTADOR(tipo)}: ${antes} → ${ahora}`, '122.1', 'Ajuste manual de los contadores.')];
+  if (tipo === LEALTAD && !ahora && isType(q.card, 'planeswalker')) {
+    S.bf[q.ctrl] = S.bf[q.ctrl].filter(x => x !== q);
+    if (!q.token) S.gy[q.ctrl].push(q.name);
+    f.push(F('warn', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i'));
+  }
+  return push(`Contadores de ${q.name}`, worst(f), f);
+}
+
+/** Habilidades con modos: «Choose one.» seguida de viñetas «• …». */
+const RE_ELIGE_MODO = /\bchoose (one|two|one or more|any number)\b/i;
+const RE_DOBLAR_PERM = /^double the number of each kind of counter on target permanent\.?$/i;
+const RE_DOBLAR_JUGADOR = /^double the number of each kind of counter you have\.?$/i;
+/** Permanentes con contadores que pueden ser objetivo de «doblar los contadores» (de cualquier jugador). */
+const conContadores = () => [...S.bf.you, ...S.bf.opp].filter(q => resumenContadores(q));
+/** Al resolverse: a cada tipo de contador se le pone otro tanto (CR 701.10e). */
+function doblarContadores(o) {
+  if (!o.objetivoId) return [F('warn', 'No se eligió el permanente objetivo: dobla los contadores a mano', '701.10e')];
+  const q = buscarPerm(o.objetivoId);
+  if (!q) return [F('note', 'El objetivo ya no está en el campo: la habilidad no hace nada', '608.2b')];
+  const antes = resumenContadores(q);
+  if (!antes) return [F('note', `${q.name} no tiene contadores: no pasa nada`, '701.10e')];
+  const c = { ...contadoresDe(q) };
+  if (c[LEALTAD] == null && lealtadDe(q) != null) c[LEALTAD] = lealtadDe(q);
+  for (const t of Object.keys(c)) c[t] *= 2;
+  q.cont = c;
+  return [F('ok', `Se doblan los contadores de ${q.name}: ${antes} → ${resumenContadores(q)}`, '701.10e',
+    'Se le ponen tantos contadores de cada tipo como ya tiene (ruling de Aetheric Amplifier). Cuenta como poner contadores.')];
+}
+/** Habilidad de lealtad que agrega maná (el 0 de Ugin, Eye of the Storms): el maná llega al resolverse. */
+const RE_MANA_LEALTAD = /^add ((?:\{[WUBRGC0-9]\})+)\.?$/i;
+function manaDeLealtad(o) {
+  const m = String(o.effect || '').match(RE_MANA_LEALTAD);
+  if (!m) return null;
+  const mana = m[1].replace(/\{(\d+)\}/g, (_, n) => 'C'.repeat(+n)).replace(/[{}]/g, '');
+  S.pool[o.ctrl] = (S.pool[o.ctrl] || '') + mana;
+  return [F('ok', `Se agrega ${mana} a la reserva (ahora: ${S.pool[o.ctrl]})`, '605.1a', 'Llega al resolverse, porque una habilidad de lealtad usa la pila aunque agregue maná.')];
 }

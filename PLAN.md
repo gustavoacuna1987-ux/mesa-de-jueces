@@ -132,6 +132,23 @@ T maná en el turno T; Sol Ring sube el promedio; la simulación con semilla fij
 - **Pendiente de consultar:** renombrar el repositorio cambiaría la dirección web (`…/mesa-de-jueces/`). Los datos
   guardados en el navegador siguen con las claves `mdj.*` para no perder mazos.
 
+## Contadores, lealtad y Ugin, Eye of the Storms (aprobado el 05-12-2026: puntos 1 a 4 hechos; el 5, pendiente)
+
+El dueño propuso la jugada Aetheric Amplifier + Ugin, Eye of the Storms: doblar los 7 contadores de lealtad de Ugin a
+14 y activar −11 en el mismo turno. Es legal (CR 701.10e, 606.3, 606.6), pero hoy Playmat no lleva contadores:
+dejaría usar −11 con 7 de lealtad, no dobla nada y no lee los modos («•») de Aetheric Amplifier.
+
+- [x] **Contadores en los permanentes.** Los planeswalkers entran con su lealtad impresa (CR 306.5b) y se ve en la carta;
+   +N/−N se pagan con contadores (606.4); −N exige tenerlos (606.6); con 0 va al cementerio (704.5i). Ajuste a mano
+   en la hoja de la carta (daño, efectos que Playmat no lee). También +1/+1 y otros, por si los doblan.
+- [x] **Habilidades con modos** («Choose one —» y viñetas): cada modo es una opción en la hoja.
+- [x] **Doblar contadores** (701.10e): Aetheric Amplifier elige un permanente objetivo y al resolverse le pone tantos
+   contadores de cada tipo como ya tiene. El segundo modo (contadores del jugador) se avisa y se anota a mano.
+- [x] **El 0 de Ugin** agrega {C}{C}{C} usando la pila (es de lealtad, no de maná: CR 605.1a) y avisa que gasta la
+   habilidad de lealtad del turno: ya no se puede usar −11.
+- [ ] **El −11 de Ugin** (paso aparte, más grande): elegir de la biblioteca las cartas incoloras que no son tierra,
+   exiliarlas marcadas y lanzarlas gratis hasta el fin del turno desde el exilio, con sus disparos de «al lanzar».
+
 ## Corrección del ejemplo de Ulalek (aprobada el 05-12-2026)
 
 El dueño notó que el ejemplo no calzaba con la jugada real: con 5 Wastes, Fleshraker cuesta 3 y quedan {C}{C}, que

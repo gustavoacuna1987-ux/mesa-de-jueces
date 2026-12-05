@@ -158,7 +158,7 @@ function gruposDeCampo(p) {
   const porClave = new Map();
   for (const q of S.bf[p]) {
     const k = [q.name, q.token ? 't' : '', q.tapped ? 'g' : '', q.sick ? 's' : '', q.attacking ? 'a' : '', q.blocking ? 'b' : '',
-      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : '', q.tipo || ''].join('|');
+      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : '', q.tipo || '', resumenContadores(q)].join('|');
     const agrupar = S.grouped && (q.token || isType(q.card, 'land') || true);
     const kk = agrupar ? k : k + '|' + q.id;
     if (!porClave.has(kk)) { const g = []; porClave.set(kk, g); filas[CLAVE_ORDEN(q)].push(g); }
@@ -179,6 +179,9 @@ function permHTML(grupo) {
   else if (faltaTipo(q)) b.push('<span class="bd im pend">¿tipo?</span>');
   else if (q.tipo && pideTipo(q.card)) b.push(`<span class="bd im" title="Tipo elegido: ${esc(q.tipo)}">${esc(q.tipo)}</span>`);
   else if (cartaImpronta(q)) b.push(`<span class="bd im" title="Exilió ${esc(q.imprint)}"><span class="largo">exilió </span>${esc(q.imprint.split(',')[0])}</span>`);
+  const leal = lealtadDe(q), otros = Object.entries(contadoresDe(q)).filter(([t, n]) => t !== LEALTAD && n > 0);
+  if (leal != null) b.push(`<span class="bd ct" title="Lealtad ${leal}${otros.length ? ' · ' + esc(resumenContadores(q)) : ''}">${leal}</span>`);
+  else if (otros.length) b.push(`<span class="bd ct" title="${esc(resumenContadores(q))}">${esc(otros.map(([t, n]) => `${n}× ${t}`).join(' · '))}</span>`);
   if (criatura && !imgURL(q.card) && ptOf(q.card)) b.push(`<span class="bd pt">${esc(ptOf(q.card))}</span>`);
   const cl = [MESA.atacantes.has(q.id) ? 'sel' : '', q.attacking ? 'atacando' : '', q.blocking || MESA.bloqueos.some(x => x[0] === q.id) ? 'bloqueando' : ''].join(' ');
   return `<div class="ranura ${q.tapped ? 'girada' : ''}">${cartaHTML(q.card, { nombre: q.name, attrs: `data-grupo="${grupo.map(x => x.id).join(',')}"`, clases: cl, badges: b.join('') })}</div>`;
@@ -579,6 +582,27 @@ function abrirDecision(dec) {
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
   if (dec.tipo === 'contadores') return abrirContadores(d.id);
 }
+/** Contadores de un permanente, a mano: ± por tipo y agregar un tipo nuevo. */
+function abrirContadoresPerm(id) {
+  const q0 = buscarPerm(id);
+  if (!q0) return;
+  abrirHoja(`${esc(q0.name)}: contadores`, cuerpo => {
+    const q = buscarPerm(id);
+    if (!q) return cerrarHoja();
+    const c = { ...contadoresDe(q) };
+    if (c[LEALTAD] == null && lealtadDe(q) != null) c[LEALTAD] = lealtadDe(q);
+    const filas = Object.entries(c).map(([t, n]) => `<div class="fila ct-fila"><span class="crece">${esc(NOMBRE_CONTADOR(t))}</span>
+      <button class="btn sec" data-ct="${esc(t)}" data-d="-1" aria-label="Quitar un contador de ${esc(NOMBRE_CONTADOR(t))}">−</button><b class="ct-n">${n}</b>
+      <button class="btn sec" data-ct="${esc(t)}" data-d="1" aria-label="Poner un contador de ${esc(NOMBRE_CONTADOR(t))}">+</button></div>`).join('');
+    cuerpo.innerHTML = `<p class="chica" style="margin:0 0 10px">Los contadores quedan en la carta y los usan la lealtad ${reglaHTML('606.4')} y los efectos que los doblan ${reglaHTML('701.10e')}.</p>
+      ${filas || '<p class="chica muted">No tiene contadores.</p>'}
+      <label class="campo-et" for="ctTipo">Agregar otro tipo</label>
+      <div class="fila"><input id="ctTipo" list="ctLista" placeholder="Ej.: +1/+1" autocomplete="off" style="flex:1"><button class="btn sec" id="ctAgregar">Poner 1</button></div>
+      <datalist id="ctLista">${['+1/+1', '-1/-1', 'lealtad', 'carga', 'tiempo', 'escudo'].map(t => `<option value="${t}">`).join('')}</datalist>`;
+    cuerpo.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => hacer(() => ajustarContador(id, b.dataset.ct, +b.dataset.d)));
+    cuerpo.querySelector('#ctAgregar').onclick = () => { const t = cuerpo.querySelector('#ctTipo').value.trim(); if (t) hacer(() => ajustarContador(id, t === 'lealtad' ? LEALTAD : t, 1)); };
+  }, { nueva: false });
+}
 function abrirContadores(id) {
   const d0 = (S.pend || []).find(x => x.id === id);
   if (!d0) return;
@@ -705,6 +729,27 @@ function abrirPermanente(ids) {
     const habs = habilidadesActivadas(c);
     const libreDe = () => vivos.find(x => !x.tapped) || q1;
     habs.forEach((h, k) => {
+      if (h.modos) {   // «Choose one —»: cada modo es una opción (Aetheric Amplifier…)
+        let primera = true;
+        const grp = () => { const g = primera && k === 0 ? 'Habilidades' : ''; primera = false; return g; };
+        for (const modo of h.modos) {
+          const hm = { ...h, efecto: modo, texto: `${h.coste}: ${modo}` };
+          delete hm.modos;
+          if (RE_DOBLAR_PERM.test(modo)) {
+            const objs = conContadores();
+            if (!objs.length) ops.push({ id: `h${k}sin`, grupo: grp(), titulo: `Activar: ${esc(hm.texto)}`, sub: 'No hay permanentes con contadores para elegir como objetivo (CR 115.1)', fn: () => {} });
+            for (const t of objs) {
+              const ht = { ...hm, objetivoId: t.id };
+              const doble = resumenContadores({ ...t, cont: Object.fromEntries(Object.entries({ ...(lealtadDe(t) != null ? { [LEALTAD]: lealtadDe(t) } : {}), ...contadoresDe(t) }).map(([a, n]) => [a, n * 2])) });
+              ops.push({ id: `h${k}d${t.id}`, grupo: grp(), titulo: `Activar ${esc(h.coste)}: doblar los contadores de ${esc(t.name)}`, pri: true,
+                v: probar(() => activarHabilidad(p, libreDe().id, ht)), fn: () => activarHabilidad(p, libreDe().id, ht),
+                sub: `${esc(resumenContadores(t))} → ${esc(doble)} al resolverse (CR 701.10e)` });
+            }
+          } else ops.push({ id: `h${k}m${h.modos.indexOf(modo)}`, grupo: grp(), titulo: `Activar: ${esc(hm.texto.length > 90 ? hm.texto.slice(0, 88) + '…' : hm.texto)}`,
+            v: probar(() => activarHabilidad(p, libreDe().id, hm)), fn: () => activarHabilidad(p, libreDe().id, hm) });
+        }
+        return;
+      }
       const v = probar(() => activarHabilidad(p, libreDe().id, h));
       const corto = esc(h.texto.length > 90 ? h.texto.slice(0, 88) + '…' : h.texto);
       const grupo = k === 0 ? 'Habilidades' : '';
@@ -717,9 +762,11 @@ function abrirPermanente(ids) {
         return;
       }
       const conImp = h.tipo === 'mana' ? manaConImpronta(libreDe(), h.efecto) : null;
+      const nL = costeLealtad(h), lAhora = lealtadDe(libreDe());
+      const subLealtad = nL != null && lAhora != null ? `Lealtad ${lAhora} → ${lAhora + nL}${/^add\b/i.test(h.efecto) ? ' · usa la pila y gasta la habilidad de lealtad del turno (CR 605.1a)' : ''}` : '';
       ops.push({ id: 'h' + k, grupo, titulo: `${h.tipo === 'mana' ? 'Maná: ' : h.tipo === 'loyalty' ? 'Lealtad: ' : 'Activar: '}${corto}`,
         v, fn: () => activarHabilidad(p, libreDe().id, h),
-        sub: conImp ? `Con ${esc(libreDe().imprint)} exiliada agrega ${manaHTML('{' + conImp.split('').join('}{') + '}')} (CR 607.2a)` : subCond || (h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '') });
+        sub: conImp ? `Con ${esc(libreDe().imprint)} exiliada agrega ${manaHTML('{' + conImp.split('').join('}{') + '}')} (CR 607.2a)` : subLealtad || subCond || (h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '') });
       const enderezados = vivos.filter(x => !x.tapped);
       if (h.tipo === 'mana' && h.gira && enderezados.length > 1 && (manaQueAgrega(h.efecto) || opsMana.length === 1) && !manaDelCoste(h.coste))
         ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${enderezados.map(x => manaConImpronta(x, h.efecto) || manaQueAgrega(h.efecto) || opsMana[0]).join('')} a la reserva`,
@@ -728,6 +775,7 @@ function abrirPermanente(ids) {
     // estado
     const girados = vivos.filter(x => x.tapped).length;
     ops.push({ id: 'gir', grupo: 'Ajustes del tablero', titulo: q1.tapped ? 'Enderezar' : 'Girar', fn: () => girar(q1.id) });
+    ops.push({ id: 'cont', titulo: resumenContadores(q1) ? `Contadores: ${esc(resumenContadores(q1))}` : 'Contadores', sub: 'Poner o quitar a mano (daño a un planeswalker, efectos que Playmat no lee)', cerrar: false, fn: () => abrirContadoresPerm(q1.id) });
     if (n > 1) ops.push({ id: 'girN', titulo: girados === n ? `Enderezar las ${n}` : `Girar las ${n}`, fn: () => vivos.forEach(x => girar(x.id, girados !== n)) });
     if (q1.sick && criatura) ops.push({ id: 'mareo', titulo: 'Quitar el mareo de invocación', sub: 'Si ya estaba desde el inicio de tu turno (CR 302.6)', fn: () => vivos.forEach(x => { x.sick = false; }) });
     // cambios de zona
@@ -742,7 +790,7 @@ function abrirPermanente(ids) {
     if (fmt().cmd && S.commander[p] && norm(S.commander[p]) === norm(q1.name))
       ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
     ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); } });
-    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? 'con mareo' : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', q1.tipo ? `tipo ${q1.tipo}` : '', `controla ${pname(p)}`].filter(Boolean).join(' · ');
+    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? 'con mareo' : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', q1.tipo ? `tipo ${q1.tipo}` : '', resumenContadores(q1), `controla ${pname(p)}`].filter(Boolean).join(' · ');
     pintarConOpciones(cuerpo, c, q1.name, ops, { arriba: `<div class="chica muted" style="margin-bottom:8px">${esc(estado)}</div>` });
   }, { nueva: true });
 }

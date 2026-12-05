@@ -207,6 +207,9 @@ main { min-height: 0; overflow: hidden; }
 .bd.at { top: 4px; left: 4px; background: var(--err); color: #fff; font-size: 10.5px; }
 .bd.bl { top: 4px; left: 4px; background: var(--info); color: #08121f; font-size: 10.5px; }
 .bd.im { bottom: 4px; left: 4px; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; background: #0b1412e6; color: var(--oro); border: 1px solid var(--oro); font-size: 10px; font-weight: 600; }
+.bd.ct { bottom: 4px; right: 4px; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; background: #0b1412e6; color: var(--oro2); border: 1px solid var(--oro); font-size: 12px; font-weight: 700; }
+.ct-fila { align-items: center; gap: 8px; margin-bottom: 6px; }
+.ct-n { min-width: 2.2em; text-align: center; font-size: 18px; }
 .bd.im.pend { background: var(--oro); color: var(--oro-tx); animation: latido 1.4s ease-in-out infinite; }
 @keyframes latido { 50% { opacity: .55; } }
 .girada .bd.im .largo { display: none; }

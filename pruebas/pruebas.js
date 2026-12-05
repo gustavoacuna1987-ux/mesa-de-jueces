@@ -514,6 +514,59 @@ prueba('«When you cast this spell»: Kozilek roba 4 al lanzarlo; Mutated Cultis
   igual(rebajasDeCoste('you', cardByName('Sol Ring')), [], 'la rebaja era solo para el próximo hechizo');
 });
 
+/* ---------- contadores, lealtad (CR 306.5b, 606) y doblar contadores (CR 701.10e) ---------- */
+const habDe = (q, f) => habilidadesActivadas(q.card).find(f);
+prueba('Ugin, Eye of the Storms entra con 7 de lealtad; −11 no se puede con 7 (CR 306.5b, 606.6)', () => {
+  mesaConBiblioteca([]);
+  const u = agregarAlCampo('you', 'Ugin, Eye of the Storms');
+  igual(lealtadDe(u), 7);
+  const e = activarHabilidad('you', u.id, habDe(u, h => /11/.test(h.coste)));
+  igual(e.lvl, 'err'); igual(e.findings[0].rule, '606.6');
+  igual(lealtadDe(u), 7, 'no paga nada'); igual(S.stack.length, 0);
+});
+prueba('Aetheric Amplifier dobla la lealtad de Ugin (7 → 14) y ahí sí se puede −11: queda con 3 (CR 701.10e, 606.4)', () => {
+  mesaConBiblioteca([]);
+  const u = agregarAlCampo('you', 'Ugin, Eye of the Storms'), a = agregarAlCampo('you', 'Aetheric Amplifier');
+  const h = habDe(a, x => x.modos);
+  igual(h.modos.length, 2, 'dos modos');
+  const doblar = { ...h, efecto: h.modos[0], objetivoId: u.id };
+  activarHabilidad('you', a.id, doblar);
+  cierto(a.tapped, 'se gira'); igual(S.stack.length, 1); igual(S.stack[0].targets, 'Ugin, Eye of the Storms');
+  S.passes = passesNeeded(); const r = actResolve();
+  igual(lealtadDe(u), 14); cierto(r.findings.some(x => x.rule === '701.10e'));
+  const e = activarHabilidad('you', u.id, habDe(u, x => /11/.test(x.coste)));
+  cierto(e.lvl !== 'err', 'ahora alcanza'); igual(lealtadDe(u), 3, 'paga 11 al activar');
+  igual(S.stack.length, 1, 'la habilidad queda en la pila');
+});
+prueba('El 0 de Ugin agrega {C}{C}{C} al resolverse y gasta la habilidad de lealtad del turno (CR 605.1a, 606.3)', () => {
+  mesaConBiblioteca([]);
+  const u = agregarAlCampo('you', 'Ugin, Eye of the Storms');
+  const e = activarHabilidad('you', u.id, habDe(u, h => h.coste === '0'));
+  cierto(e.findings.some(x => x.rule === '605.1a'), 'avisa que no es de maná');
+  igual(S.pool.you, '', 'todavía no hay maná'); igual(S.stack.length, 1, 'usa la pila');
+  S.passes = passesNeeded(); actResolve();
+  igual(S.pool.you, 'CCC');
+  fijarContador(u, LEALTAD, 14);
+  igual(activarHabilidad('you', u.id, habDe(u, h => /11/.test(h.coste))).lvl, 'err', 'ya usó su habilidad de lealtad este turno');
+});
+prueba('Con 0 de lealtad el planeswalker va al cementerio; doblar también sirve para +1/+1 (CR 704.5i, 701.10e)', () => {
+  mesaConBiblioteca([]);
+  const u = agregarAlCampo('you', 'Ugin, Eye of the Storms');
+  fijarContador(u, LEALTAD, 11);
+  activarHabilidad('you', u.id, habDe(u, h => /11/.test(h.coste)));
+  igual(S.bf.you.length, 0, 'sale del campo'); igual(S.gy.you, ['Ugin, Eye of the Storms']); igual(S.stack.length, 1, 'la habilidad se resuelve igual');
+  mesaConBiblioteca([]);
+  const m = agregarAlCampo('you', 'Matter Reshaper'), a = agregarAlCampo('you', 'Aetheric Amplifier');
+  ajustarContador(m.id, '+1/+1', 1); ajustarContador(m.id, '+1/+1', 1);
+  const h = habDe(a, x => x.modos);
+  activarHabilidad('you', a.id, { ...h, efecto: h.modos[0], objetivoId: m.id });
+  S.passes = passesNeeded(); actResolve();
+  igual(contadoresDe(m)['+1/+1'], 4);
+  const u2 = agregarAlCampo('you', 'Ugin, Eye of the Storms');
+  ajustarContador(u2.id, LEALTAD, -7);
+  cierto(!S.bf.you.includes(u2), 'el ajuste a mano a 0 también lo manda al cementerio');
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {
