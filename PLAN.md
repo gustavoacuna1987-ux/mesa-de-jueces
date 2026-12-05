@@ -132,7 +132,7 @@ T maná en el turno T; Sol Ring sube el promedio; la simulación con semilla fij
 - **Pendiente de consultar:** renombrar el repositorio cambiaría la dirección web (`…/mesa-de-jueces/`). Los datos
   guardados en el navegador siguen con las claves `mdj.*` para no perder mazos.
 
-## Propuesta: pulir el motor por familias, no carta por carta (05-12-2026, sin aprobar)
+## Pulir el motor por familias, no carta por carta (aprobado el 05-12-2026; paso 1 hecho)
 
 El dueño vio que Titans' Vanguard no hacía nada al lanzarla ni al atacar, y pidió dejar de arreglar interacciones
 sueltas y pulir el motor entendiendo cómo funciona Magic. Se midió qué entiende Playmat del mazo de Ulalek:
@@ -153,9 +153,11 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
 - No se calcula el daño de combate, ni Annihilator, ni la arrolladora (trample).
 
 ### Cómo se haría (cada paso se puede usar al terminarlo)
-1. **Nunca en silencio, y un mapa de lo que entiende.** Toda habilidad que Playmat no sabe hacer avisa al resolverse
+1. [x] **Nunca en silencio, y un mapa de lo que entiende.** Toda habilidad que Playmat no sabe hacer avisa al resolverse
    («hazlo a mano») y ofrece el ajuste a mano. En Mazos, «Qué entiende Playmat de este mazo»: cada carta con ✓,
    parcial o a mano. El mismo mapa es una prueba automática: si un cambio rompe algo, baja la cuenta.
+   Hecho (`web/js/cobertura.js`): al resolverse avisa lo que no sabe hacer (CR 608.2) y al entrar lo que no aplica
+   solo. Línea base del mazo de Ulalek: 144 de 231 habilidades solas, 8 a medias, 79 a mano.
 2. **Características vivas (capas, CR 613).** Una sola función calcula cómo está cada permanente ahora: poder y
    resistencia (impreso + contadores + «+2/+2» de otras cartas), habilidades que le dan (arrolladora de Garruk's
    Uprising, maná de Path of Annihilation), tipos y colores (Imprisoned in the Moon, el tipo elegido de Roaming

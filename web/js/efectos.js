@@ -59,11 +59,12 @@ function effectSource(obj) {
 }
 
 function applyEffects(obj) {
-  if (typeof efectosEspeciales === 'function') { const fx = efectosEspeciales(obj); if (fx) return fx; }   // dinamicas.js
+  const falta = typeof avisoNoEntiende === 'function' ? avisoNoEntiende(obj) : [];   // nunca en silencio (cobertura.js)
+  if (typeof efectosEspeciales === 'function') { const fx = efectosEspeciales(obj); if (fx) return fx.concat(falta); }   // dinamicas.js
   const src = effectSource(obj);
   const acts = parseEffects(src);
   const f = [];
-  if (!acts.length) return f;
+  if (!acts.length) return falta;
   const ctrl = obj.ctrl, opps = seatList().filter(s => s !== ctrl);
   const born = [];
 
@@ -93,6 +94,6 @@ function applyEffects(obj) {
   }
   // las fichas entran a la vez: se disparan los "entra" ya con todas en mesa (CR 603.6)
   for (const q of born) fireTriggers({ type: 'etb', perm: q, ctrl }, null);
-  return f;
+  return f.concat(falta);
 }
 

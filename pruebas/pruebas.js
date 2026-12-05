@@ -651,6 +651,52 @@ prueba("Garruk's Uprising: roba cuando entra una criatura tuya de poder 4 o más
   igual(valorDePerm(m, 'power'), 4, 'los contadores +1/+1 suben el poder');
 });
 
+/* ---------- nunca en silencio: qué entiende Playmat de cada carta (cobertura.js) ---------- */
+const estados = n => coberturaCarta(cardByName(n)).map(h => h.tipo[0] + ':' + h.estado);
+prueba('Qué entiende: Titans\' Vanguard no sabe poner contadores; Garruk\'s Uprising sí roba pero no aplica la arrolladora', () => {
+  const tv = coberturaCarta(cardByName("Titans' Vanguard"));
+  const d = tv.find(h => h.tipo === 'disparo');
+  igual(d.estado, 'no'); cierto(/\+1\/\+1 counter/.test(d.motivo), d.motivo);
+  igual(tv.find(h => h.texto === 'Trample').estado, 'no');
+  igual(estados("Garruk's Uprising"), ['d:si', 'e:no', 'd:si']);
+  igual(estados('Sol Ring'), ['a:si']);
+  igual(estados('Ugin, Eye of the Storms').slice(2), ['a:si', 'a:si', 'a:si'], '+2, 0 y −11');
+});
+prueba('Qué entiende: palabras clave separadas, momentos que no detecta y restos que no cuentan', () => {
+  igual(coberturaCarta(cardByName('Sire of Seven Deaths')).filter(h => h.tipo === 'clave').length, 7, 'reach, first strike, vigilance, menace, trample, lifelink, ward');
+  const tw = coberturaCarta(cardByName('Twins of Discord')).find(h => h.tipo === 'disparo');
+  igual(tw.estado, 'no'); cierto(/no detecta/i.test(tw.motivo));
+  igual(estados('Mutated Cultist'), ['c:si', 'd:si', 'c:no'], 'sin el resto «this way.»');
+  igual(estados('Awakening Zone'), ['d:si'], 'lo que tiene la ficha no es una instrucción');
+  igual(coberturaCarta(cardByName('Emrakul, the Promised End')).find(h => /protection/.test(h.texto)).estado, 'parcial');
+});
+prueba('Qué entiende: una muestra fija de cartas no baja de lo que hoy hace solo', () => {
+  const muestra = ["Titans' Vanguard", "Garruk's Uprising", 'Sol Ring', 'Ugin, Eye of the Storms', 'Mutated Cultist', 'Sire of Seven Deaths', 'Twins of Discord',
+    'Emrakul, the Promised End', 'Awakening Zone', 'Ulalek, Fused Atrocity', 'Echoes of Eternity', 'Glaring Fleshraker', 'Kozilek, Butcher of Truth',
+    'Eldrazi Temple', 'Temple of Malady', 'Matter Reshaper', 'Ugin, the Ineffable', 'All Is Dust'];
+  const r = coberturaMazo({ cmd: [], main: muestra.map(n => ({ qty: 1, card: cardByName(n) })) });
+  igual(r.total, 49, 'habilidades en la muestra');
+  cierto(r.si >= 28, `lo hace solo: ${r.si} (antes 28)`);
+});
+prueba('Nunca en silencio: al resolver avisa lo que no sabe hacer, y al entrar lo que no aplica solo (CR 608.2)', () => {
+  mesaConBiblioteca(['Wastes', 'Swamp', 'Forest']);
+  S.hand.you = ["Titans' Vanguard"]; S.pool.you = 'CCCRG';
+  lanzarDesdeMano('you', "Titans' Vanguard"); S.passes = passesNeeded();
+  const entra = actResolve();
+  cierto(entra.findings.some(x => /no aplica solo: «Trample»/.test(x.msg)), 'avisa la arrolladora al entrar');
+  const v = S.bf.you.find(q => q.name === "Titans' Vanguard"); v.sick = false;
+  S.step = STEPS.findIndex(x => x.k === 'attack'); actAttack([v.id]);
+  S.passes = passesNeeded(); const r = actResolve();
+  const w = r.findings.find(x => x.rule === '608.2');
+  cierto(w && w.lvl === 'warn' && /\+1\/\+1 counter on each colorless creature you control»/.test(w.msg), r.findings.map(x => x.msg).join(' | '));
+  mesaConBiblioteca(['Wastes', 'Swamp']);
+  agregarAlCampo('you', 'Kozilek, Butcher of Truth');
+  const g = agregarAlCampo('you', "Garruk's Uprising"); fireTriggers({ type: 'etb', perm: g, ctrl: 'you' }, null);
+  S.passes = passesNeeded(); const r2 = actResolve();
+  cierto(!r2.findings.some(x => x.rule === '608.2'), 'lo que sí sabe hacer no avisa');
+  igual(S.hand.you.length, 1);
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

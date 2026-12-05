@@ -541,3 +541,15 @@ td.calor.fuerte { color: var(--oro-tx); font-weight: 650; }
 .pila-z .gr { font-style: normal; font-size: 11px; color: var(--oro2); border: 1px solid #6b5a24; border-radius: 6px; padding: 0 4px; margin-left: 2px; }
 .busca-res .it.elegida .carta { outline: 2px solid var(--oro2); outline-offset: 2px; border-radius: 6px; }
 .oro { color: var(--oro2); }
+
+/* qué entiende Playmat (vista Mazos) */
+.cob-barra { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 8px; background: var(--sup); }
+.cob-barra i { display: block; height: 100%; }
+.cob-barra i.si { background: var(--ok); } .cob-barra i.parcial { background: var(--warn); } .cob-barra i.no { background: var(--err); }
+.cob-ley { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 13px; color: var(--tx2); }
+.cob-ley b { color: var(--tx); }
+.cob-carta { border-top: 1px solid var(--linea2); padding: 10px 0 4px; }
+.cob-nom { font-weight: 600; cursor: pointer; margin-bottom: 4px; }
+.cob-fila { display: grid; grid-template-columns: 22px 1fr; gap: 6px; padding: 4px 0; font-size: 13.5px; line-height: 1.35; }
+.cob-fila .ic { text-align: center; }
+.cob-fila.si .ic { color: var(--ok); } .cob-fila.parcial .ic { color: var(--warn); } .cob-fila.no .ic { color: var(--err); }

@@ -1277,6 +1277,7 @@ function renderDetalleMazo() {
     ${a.ilegales.length ? `<div class="find err"><span class="s">✕</span>No legales en ${esc(a.F0.n)}: ${esc(a.ilegales.map(c => c.n).join(', '))}</div>` : ''}
     ${!probl && m.formato !== 'any' ? `<div class="find ok"><span class="s">✓</span>Construcción válida para ${esc(a.F0.n)}</div>` : ''}
     ${leido.bad.length ? `<div class="find warn"><span class="s">!</span>No reconocidas: ${esc(leido.bad.map(b => b.name).join(' · '))}<span class="why">Revisa que el nombre esté en inglés tal como en la carta.</span></div>` : ''}
+    ${htmlCobertura(leido)}
     <h3>Curva de maná (sin tierras)</h3>
     <div class="curva">${Object.keys(a.curva).map(k => `<div class="b"><em>${a.curva[k] || ''}</em><i style="height:${(a.curva[k] / max) * 100}%"></i><b>${k == 7 ? '7+' : k}</b></div>`).join('')}</div>
     <h3>Lista · toca una carta para ver sus reglas</h3>
@@ -1284,6 +1285,34 @@ function renderDetalleMazo() {
     ${leido.side.length ? `<h3>Banquillo</h3><div class="lista-mazo">${leido.side.map(x => `<div data-carta-nombre="${esc(x.card.n)}"><b>${x.qty}</b><span>${esc(x.card.n)}</span>${manaHTML(x.card.mc)}</div>`).join('')}</div>` : ''}
   </div>`;
   box.querySelector('#dmFmt').onchange = e => { m.formato = e.target.value; guardarMazos(); renderMazos(); };
+  const bc = box.querySelector('#verCobertura'); if (bc) bc.onclick = () => abrirCobertura(m.id);
+}
+/* ---------- qué entiende Playmat de un mazo (cobertura.js) ---------- */
+const COB_ICONO = { si: '✓', parcial: '◐', no: '✋' };
+const COB_TIPO = { disparo: 'Disparada', activada: 'Activada', hechizo: 'Al resolverse', 'estática': 'Estática', clave: 'Palabra clave' };
+function htmlCobertura(leido) {
+  const r = coberturaMazo(leido);
+  if (!r.total) return '';
+  const pc = n => `${(n / r.total) * 100}%`;
+  return `<h3>Qué entiende Playmat</h3>
+    <div class="cob-barra" role="img" aria-label="${r.si} solas, ${r.parcial} a medias, ${r.no} a mano"><i class="si" style="width:${pc(r.si)}"></i><i class="parcial" style="width:${pc(r.parcial)}"></i><i class="no" style="width:${pc(r.no)}"></i></div>
+    <div class="cob-ley"><span><b>${r.si}</b> lo hace solo</span><span><b>${r.parcial}</b> a medias</span><span><b>${r.no}</b> a mano</span><span class="muted">de ${r.total} habilidades</span></div>
+    <p class="chica muted" style="margin:6px 0 0">Lo que no hace solo te lo avisa en la bitácora cuando pasa, para que lo hagas en la mesa.</p>
+    <div class="fila" style="margin-top:8px"><button class="btn sec chico" id="verCobertura">Ver carta por carta</button></div>`;
+}
+function abrirCobertura(id) {
+  const m = mazoPorId(id); if (!m) return;
+  let todo = false;
+  abrirHoja(`Qué entiende Playmat · ${esc(m.nombre)}`, cuerpo => {
+    const r = coberturaMazo(leerMazo(m.texto));
+    const cartas = r.cartas.filter(c => todo || c.habs.some(h => h.estado !== 'si'));
+    cuerpo.innerHTML = `<p class="chica" style="margin:0 0 8px">${COB_ICONO.si} lo hace solo · ${COB_ICONO.parcial} a medias · ${COB_ICONO.no} a mano. Las habilidades van en inglés, como en la carta. Toca el nombre para ver la carta.</p>
+      <label class="chica"><input type="checkbox" id="cobTodo" ${todo ? 'checked' : ''}> Mostrar también lo que hace solo</label>
+      ${cartas.map(c => `<div class="cob-carta"><div class="cob-nom" data-carta-nombre="${esc(c.card.n)}">${esc(c.card.n)}</div>
+        ${c.habs.filter(h => todo || h.estado !== 'si').map(h => `<div class="cob-fila ${h.estado}"><span class="ic" aria-label="${{ si: 'lo hace solo', parcial: 'a medias', no: 'a mano' }[h.estado]}">${COB_ICONO[h.estado]}</span>
+          <div><div><span class="chip">${COB_TIPO[h.tipo] || h.tipo}</span> ${esc(h.texto.length > 160 ? h.texto.slice(0, 158) + '…' : h.texto)}</div>${h.motivo ? `<div class="chica muted">${esc(h.motivo)}</div>` : ''}</div></div>`).join('')}</div>`).join('') || '<div class="vacio">Playmat hace solo todas las habilidades de este mazo.</div>'}`;
+    cuerpo.querySelector('#cobTodo').onchange = e => { todo = e.target.checked; repintarHoja(); };
+  }, { nueva: true });
 }
 function vistaPreviaImport() {
   const t = $('#mzTexto').value;
