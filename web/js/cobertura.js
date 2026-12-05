@@ -70,7 +70,8 @@ function momentoDe(cond) {
 
 /* ---------- habilidades estáticas y palabras clave ---------- */
 const CLAVE_SI = ['devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash', 'equip', 'enchant',
-  'annihilator', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'indestructible'];   // paso 4: combate.js
+  'annihilator', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'indestructible',   // paso 4: combate.js
+  'kicker'];   // paso 5: lanzar.js
 const CLAVE_AVISA = ['hexproof', 'shroud', 'ward', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
 const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];
@@ -109,7 +110,8 @@ function coberturaCarta(card) {
     const cl = /^(whenever|when|at the beginning of)\b/i.test(sinNombre) ? splitClause(par) : null;
     if (cl) {
       const mo = momentoDe(cl.cond);
-      const ef = queNoEntiende(cl.effect);
+      const ck = typeof condicionKicker === 'function' && /^when you cast this spell$/i.test(cl.cond.trim()) ? condicionKicker(cl.effect) : null;   // lanzar.js
+      const ef = queNoEntiende(ck ? ck.resto : cl.effect);
       let estado;
       if (!mo.ok) estado = 'no';
       else if (ef.faltan.length) estado = ef.faltan.length < oracionesDe(cl.effect).length ? 'parcial' : 'no';
@@ -131,6 +133,13 @@ function coberturaCarta(card) {
         const estado = !faltan.length ? (r.some(x => x.parcial) ? 'parcial' : 'si') : faltan.length < todas ? 'parcial' : 'no';
         out.push({ tipo: 'activada', texto: par, estado, motivo: faltan.length ? `No sabe hacer: «${faltan.join(' ')}»` : r.some(x => x.parcial) ? 'Una parte se anota a mano' : '', modos: !!h.modos });
       }
+      continue;
+    }
+    const modal = esHechizo && typeof modosDeHechizo === 'function' && RE_MODOS_HECHIZO.test(par) ? modosDeHechizo(card) : null;   // lanzar.js
+    if (modal) {   // «Choose three.» + viñetas: una sola habilidad, como las activadas con modos
+      const r = modal.opciones.map(e => queNoEntiende(e, { kind: 'spell' }));
+      const faltan = r.flatMap(x => x.faltan), todas = modal.opciones.flatMap(oracionesDe).length;
+      out.push({ tipo: 'hechizo', texto: par, estado: !faltan.length ? 'si' : faltan.length < todas ? 'parcial' : 'no', motivo: faltan.length ? `No sabe hacer: «${faltan.join(' ')}»` : '', modos: true });
       continue;
     }
     if (esHechizo && !RE_LINEA_CLAVE.test(par)) {
@@ -182,7 +191,8 @@ function avisoNoEntiende(o) {
   let ef, kind;
   if (o.kind === 'trigger' || o.kind === 'ability') { ef = o.effect || ''; kind = o.kind; }
   else if (o.kind === 'spell' && o.card && /\b(instant|sorcery)\b/i.test(o.card.tl || '')) {
-    ef = paragraphs(o.card).filter(p => !/^(whenever|when|at the beginning of)\b/i.test(p) && !RE_LINEA_CLAVE.test(p)).join(' ');
+    const modos = typeof textoDeModos === 'function' ? textoDeModos(o) : null;   // solo los modos elegidos (lanzar.js)
+    ef = modos != null ? modos.replace(/\n/g, ' ') : paragraphs(o.card).filter(p => !/^(whenever|when|at the beginning of)\b/i.test(p) && !RE_LINEA_CLAVE.test(p)).join(' ');
     kind = 'spell';
   } else return [];
   if (typeof cumpleSiIntermedio === 'function' && cumpleSiIntermedio(o.ctrl, ef) === false) return [];   // no hace nada (CR 603.4)

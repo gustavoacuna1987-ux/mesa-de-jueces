@@ -1,0 +1,73 @@
+/* =========================================================================
+   MODOS Y KICKER AL LANZAR (paso 5 de PLAN.md)
+   - Modos de un hechizo: se eligen al lanzarlo, antes que los objetivos (CR 601.2b, 700.2).
+   - Kicker: coste adicional opcional (CR 702.33); los disparos «if it was kicked» son una
+     condición «si» intermedia (CR 603.4): sin el kicker pagado ni se disparan.
+   ========================================================================= */
+
+/* ---------- modos ---------- */
+const RE_MODOS_HECHIZO = /^choose (one|two|three|four|one or both|one or more|any number)\b/i;
+const RE_MISMO_MODO = /you may choose the same mode more than once/i;
+const CANTIDAD_MODOS = { one: [1, 1], two: [2, 2], three: [3, 3], four: [4, 4], 'one or both': [1, 2] };
+/** Modos de un instantáneo o conjuro: { min, max, repetir, linea, opciones: [texto] } o null. */
+function modosDeHechizo(card) {
+  if (!card || (!isType(card, 'instant') && !isType(card, 'sorcery'))) return null;
+  const pars = paragraphs(card);
+  const i = pars.findIndex(p => RE_MODOS_HECHIZO.test(p));
+  if (i < 0) return null;
+  const opciones = [];
+  for (let j = i + 1; j < pars.length && /^[•●▪]/.test(pars[j]); j++) opciones.push(pars[j].replace(/^[•●▪]\s*/, ''));
+  if (!opciones.length) return null;
+  const palabra = pars[i].match(RE_MODOS_HECHIZO)[1].toLowerCase();
+  const repetir = RE_MISMO_MODO.test(pars[i]);
+  const [min, max] = CANTIDAD_MODOS[palabra] || (palabra === 'one or more' ? [1, opciones.length] : [0, opciones.length]);
+  return { min, max: repetir ? max : Math.min(max, opciones.length), repetir, linea: pars[i], opciones };
+}
+/** ¿Falta elegir los modos de un hechizo en la pila? */
+const faltanModos = o => !!o && o.kind === 'spell' && !o.modos && !o.modosMano && !!modosDeHechizo(o.card);
+/** Texto que resuelve un hechizo con modos: los elegidos, en el orden impreso (CR 700.2a). */
+function textoDeModos(o) {
+  const m = modosDeHechizo(o.card);
+  if (!m || !o.modos) return null;
+  return o.modos.slice().sort((a, b) => a - b).map(k => m.opciones[k]).filter(Boolean).join('\n');
+}
+/** Elige los modos (índices en las viñetas; con «el mismo más de una vez» se pueden repetir). */
+function elegirModos(stackId, indices) {
+  const o = S.stack.find(x => x.id === stackId);
+  if (!o) return push('Elegir modos', 'err', [F('err', 'Ese hechizo ya no está en la pila', '601.2b')]);
+  const m = modosDeHechizo(o.card);
+  if (!m) return push('Elegir modos', 'err', [F('err', `${o.name} no tiene modos`, '700.2')]);
+  const f = [];
+  if (indices.length < m.min || indices.length > m.max) f.push(F('err', `Hay que elegir ${m.min === m.max ? m.min : `entre ${m.min} y ${m.max}`} (elegiste ${indices.length})`, '700.2'));
+  if (!m.repetir && new Set(indices).size !== indices.length) f.push(F('err', 'No se puede elegir el mismo modo dos veces: la carta no lo permite', '700.2d'));
+  if (f.length) return push(`${o.name}: modos`, 'err', f);
+  o.modos = indices.slice();
+  const cuenta = {};
+  indices.forEach(k => { cuenta[k] = (cuenta[k] || 0) + 1; });
+  f.push(F('ok', Object.keys(cuenta).sort((a, b) => a - b).map(k => `${cuenta[k] > 1 ? cuenta[k] + '× ' : ''}«${m.opciones[k]}»`).join(' · '), '601.2b', 'Los modos se eligen al lanzar, antes que los objetivos; no se pueden cambiar después.'));
+  if (m.repetir && Object.values(cuenta).some(n => n > 1)) f.push(F('note', 'Un modo elegido dos veces se hace dos veces, cada uno con su propio objetivo', '700.2d'));
+  return push(`${o.name}: modos elegidos`, 'ok', f);
+}
+/** «Los elijo en la mesa»: Playmat no hará los modos. */
+function modosAMano(stackId) {
+  const o = S.stack.find(x => x.id === stackId);
+  if (!o) return null;
+  o.modosMano = true;
+  return push(`${o.name}: modos a mano`, 'note', [F('note', 'Los modos se eligen en la mesa; Playmat no hará el efecto: hazlo tú', '601.2b')]);
+}
+
+/* ---------- kicker ---------- */
+/** «Kicker {G} and/or {1}{U}» → ['{G}', '{1}{U}'] (Multikicker no cuenta). */
+function costesKicker(card) {
+  const m = card && fullText(card).match(/^Kicker ((?:\{[^}]+\})+)(?: and\/or ((?:\{[^}]+\})+))?/im);
+  return m ? [m[1], m[2]].filter(Boolean) : [];
+}
+/** «if it was kicked [with its {G} kicker], X» → { coste: '{G}' | null, resto: 'X' }. */
+const RE_SI_PATEADO = /^if it was kicked(?: with its ((?:\{[^}]+\})+) kicker)?, (.+)$/i;
+function condicionKicker(efecto) {
+  const m = String(efecto || '').trim().match(RE_SI_PATEADO);
+  return m ? { coste: m[1] || null, resto: m[2].charAt(0).toUpperCase() + m[2].slice(1) } : null;
+}
+const kickerPagado = (pagados, coste) => (coste ? (pagados || []).some(c => norm(c) === norm(coste)) : (pagados || []).length > 0);
+/** Texto corto para la hoja: «con kicker {G}», «con los dos kickers». */
+const textoKicker = ks => (ks.length > 1 ? 'con los dos kickers' : `con kicker ${ks[0]}`);

@@ -1143,6 +1143,76 @@ prueba('Combate en mesa de 4: cada atacante elige a quién ataca y el daño va a
   igual(S.life.opp, v1 - poderDe(a)); igual(S.life.opp2, v2 - poderDe(b));
 });
 
+/* ---------- modos y kicker al lanzar (paso 5: lanzar.js, CR 601.2b, 700.2, 702.33) ---------- */
+prueba('Eldrazi Confluence: al lanzarla se eligen tres modos (se pueden repetir), luego los objetivos de cada uno, y se hacen en orden (CR 601.2b, 700.2d)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const crusher = agregarAlCampo('opp', "Ulamog's Crusher");
+  S.hand.you = ['Eldrazi Confluence']; S.pool.you = 'CCCC';
+  const e = lanzarDesdeMano('you', 'Eldrazi Confluence');
+  cierto(e.lvl !== 'err', e.findings.map(x => x.msg).join(' | '));
+  const o = S.stack[S.stack.length - 1];
+  cierto(faltanModos(o), 'faltan los modos');
+  igual(siguienteDecision().tipo, 'modos', 'primero los modos, después los objetivos');
+  cierto(!faltanObjetivos(o), 'los objetivos esperan a los modos');
+  igual(elegirModos(o.id, [0, 2]).lvl, 'err', 'son tres');
+  elegirModos(o.id, [0, 2, 0]);
+  igual(o.modos, [0, 2, 0]);
+  const specs = objetivosPedidos(o);
+  igual(specs.length, 2, 'el +3/−3 elegido dos veces pide dos objetivos');
+  igual(siguienteDecision().tipo, 'objetivos');
+  const c = candidatosObjetivo(o, specs[0]).find(x => x.id === crusher.id);
+  elegirObjetivos(o.id, [[c], [c]]);
+  S.passes = passesNeeded(); const res = actResolve();
+  cierto(!res.findings.some(x => x.rule === '608.2' && x.lvl === 'warn'), 'no avisa «no sabe hacer» por los modos que no elegiste: ' + res.findings.map(x => x.msg).join(' | '));
+  igual(ptVivo(crusher), '14/2', '+3/−3 dos veces');
+  cierto(S.bf.you.some(q => /Scion/.test(q.name)), 'crea la ficha de Eldrazi Scion');
+  cierto(S.gy.you.includes('Eldrazi Confluence'));
+});
+prueba('Modos a mano: «Los elijo en la mesa» deja el hechizo como antes', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Eldrazi Confluence']; S.pool.you = 'CCCC';
+  lanzarDesdeMano('you', 'Eldrazi Confluence');
+  const o = S.stack[S.stack.length - 1];
+  modosAMano(o.id);
+  cierto(!faltanModos(o) && !siguienteDecision(), 'no vuelve a preguntar');
+});
+prueba('Sowing Mycospawn: sin kicker solo busca la tierra; con kicker {1}{C} también exilia una tierra y cobra el kicker (CR 702.33a, 603.4)', () => {
+  mesaConBiblioteca(['Wastes', 'Forest']);
+  S.hand.you = ['Sowing Mycospawn']; S.pool.you = 'CCCG';
+  const e = lanzarDesdeMano('you', 'Sowing Mycospawn');
+  igual(S.stack.filter(o => o.kind === 'trigger').length, 1, 'solo el de buscar');
+  cierto(e.findings.some(x => x.rule === '603.4' && /kicker/.test(x.msg)), 'avisa que el de exiliar no se dispara');
+  mesaConBiblioteca(['Wastes', 'Forest']);
+  S.hand.you = ['Sowing Mycospawn']; S.pool.you = 'CCCGCC';
+  const e2 = lanzarDesdeMano('you', 'Sowing Mycospawn', { kicker: ['{1}{C}'] });
+  cierto(e2.findings.some(x => x.rule === '702.33a' && x.lvl === 'ok'));
+  igual(S.pool.you, '', 'pagó {3}{G} y {1}{C}');
+  const disp = S.stack.filter(o => o.kind === 'trigger');
+  igual(disp.length, 2);
+  cierto(disp.some(o => o.effect === 'Exile target land.'), 'el disparo con kicker queda sin la condición');
+  igual(S.stack.find(o => o.kind === 'spell').kicker, ['{1}{C}']);
+});
+prueba('Wastescape Battlemage: kicker {G} y/o {1}{U}, cada disparo con su kicker; un kicker que no tiene es error', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Wastescape Battlemage']; S.pool.you = 'CCG';
+  lanzarDesdeMano('you', 'Wastescape Battlemage', { kicker: ['{G}'] });
+  igual(S.stack.filter(o => o.kind === 'trigger').map(o => o.effect), ['Exile target artifact or enchantment an opponent controls.']);
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Wastescape Battlemage']; S.pool.you = 'CCGCU';
+  lanzarDesdeMano('you', 'Wastescape Battlemage', { kicker: ['{G}', '{1}{U}'] });
+  igual(S.stack.filter(o => o.kind === 'trigger').length, 2, 'con los dos kickers, los dos disparos');
+  igual(costesKicker(cardByName('Wastescape Battlemage')), ['{G}', '{1}{U}']);
+  igual(costesKicker(cardByName('Everflowing Chalice')), [], 'multikicker queda a mano');
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Wastescape Battlemage']; S.pool.you = 'CCR';
+  igual(actCast('you', 'Wastescape Battlemage', { kicker: ['{R}'] }).lvl, 'err');
+});
+prueba('Qué entiende: modos de Eldrazi Confluence y los disparos con kicker', () => {
+  igual(estados('Eldrazi Confluence'), ['h:si'], 'una sola habilidad con sus tres modos');
+  igual(estados('Wastescape Battlemage'), ['c:si', 'd:si', 'd:si']);
+  igual(estados('Sowing Mycospawn'), ['c:si', 'c:si', 'd:si', 'd:si']);
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

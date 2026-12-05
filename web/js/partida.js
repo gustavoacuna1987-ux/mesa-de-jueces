@@ -326,7 +326,7 @@ function pagarCosteDisparo(o, f) {
 function lanzarDesdeMano(p, nombre, opts = {}) {
   const c = cardByName(nombre);
   const e = actCast(p, nombre, opts);
-  if (c && !isType(c, 'land')) pagarYAnotar(p, c.mc || '', anotarRebajas(p, c, 0, e), e, c);   // rebajas: dinamicas.js
+  if (c && !isType(c, 'land')) pagarYAnotar(p, (c.mc || '') + (opts.kicker || []).join(''), anotarRebajas(p, c, 0, e), e, c);   // rebajas: dinamicas.js; kicker: lanzar.js
   return e;
 }
 /** Lanzar el comandante (con impuesto) y pagar con la reserva. */

@@ -428,7 +428,10 @@ function siguienteDecision() {
       if (esAura(q) && !q.adj && !q.unirNo) return { clave: 'unir' + q.id, tipo: 'unir', q };
     }
   }
-  for (const o of S.stack.slice().reverse()) if (typeof faltanObjetivos === 'function' && faltanObjetivos(o)) return { clave: 'obj' + o.id, tipo: 'objetivos', o };   // gramatica.js
+  for (const o of S.stack.slice().reverse()) {
+    if (typeof faltanModos === 'function' && faltanModos(o)) return { clave: 'mod' + o.id, tipo: 'modos', o };   // lanzar.js (CR 601.2b)
+    if (typeof faltanObjetivos === 'function' && faltanObjetivos(o)) return { clave: 'obj' + o.id, tipo: 'objetivos', o };   // gramatica.js
+  }
   const d = (S.pend || [])[0];
   return d ? { clave: 'pend' + d.id, tipo: d.tipo, d } : null;
 }
@@ -438,11 +441,22 @@ function dispararAlLanzar(p, card, spellId) {
   if (!S.autoTriggers || !card) return 0;
   const clausulas = triggerClauses(card).filter(t => /^when you cast this spell(?: and whenever this \w+ attacks)?$/i.test(t.cond.trim()));   // Titans' Vanguard: las dos
   let n = 0;
+  const hechizo = S.stack.find(o => o.id === spellId);
   for (const cl of clausulas) {
-    const eff = analyseEffect(cl.effect);
+    let efecto = cl.effect;
+    const ck = typeof condicionKicker === 'function' ? condicionKicker(efecto) : null;   // lanzar.js (CR 603.4)
+    if (ck) {
+      const lanzado = S.log.slice().reverse().find(e => e.spellId === spellId);
+      if (!kickerPagado(hechizo && hechizo.kicker, ck.coste)) {
+        if (lanzado) lanzado.findings.push(F('note', `No pagaste ${ck.coste ? `el kicker ${ck.coste}` : 'el kicker'}: no se dispara «${ck.resto}»`, '603.4', 'Es una condición «si» intermedia: si no se cumple al lanzar, el disparo ni siquiera va a la pila.'));
+        continue;
+      }
+      efecto = ck.resto;
+    }
+    const eff = analyseEffect(efecto);
     const amp = extraTriggers({}, { id: spellId, card, ctrl: p, name: card.n, esHechizo: true });
     for (let i = 0; i <= amp.extra; i++) {
-      S.stack.push({ id: uid++, kind: 'trigger', name: `${card.n} — al lanzarlo`, card, ctrl: p, targets: '', effect: cl.effect,
+      S.stack.push({ id: uid++, kind: 'trigger', name: `${card.n} — al lanzarlo`, card, ctrl: p, targets: '', effect: efecto,
         optional: eff.optional, cost: eff.cost, pay: true, copy: eff.copy, copyAbil: eff.copyAbil, causeId: spellId, srcPerm: null, auto: true });
       const f = [F('note', 'Se dispara al lanzar el hechizo: va a la pila encima de él y se resuelve antes', '603.3',
         'Aunque contrarresten el hechizo, este disparo se resuelve igual.')];

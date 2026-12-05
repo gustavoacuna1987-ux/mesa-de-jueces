@@ -219,7 +219,14 @@ function actCast(p, name, opts = {}) {
   if (card) {
     infoRebaja = !opts.gratis && typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0) : null;   // dinamicas.js
     const rebaja = infoRebaja ? infoRebaja.efectiva : 0;
-    const coste = rebaja ? costeRebajado(card.mc, rebaja) : card.mc;
+    const kicker = (opts.kicker || []).filter(Boolean);   // lanzar.js (CR 702.33a): coste adicional
+    const coste = (rebaja ? costeRebajado(card.mc, rebaja) : card.mc) + kicker.join('');
+    if (kicker.length) {
+      const validos = typeof costesKicker === 'function' ? costesKicker(card) : [];
+      const malos = kicker.filter(k => !validos.some(v => norm(v) === norm(k)));
+      f.push(malos.length ? F('err', `${card.n} no tiene kicker ${malos.join(' ')}`, '702.33a')
+        : F('ok', `Pagas el kicker ${kicker.join(' y ')}: el coste total es ${coste}`, '702.33a', 'Es un coste adicional opcional: se elige y se paga al lanzar (CR 601.2b, 601.2f).'));
+    }
     const condR = typeof manaCondicionadoPara === 'function' ? manaCondicionadoPara(p, card) : '';   // dinamicas.js
     const pay = canPay(coste, (S.pool[p] || '') + condR);
     if (pay === false && !opts.gratis) f.push(F('warn', `El maná declarado (${(S.pool[p] || '') + condR}) no alcanza para ${coste || 'este coste'}${rebaja ? ` (ya rebajado en {${rebaja}})` : ''}`, '601.2f', 'Los costes se pagan al final del proceso de lanzar; si no puedes pagar, el lanzamiento se revierte.'));
@@ -244,7 +251,7 @@ function actCast(p, name, opts = {}) {
   if (lvl !== 'err') {
     spellId = uid++;
     S.stack.push({ id: spellId, kind: 'spell', name: card ? card.n : name, card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd,
-      rebajas: infoRebaja && infoRebaja.rebajas.length ? infoRebaja.rebajas : undefined });
+      rebajas: infoRebaja && infoRebaja.rebajas.length ? infoRebaja.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined });
     if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
     { const z = opts.desde === 'ex' ? S.ex[p] : S.hand[p], i = z.findIndex(x => norm(x) === norm(name)); if (i >= 0) z.splice(i, 1); }   // solo una copia
     S.priority = p; S.passes = 0;

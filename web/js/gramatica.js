@@ -159,7 +159,7 @@ function objetivoSigueLegal(o, spec, x) {
   return !!q && cumpleFiltroPerm(q, spec.filtro, o.ctrl) && !noSePuedeApuntar(q, o.ctrl);
 }
 /** ¿Falta elegir objetivos para este objeto? */
-const faltanObjetivos = o => !!o && !o.objetivos && !o.sinObjetivos && objetivosPedidos(o).length > 0;
+const faltanObjetivos = o => !!o && !o.objetivos && !o.sinObjetivos && !(typeof faltanModos === 'function' && faltanModos(o)) && objetivosPedidos(o).length > 0;   // primero los modos (CR 601.2b)
 /** Dónde dicen las reglas que se eligen los objetivos: hechizo, habilidad activada o disparada. */
 const REGLA_OBJETIVO = { spell: '601.2c', ability: '602.2b', trigger: '603.3d' };
 /** Guarda los objetivos elegidos: lista por spec, cada una un arreglo de candidatos. */

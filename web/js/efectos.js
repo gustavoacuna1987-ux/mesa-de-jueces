@@ -52,6 +52,9 @@ function effectSource(obj) {
   // Un hechizo de permanente solo entra al campo: su texto son habilidades del
   // permanente, no instrucciones que se ejecuten al resolver (CR 608.3a).
   if (!isType(obj.card, 'instant') && !isType(obj.card, 'sorcery')) return '';
+  // Con modos elegidos: solo esos, en el orden impreso (CR 700.2a; lanzar.js).
+  const modos = typeof textoDeModos === 'function' ? textoDeModos(obj) : null;
+  if (modos != null) return modos;
   // Y dentro de un instantáneo/conjuro, descartar los párrafos que sean habilidades.
   return fullText(obj.card).split('\n')
     .filter(l => !/^\s*(whenever|when|at the beginning of)\b/i.test(l.replace(/^[A-Z][\w' -]{2,24}\s+—\s+/, '')))

@@ -586,6 +586,7 @@ function abrirDecision(dec) {
   if (dec.tipo === 'impronta') return abrirImpronta(dec.q.id);
   if (dec.tipo === 'tipo') return abrirTipo(dec.q.id);
   if (dec.tipo === 'unir') return abrirUnir(dec.q.id);
+  if (dec.tipo === 'modos') return abrirModos(dec.o.id);
   if (dec.tipo === 'objetivos') return abrirObjetivos(dec.o.id);
   const d = dec.d;
   if (dec.tipo === 'pagaOno') return abrirPagaOno(d.id);
@@ -595,6 +596,29 @@ function abrirDecision(dec) {
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
   if (dec.tipo === 'contadores') return abrirContadores(d.id);
   if (dec.tipo === 'buscarVarias') return abrirBuscarVarias(d.id);
+}
+/* ---------- modos de un hechizo (CR 601.2b, 700.2) ---------- */
+function abrirModos(stackId) {
+  const o0 = S.stack.find(x => x.id === stackId);
+  if (!o0) return;
+  const elegidos = [];
+  abrirHoja(`${esc(o0.name)}: modos`, cuerpo => {
+    const o = S.stack.find(x => x.id === stackId);
+    const m = o && modosDeHechizo(o.card);
+    if (!o || !m || o.modos || o.modosMano) return cerrarHoja();
+    const veces = k => elegidos.filter(x => x === k).length;
+    const cuantos = m.min === m.max ? `${m.min}` : `entre ${m.min} y ${m.max}`;
+    const ops = m.opciones.map((t, k) => ({ id: 'mo' + k, grupo: k === 0 ? `Elige ${cuantos}${m.repetir ? ' (puedes repetir)' : ''}` : '',
+      titulo: `${veces(k) ? (veces(k) > 1 ? `${veces(k)}× ` : '✓ ') : ''}${esc(t)}`.replace(/(\{[^}]+\})+/g, x => manaHTML(x)), cerrar: false,
+      sub: m.repetir && veces(k) && elegidos.length < m.max ? 'Toca de nuevo para elegirlo otra vez' : '',
+      fn: () => { if (!m.repetir && veces(k)) elegidos.splice(elegidos.indexOf(k), 1); else if (elegidos.length < m.max) elegidos.push(k); return null; } }));
+    if (elegidos.length >= m.min && elegidos.length) ops.unshift({ id: 'moOk', titulo: `Listo: ${elegidos.length} modo${elegidos.length > 1 ? 's' : ''}`, pri: true,
+      sub: elegidos.length < m.max ? `Puedes elegir hasta ${m.max}` : 'Después se eligen los objetivos de cada uno', fn: () => elegirModos(stackId, elegidos) });
+    if (elegidos.length) ops.push({ id: 'moBorrar', grupo: 'Otra opción', titulo: 'Empezar de nuevo', cerrar: false, fn: () => { elegidos.length = 0; return null; } });
+    ops.push({ id: 'moMano', grupo: elegidos.length ? '' : 'Otra opción', titulo: 'Los elijo en la mesa', sub: 'Playmat no hará el efecto: hazlo tú', fn: () => modosAMano(stackId) });
+    pintarConOpciones(cuerpo, o.card, o.name, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">«${esc(m.linea)}» Los modos se eligen al lanzar, antes que los objetivos ${reglaHTML('601.2b')}. Elegidos: ${elegidos.length} de ${m.max}.</p>` });
+  }, { nueva: true });
 }
 /* ---------- objetivos (CR 601.2c, 603.3d) ---------- */
 /** «Elige el objetivo»: uno o más specs, en orden; con «hasta» se puede elegir ninguno. */
@@ -832,6 +856,13 @@ function abrirCartaMano(p, i) {
     if (tierra) ops.push({ id: 'jugar', titulo: 'Jugar la tierra' + quien, v: probar(() => actLand(p, n)), pri: true, fn: () => actLand(p, n) });
     else ops.push({ id: 'lanzar', titulo: 'Lanzar' + quien, v: probar(() => actCast(p, n, {})), pri: true, sub: c ? esc([textoRebaja(p, c), textoManaCondicionado(p, c)].filter(Boolean).join(' · ')).replace(/(\{[^}]+\})+/g, m => manaHTML(m)) : '',
       fn: () => lanzarDesdeMano(p, n, { targets: (($('#objetivos') || {}).value || '').trim() }) });
+    if (c && !tierra) {   // kicker (lanzar.js, CR 702.33a): cada uno y, con «and/or», los dos
+      const ks = costesKicker(c);
+      const combos = ks.map(k => [k]).concat(ks.length > 1 ? [ks] : []);
+      combos.forEach((kk, j) => ops.push({ id: 'kick' + j, grupo: j === 0 ? 'Kicker (coste adicional)' : '', titulo: `Lanzar ${textoKicker(kk)}${quien}`.replace(/(\{[^}]+\})+/g, m => manaHTML(m)),
+        v: probar(() => actCast(p, n, { kicker: kk })), sub: `Además de su coste pagas ${manaHTML(kk.join(''))} (CR 702.33a)`,
+        fn: () => lanzarDesdeMano(p, n, { kicker: kk }) }));
+    }
     ops.push({ id: 'campo', grupo: 'Ajustes del tablero', titulo: 'Ponerla en el campo sin lanzarla', sub: 'Para efectos que la ponen en juego directamente', fn: () => moverDeMano(p, n, 'bf') });
     ops.push({ id: 'desc', titulo: 'Descartar', sub: 'Va al cementerio', fn: () => moverDeMano(p, n, 'gy') });
     ops.push({ id: 'exil', titulo: 'Exiliar', fn: () => moverDeMano(p, n, 'ex') });
@@ -980,6 +1011,8 @@ function abrirObjeto(id) {
     if (ob.optional) ops.push({ id: 'pay', titulo: ob.cost ? (ob.pay ? `No pagar ${esc(ob.cost)}` : `Pagar ${esc(ob.cost)}`) : (ob.pay ? 'No hacerlo («puedes»)' : 'Sí hacerlo («puedes»)'), sub: `La decisión y el pago se hacen al resolver (CR 603.5)${ob.cost && manaDelCoste(ob.cost) ? ` · tu reserva: ${esc(S.pool[ob.ctrl] || 'vacía')}` : ''}`, cerrar: false, fn: () => { ob.pay = !ob.pay; } });
     if (!tope) ops.push({ id: 'sube', titulo: 'Subir una posición', sub: 'Solo vale entre disparos que fueron a la pila a la vez (CR 603.3b)', cerrar: false, fn: () => moverEnPila(id, 1) });
     if (i > 0) ops.push({ id: 'baja', titulo: 'Bajar una posición', cerrar: false, fn: () => moverEnPila(id, -1) });
+    if (ob.kind === 'spell' && modosDeHechizo(ob.card) && !ob.modos) ops.push({ id: 'mods', titulo: 'Elegir los modos', pri: true, sub: 'Se eligen al lanzar, antes que los objetivos (CR 601.2b)', fn: () => { delete ob.modosMano; setTimeout(() => abrirModos(id), 0); } });
+    if (ob.kicker) ops.push({ id: 'kick', titulo: `Pagaste el kicker ${ob.kicker.join(' y ')}`, sub: 'CR 702.33a', fn: () => {} });
     if (objetivosPedidos(ob).length) ops.push({ id: 'objs', titulo: ob.objetivos ? `Objetivo: ${esc(ob.targets || 'ninguno')}` : 'Elegir objetivo', pri: !ob.objetivos, cerrar: false,
       sub: ob.objetivos ? 'Toca para corregirlo si te equivocaste al elegir (CR 601.2c)' : 'Se elige al ponerlo en la pila (CR 601.2c, 603.3d)', fn: () => { delete ob.objetivos; delete ob.sinObjetivos; abrirObjetivos(id); } });
     ops.push({ id: 'cont', titulo: ob.kind === 'spell' ? 'Contrarrestar' : 'Contrarrestar la habilidad', fn: () => quitarDeLaPila(id) });

@@ -240,6 +240,21 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    misma entrada de la bitácora (primero y segundo). En mesa de 3 o 4 la hoja de la criatura pregunta «¿A quién
    ataca?». La arrolladora, el toque mortal, el vínculo vital, «daña primero», «doble daño», indestructible y el
    aniquilador pasan a «lo hace solo» en el mapa. Mazo de Ulalek: 192 de 231 solas (antes 176).
+5. [x] **Modos y kicker al lanzar** (aprobado el 05-12-2026 al pedir «sigue»).
+   - *Modos de un hechizo* (Eldrazi Confluence: «Choose three. You may choose the same mode more than once.»):
+     se eligen al lanzar, antes que los objetivos (CR 601.2b). Al poner el hechizo en la pila se abre «Elige los
+     modos» con las viñetas; se puede repetir un modo solo si la carta lo dice (700.2d). Después se piden los
+     objetivos de cada modo elegido, uno por uno, y al resolverse se hace cada modo en el orden impreso (700.2a).
+     Sirve para cualquier «Choose one / two / three / one or more / one or both».
+   - *Kicker* (Wastescape Battlemage: «Kicker {G} and/or {1}{U}»; Sowing Mycospawn: «Kicker {1}{C}»): la hoja de la
+     carta en la mano ofrece «Lanzar con kicker …» (y «con los dos» cuando dice «and/or»). Se suma el coste del kicker
+     al pago (702.33a, 601.2f). Los disparos «When you cast this spell, if it was kicked [with its {G} kicker], …»
+     solo se disparan si se pagó ese kicker (es una condición «si» intermedia, 603.4); si no, ni van a la pila.
+   - El mapa cuenta el kicker y esos disparos como «lo hace solo». Multikicker (Everflowing Chalice) queda a mano.
+   Hecho (`web/js/lanzar.js`, 05-12-2026): la hoja «Elige los modos» se abre sola al lanzar y sigue con los objetivos;
+   «Lanzar con kicker …» en la hoja de la carta (avisa si el maná no alcanza). Los modos de una carta ahora cuentan
+   como una sola habilidad en el mapa (antes, la línea «Choose three» y cada viñeta por separado), así que el total
+   bajó a 228. Mazo de Ulalek: 197 de 228 solas (antes 192 de 231).
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.
