@@ -78,7 +78,7 @@ const S = {
   cmdTaken: { you: 0 },                    // daño de comandante que tú has recibido
   cmdCast: { you: 0, opp: 0 },             // veces lanzado desde la zona de mando
   commander: { you: '', opp: '' },
-  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] },
+  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [],
   lands: { you: 0, opp: 0 },
   bf: { you: [], opp: [] },
   hand: { you: [], opp: [] },
@@ -217,12 +217,12 @@ function actCast(p, name, opts = {}) {
   }
 
   if (card) {
-    infoRebaja = typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0) : null;   // dinamicas.js
+    infoRebaja = !opts.gratis && typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0) : null;   // dinamicas.js
     const rebaja = infoRebaja ? infoRebaja.efectiva : 0;
     const coste = rebaja ? costeRebajado(card.mc, rebaja) : card.mc;
     const condR = typeof manaCondicionadoPara === 'function' ? manaCondicionadoPara(p, card) : '';   // dinamicas.js
     const pay = canPay(coste, (S.pool[p] || '') + condR);
-    if (pay === false) f.push(F('warn', `El maná declarado (${(S.pool[p] || '') + condR}) no alcanza para ${coste || 'este coste'}${rebaja ? ` (ya rebajado en {${rebaja}})` : ''}`, '601.2f', 'Los costes se pagan al final del proceso de lanzar; si no puedes pagar, el lanzamiento se revierte.'));
+    if (pay === false && !opts.gratis) f.push(F('warn', `El maná declarado (${(S.pool[p] || '') + condR}) no alcanza para ${coste || 'este coste'}${rebaja ? ` (ya rebajado en {${rebaja}})` : ''}`, '601.2f', 'Los costes se pagan al final del proceso de lanzar; si no puedes pagar, el lanzamiento se revierte.'));
     if (needsTarget(card)) {
       f.push(F('note', 'Este hechizo requiere objetivos: decláralos al ponerlo en la pila', '601.2c', 'Los objetivos se eligen al lanzar, no al resolver. No puedes cambiarlos después salvo que un efecto lo diga.'));
       const shields = [];
@@ -246,7 +246,7 @@ function actCast(p, name, opts = {}) {
     S.stack.push({ id: spellId, kind: 'spell', name: card ? card.n : name, card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd,
       rebajas: infoRebaja && infoRebaja.rebajas.length ? infoRebaja.rebajas : undefined });
     if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
-    { const i = S.hand[p].findIndex(x => norm(x) === norm(name)); if (i >= 0) S.hand[p].splice(i, 1); }   // solo una copia
+    { const z = opts.desde === 'ex' ? S.ex[p] : S.hand[p], i = z.findIndex(x => norm(x) === norm(name)); if (i >= 0) z.splice(i, 1); }   // solo una copia
     S.priority = p; S.passes = 0;
     f.push(F('note', `${pname(p)} conserva la prioridad tras lanzar`, '117.3c', 'Quien lanza un hechizo recibe de nuevo la prioridad y puede encadenar otra acción.'));
   }

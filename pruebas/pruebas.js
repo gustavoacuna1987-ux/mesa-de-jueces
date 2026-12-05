@@ -567,6 +567,60 @@ prueba('Con 0 de lealtad el planeswalker va al cementerio; doblar también sirve
   cierto(!S.bf.you.includes(u2), 'el ajuste a mano a 0 también lo manda al cementerio');
 });
 
+/* ---------- el −11 de Ugin: buscar varias, exiliarlas y lanzarlas gratis (CR 701.23a, 118.9, 117.1a, 514.2) ---------- */
+function ugin11(lib) {
+  mesaConBiblioteca(lib);
+  const u = agregarAlCampo('you', 'Ugin, Eye of the Storms');
+  fijarContador(u, LEALTAD, 14);
+  activarHabilidad('you', u.id, habDe(u, h => /11/.test(h.coste)));
+  S.passes = passesNeeded(); actResolve();
+  return u;
+}
+prueba('Ugin −11: lista solo las incoloras que no son tierra, las exilia juntas y baraja (CR 701.23a)', () => {
+  ugin11(['Wastes', 'Matter Reshaper', 'Swamp', 'Sol Ring', 'Kozilek, Butcher of Truth', 'Cultivate']);
+  igual(S.pend.map(d => d.tipo), ['buscarVarias']);
+  igual(candidatosBusqueda(S.pend[0]).map(x => x.n).sort(), ['Kozilek, Butcher of Truth', 'Matter Reshaper', 'Sol Ring']);
+  igual(cumplirBuscarVarias(S.pend[0].id, ['Cultivate']).lvl, 'err', 'Cultivate es verde');
+  igual(S.pend.length, 1, 'sigue pendiente');
+  const e = cumplirBuscarVarias(S.pend[0].id, ['Matter Reshaper', 'Kozilek, Butcher of Truth']);
+  igual(e.lvl, 'ok'); igual(S.pend.length, 0);
+  igual(S.ex.you, ['Matter Reshaper', 'Kozilek, Butcher of Truth']); igual(S.lib.you.length, 4);
+  igual(gratisDisponibles('you').map(g => g.n), ['Matter Reshaper', 'Kozilek, Butcher of Truth']);
+  S.turn++;
+  igual(gratisDisponibles('you'), [], 'el permiso es solo de este turno');
+});
+prueba('Sin elegir ninguna igual se baraja (CR 701.23b)', () => {
+  ugin11(['Wastes', 'Sol Ring']);
+  const e = cumplirBuscarVarias(S.pend[0].id, []);
+  igual(e.lvl, 'ok'); cierto(e.findings.some(x => x.rule === '701.24a')); igual(S.ex.you, []); igual(S.lib.you.length, 2);
+});
+prueba('Lanzar gratis: no paga maná, dispara «al lanzar» y la siguiente espera a que se vacíe la pila (CR 118.9, 117.1a)', () => {
+  ugin11(['Wastes', 'Matter Reshaper', 'Swamp', 'Sol Ring', 'Kozilek, Butcher of Truth', 'Forest', 'Island', 'Plains']);
+  cumplirBuscarVarias(S.pend[0].id, ['Matter Reshaper', 'Kozilek, Butcher of Truth']);
+  S.pool.you = ''; S.hand.you = ['Matter Reshaper'];
+  igual(lanzarGratis('you', 'Sol Ring').lvl, 'err', 'Sol Ring sigue en la biblioteca: sin permiso (CR 601.3)');
+  const e = lanzarGratis('you', 'Matter Reshaper');
+  cierto(e.lvl !== 'err', e.findings.map(x => x.msg).join(' | ')); cierto(e.findings.some(x => x.rule === '118.9'));
+  cierto(!e.findings.some(x => x.rule === '601.2f'), 'no reclama maná');
+  igual(S.ex.you, ['Kozilek, Butcher of Truth']); igual(S.hand.you, ['Matter Reshaper'], 'la de la mano no se toca');
+  cierto(S.stack.length >= 2, 'el hechizo y el disparo de Ugin («whenever you cast a colorless spell»)');
+  const e2 = lanzarGratis('you', 'Kozilek, Butcher of Truth');
+  igual(e2.lvl, 'err', 'Kozilek es criatura: con la pila llena no se puede'); igual(S.ex.you, ['Kozilek, Butcher of Truth']);
+  igual(gratisDisponibles('you').length, 1, 'el permiso sigue');
+  actResolveAll(500);
+  const e3 = lanzarGratis('you', 'Kozilek, Butcher of Truth');
+  cierto(e3.lvl !== 'err', e3.findings.map(x => x.msg).join(' | ')); igual(S.ex.you, []); igual(gratisDisponibles('you'), []);
+});
+prueba('En la limpieza termina el permiso y las cartas quedan en el exilio (CR 514.2)', () => {
+  ugin11(['Wastes', 'Matter Reshaper', 'Sol Ring']);
+  cumplirBuscarVarias(S.pend[0].id, ['Matter Reshaper', 'Sol Ring']);
+  S.partida = { mazo: { you: 'prueba' }, fase: 'jugando', turnos: { you: 1, opp: 0 }, mull: { you: 0, opp: 0 }, vacia: { you: false, opp: false } };
+  S.step = STEPS.findIndex(x => x.k === 'cleanup');
+  const f = []; alEmpezarPaso(f);
+  cierto(f.some(x => x.rule === '514.2'), 'avisa'); igual(gratisDisponibles('you'), []); igual(S.ex.you, ['Matter Reshaper', 'Sol Ring']);
+  igual(lanzarGratis('you', 'Sol Ring').lvl, 'err');
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

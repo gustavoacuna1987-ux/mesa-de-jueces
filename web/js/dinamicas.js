@@ -101,6 +101,7 @@ function efectosEspeciales(o) {
     decisionPendiente(o, { tipo: 'buscar', filtro: m[2].trim(), min: m[3] ? +m[3] : 0, destino: 'arriba', puedes: !!m[1] });
     return [F('warn', `Buscas una carta ${filtroEnEspanol(m[2].trim())}${m[3] ? ` de valor de maná ${m[3]} o más` : ''}: se baraja y queda arriba de tu biblioteca`, '701.23a')];
   }
+  if ((m = ef.match(RE_BUSCAR_VARIAS))) return resolverBuscarVarias(o, m);
   if ((m = ef.match(RE_BUSCAR))) return resolverBuscar(o, m);
   if (RE_CONTADORES.test(ef)) {
     decisionPendiente(o, { tipo: 'contadores' });
@@ -287,7 +288,7 @@ function resolverBuscar(o, m) {
   return [F('warn', `Buscas una carta ${filtroEnEspanol(m[2].trim())} en tu biblioteca${m[1] ? ' (puedes no hacerlo)' : ''}`, '701.23a')];
 }
 /** «basic land» → «de tierra básica», para los textos. */
-const FILTRO_ES = { 'colorless creature card': 'de criatura incolora', 'basic land': 'de tierra básica', land: 'de tierra', creature: 'de criatura', artifact: 'de artefacto', 'colorless creature': 'de criatura incolora', 'eldrazi creature': 'de criatura Eldrazi' };
+const FILTRO_ES = { 'colorless nonland': 'incoloras que no son tierra', 'colorless creature card': 'de criatura incolora', 'basic land': 'de tierra básica', land: 'de tierra', creature: 'de criatura', artifact: 'de artefacto', 'colorless creature': 'de criatura incolora', 'eldrazi creature': 'de criatura Eldrazi' };
 const filtroEnEspanol = f => FILTRO_ES[String(f || '').toLowerCase()] || String(f || '');
 /** ¿La carta cumple el filtro de búsqueda («basic land», «land», «Eldrazi creature»)? */
 const cumpleFiltro = (card, filtro, min = 0) => !!card && (card.cmc || 0) >= min && filtro.split(/\s+/).filter(Boolean).every(w => descriptorMatches(card, w));
@@ -311,6 +312,78 @@ function cumplirBusqueda(id, nombre) {
   quitarPend(id);
   return buscarEnBiblioteca(d.p, S.lib[d.p].indexOf(nombre), d.destino);
 }
+/* ---------- buscar varias, exiliarlas y lanzarlas gratis (Ugin, Eye of the Storms −11) ---------- */
+const RE_BUSCAR_VARIAS = /search your library for any number of ([\w -]+?) cards, exile them, then shuffle\.(\s*until end of turn, you may cast (?:those cards|them) without paying their mana costs)?/i;
+function resolverBuscarVarias(o, m) {
+  if (!hayBiblioteca(o.ctrl)) return [F('note', 'Sin partida en curso no hay biblioteca: busca, exilia y lanza a mano', '701.23a')];
+  const gratis = !!m[2];
+  decisionPendiente(o, { tipo: 'buscarVarias', filtro: m[1].trim(), gratis });
+  const f = [F('warn', `Buscas todas las cartas ${filtroEnEspanol(m[1].trim())} que quieras: se exilian y se baraja la biblioteca`, '701.23a')];
+  if (gratis) f.push(F('note', 'Hasta el fin del turno puedes lanzarlas desde el exilio sin pagar su coste de maná', '118.9'));
+  return f;
+}
+/** Cumplir «buscar varias»: lista de nombres (puede ir vacía: igual se baraja, CR 701.23b). */
+function cumplirBuscarVarias(id, nombres) {
+  const d = (S.pend || []).find(x => x.id === id);
+  if (!d) return push('Buscar', 'err', [F('err', 'Esa búsqueda ya se resolvió', '701.23a')]);
+  const lib = S.lib[d.p].slice(), elegidas = [];
+  for (const n of nombres || []) {
+    const i = lib.findIndex(x => norm(x) === norm(n));
+    if (i < 0) return push(`Buscar ${n}`, 'err', [F('err', `No queda otra ${n} en tu biblioteca`, '701.23a')]);
+    if (!cumpleFiltro(cardByName(lib[i]), d.filtro)) return push(`Buscar ${n}`, 'err', [F('err', `${lib[i]} no es una carta ${filtroEnEspanol(d.filtro)}`, '701.23a')]);
+    elegidas.push(lib.splice(i, 1)[0]);
+  }
+  quitarPend(id);
+  S.lib[d.p] = lib;
+  S.ex[d.p].push(...elegidas);
+  barajarLista(S.lib[d.p]);
+  const f = [F('ok', elegidas.length ? `Exilias ${elegidas.length}: ${elegidas.join(', ')}` : 'No exilias ninguna', '701.23a',
+    elegidas.length ? 'Al buscar se miran todas las cartas de la biblioteca.' : 'No estás obligado a encontrar las cartas aunque estén (CR 701.23b).'),
+    F('ok', 'Barajas la biblioteca', '701.24a')];
+  if (d.gratis && elegidas.length) {
+    S.gratis = S.gratis || [];
+    for (const n of elegidas) S.gratis.push({ n, p: d.p, turno: S.turn, fuente: d.fuente });
+    f.push(F('note', `Hasta el fin del turno puedes lanzarlas desde el exilio sin pagar su coste de maná (permiso de ${d.fuente})`, '118.9'),
+      F('note', 'Se respeta el momento: criaturas y conjuros solo en tu fase principal con la pila vacía. Si un hechizo dispara algo al lanzarse, resuélvelo antes de lanzar el siguiente', '117.1a'));
+  }
+  return push(`${d.fuente}: ${elegidas.length ? `exilias ${elegidas.length} carta${elegidas.length === 1 ? '' : 's'}` : 'no exilias ninguna'}`, 'ok', f);
+}
+/** Cartas que p puede lanzar gratis desde el exilio este turno (una por cada permiso que siga en el exilio). */
+function gratisDisponibles(p) {
+  const quedan = (S.ex[p] || []).slice();
+  return (S.gratis || []).filter(g => {
+    if (g.p !== p || g.turno !== S.turn) return false;
+    const i = quedan.findIndex(x => norm(x) === norm(g.n));
+    if (i < 0) return false;
+    quedan.splice(i, 1);
+    return true;
+  });
+}
+/** Lanzar una carta exiliada con permiso «sin pagar su coste de maná» (CR 601.3, 118.9). */
+function lanzarGratis(p, nombre) {
+  const g = gratisDisponibles(p).find(x => norm(x.n) === norm(nombre));
+  if (!g) return push(`Lanzar ${nombre} desde el exilio`, 'err', [F('err', 'No tienes permiso para lanzar esa carta desde el exilio en este turno', '601.3',
+    'Solo se puede lanzar un hechizo si una regla o un efecto lo permite; el permiso de «hasta el fin del turno» se acaba en la limpieza (CR 514.2).')]);
+  const card = cardByName(nombre);
+  const e = actCast(p, nombre, { desde: 'ex', gratis: true });
+  if (e.lvl === 'err') return e;
+  S.gratis.splice(S.gratis.indexOf(g), 1);
+  const extra = [F('ok', `Lanzas ${nombre} desde el exilio sin pagar su coste de maná (permiso de ${g.fuente})`, '118.9', 'Lanzarla así no cambia su valor de maná (CR 118.9c).')];
+  if (card && /\{X\}/.test(card.mc || '')) extra.push(F('note', 'Su X vale 0, porque no pagas su coste de maná', '107.3b'));
+  e.findings.unshift(...extra);
+  e.text = `${quien(p, 'Lanzas', 'lanza')} ${nombre} desde el exilio, gratis`;
+  e.lvl = worst(e.findings);
+  return e;
+}
+/** En la limpieza terminan los permisos «hasta el fin del turno» (CR 514.2). */
+function terminarGratis() {
+  const vivos = ['you', 'opp'].flatMap(p => gratisDisponibles(p));
+  const habia = (S.gratis || []).length;
+  S.gratis = [];
+  if (!habia) return null;
+  return vivos.length ? F('note', `Termina el permiso para lanzar gratis: ${vivos.map(g => g.n).join(', ')} queda${vivos.length === 1 ? '' : 'n'} en el exilio`, '514.2') : null;
+}
+
 /** Cumplir un adivinar pendiente: lista [{ nombre, destino: 'arriba'|'fondo' }]. */
 function cumplirAdivinar(id, lista) {
   const d = (S.pend || []).find(x => x.id === id);

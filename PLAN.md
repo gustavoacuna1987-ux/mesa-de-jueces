@@ -132,7 +132,7 @@ T maná en el turno T; Sol Ring sube el promedio; la simulación con semilla fij
 - **Pendiente de consultar:** renombrar el repositorio cambiaría la dirección web (`…/mesa-de-jueces/`). Los datos
   guardados en el navegador siguen con las claves `mdj.*` para no perder mazos.
 
-## Contadores, lealtad y Ugin, Eye of the Storms (aprobado el 05-12-2026: puntos 1 a 4 hechos; el 5, pendiente)
+## Contadores, lealtad y Ugin, Eye of the Storms (aprobado y hecho el 05-12-2026)
 
 El dueño propuso la jugada Aetheric Amplifier + Ugin, Eye of the Storms: doblar los 7 contadores de lealtad de Ugin a
 14 y activar −11 en el mismo turno. Es legal (CR 701.10e, 606.3, 606.6), pero hoy Playmat no lleva contadores:
@@ -146,8 +146,16 @@ dejaría usar −11 con 7 de lealtad, no dobla nada y no lee los modos («•»)
    contadores de cada tipo como ya tiene. El segundo modo (contadores del jugador) se avisa y se anota a mano.
 - [x] **El 0 de Ugin** agrega {C}{C}{C} usando la pila (es de lealtad, no de maná: CR 605.1a) y avisa que gasta la
    habilidad de lealtad del turno: ya no se puede usar −11.
-- [ ] **El −11 de Ugin** (paso aparte, más grande): elegir de la biblioteca las cartas incoloras que no son tierra,
-   exiliarlas marcadas y lanzarlas gratis hasta el fin del turno desde el exilio, con sus disparos de «al lanzar».
+- [x] **El −11 de Ugin** (aprobado y hecho el 05-12-2026). Al resolverse:
+  - Queda una decisión pendiente «buscar y exiliar»: la lista de tus cartas incoloras que no son tierra, para marcar
+    las que quieras (botones «Todas» y «Ninguna»). Se exilian y se baraja igual aunque no elijas ninguna (701.23b).
+  - Quedan en el exilio marcadas «gratis este turno». Se ven en el botón Exilio, en una acción «Lanzar gratis» y en la
+    hoja del exilio, cada una con su botón.
+  - Lanzar gratis: no se paga el coste de maná (118.9) y una X vale 0 (107.3b), pero se respeta el momento: criaturas
+    y conjuros en tu fase principal con la pila vacía (117.1a). Así que con disparos de «al lanzar» en la pila
+    (Ulalek, Ugin, los Eldrazi) hay que resolverlos antes de lanzar la siguiente. Los disparos ocurren igual (603.2).
+  - En la limpieza (514.2) termina el permiso: las que no lanzaste quedan en el exilio.
+  - Si no hay partida en curso (sin biblioteca), avisa que se haga a mano.
 
 ## Corrección del ejemplo de Ulalek (aprobada el 05-12-2026)
 

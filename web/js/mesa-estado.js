@@ -229,6 +229,7 @@ function restaurar(txt) {
   s.pend = s.pend || [];
   s.lanzados = s.lanzados || [];
   s.poolR = s.poolR || { you: [], opp: [] };
+  s.gratis = s.gratis || [];
   s.rebajaSig = s.rebajaSig || null;
   Object.assign(S, s);
   uid = Math.max(uid, d.uid || 1);
@@ -263,7 +264,7 @@ function cargarMesaGuardada() {
 function mesaNueva() {
   Object.assign(S, {
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
-    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, lands: { you: 0, opp: 0 },
+    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
     stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null,

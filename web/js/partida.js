@@ -136,6 +136,7 @@ function alEmpezarPaso(f) {
   }
   if (typeof vaciarManaCondicionado === 'function') for (const p of ['you', 'opp']) { const x = vaciarManaCondicionado(p); if (x) g.push(x); }
   const p = S.active, k = step().k;
+  if (k === 'cleanup' && typeof terminarGratis === 'function') { const x = terminarGratis(); if (x) g.push(x); }   // dinamicas.js
   if (k === 'untap') S.partida.turnos[p] = (S.partida.turnos[p] || 0) + 1;
   if (k === 'draw' && hayBiblioteca(p)) {
     if (S.turn === 1 && (S.seats === 2 || fmt().teams)) g.push(F('note', `${quien(p, 'Empezaste', 'empezó')} la partida: no se roba en el primer turno`, fmt().teams ? '103.8b' : '103.8a'));

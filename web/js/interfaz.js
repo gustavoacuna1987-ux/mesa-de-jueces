@@ -211,7 +211,7 @@ function renderJugador(p) {
       ${manoRival}
       <span class="espacio"></span>
       <button class="pila-z" data-zona="gy" data-p="${p}" aria-label="Cementerio">Cem<span class="largo">enterio</span> <b>${S.gy[p].length}</b></button>
-      <button class="pila-z" data-zona="ex" data-p="${p}" aria-label="Exilio">Ex<span class="largo">ilio</span> <b>${S.ex[p].length}</b></button>
+      <button class="pila-z" data-zona="ex" data-p="${p}" aria-label="Exilio">Ex<span class="largo">ilio</span> <b>${S.ex[p].length}</b>${gratisDisponibles(p).length ? ` <i class="gr" title="Puedes lanzar gratis desde el exilio en este turno">${gratisDisponibles(p).length} gratis</i>` : ''}</button>
       ${hayBiblioteca(p) ? `<button class="pila-z biblio" data-biblio="${p}" title="Robar, mirar, buscar o barajar" aria-label="Biblioteca">Bib<span class="largo">lioteca</span> <b>${S.lib[p].length}</b></button>`
         : mz ? `<button class="pila-z" data-mazo-de="${p}" title="${esc(mz.mazo.nombre)}">Mazo</button>` : ''}
     </div>`;
@@ -403,7 +403,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
-  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -477,6 +477,7 @@ function accionesDisponibles() {
   if (step().k === 'attack' && MESA.atacantes.size) L.push({ id: 'aAtacar', pri: true, clave: true, titulo: `Declarar ${MESA.atacantes.size} atacante${MESA.atacantes.size > 1 ? 's' : ''}`, fn: () => hacer(() => { actAttack([...MESA.atacantes]); MESA.atacantes.clear(); }) });
   if (step().k === 'block' && MESA.bloqueos.length) L.push({ id: 'aBloquear', pri: true, clave: true, titulo: `Declarar ${MESA.bloqueos.length} bloqueo${MESA.bloqueos.length > 1 ? 's' : ''}`, fn: () => hacer(() => { actBlock(MESA.bloqueos.map(x => [x[0], x[1]])); MESA.bloqueos = []; }) });
   if (disparosAnalizables()) L.push({ id: 'aAnalizar', clave: true, titulo: 'Analizar el orden', corto: 'Ordenar', sub: 'Prueba todos los órdenes de los disparos y aplica el mejor', fn: () => abrirAnalisis() });
+  if (gratisDisponibles('you').length) L.push({ id: 'aGratis', clave: true, titulo: `Lanzar gratis desde el exilio (${gratisDisponibles('you').length})`, corto: `Gratis (${gratisDisponibles('you').length})`, sub: 'Sin pagar su coste de maná, hasta el fin del turno (CR 118.9)', fn: () => abrirGratis('you') });
   if (S.stack.length > 1) L.push({ id: 'aVaciar', k: 'V', titulo: `Vaciar la pila (${S.stack.length})`, sub: 'Resuelve todo suponiendo que nadie responde', fn: () => hacer(() => actResolveAll(1500)) });
   if (S.active !== 'you' && !S.stack.length)
     L.push({ id: 'aSaltar', pri: true, clave: true, titulo: 'Saltar el turno del rival', corto: 'Saltar turno', sub: 'Pasa directo al mantenimiento de tu próximo turno', fn: () => hacer(() => saltarTurnoRival()) });
@@ -581,6 +582,45 @@ function abrirDecision(dec) {
   if (dec.tipo === 'adivinar') return abrirMirar(d.p, d.n, { como: 'adivinar', fijo: true, titulo: `${esc(d.fuente)}: adivinar ${d.n}`, listo: lista => cumplirAdivinar(d.id, lista) });
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
   if (dec.tipo === 'contadores') return abrirContadores(d.id);
+  if (dec.tipo === 'buscarVarias') return abrirBuscarVarias(d.id);
+}
+/** «Search your library for any number of …»: marcar las cartas y exiliarlas juntas (Ugin, Eye of the Storms −11). */
+function abrirBuscarVarias(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  const sel = new Map();   // nombre → cuántas
+  abrirHoja(`${esc(d0.fuente)}: buscar y exiliar`, cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    const cands = candidatosBusqueda(d).map(x => ({ ...x, c: cardByName(x.n) })).sort((a, b) => ((b.c && b.c.cmc) || 0) - ((a.c && a.c.cmc) || 0) || a.n.localeCompare(b.n));
+    const pintar = () => {
+      const total = [...sel.values()].reduce((a, b) => a + b, 0);
+      cuerpo.innerHTML = `<p class="chica" style="margin:0 0 6px">Elige las cartas ${esc(filtroEnEspanol(d.filtro))} que quieras ${reglaHTML('701.23a')}: se exilian y se baraja la biblioteca, aunque no elijas ninguna ${reglaHTML('701.23b')}.
+        ${d.gratis ? `Hasta el fin del turno las puedes lanzar desde el exilio sin pagar su coste de maná ${reglaHTML('118.9')}, de a una y cuando podrías lanzarlas normalmente ${reglaHTML('117.1a')}.` : ''}</p>
+        ${cands.length ? `<div class="fila" style="margin:8px 0 0"><button class="btn sec chico" id="bvTodas">Todas (${cands.reduce((a, x) => a + x.k, 0)})</button><button class="btn sec chico" id="bvNinguna">Ninguna</button></div>` : '<div class="vacio">No hay ninguna en tu biblioteca.</div>'}
+        <div class="busca-res">${cands.map((x, j) => { const k = sel.get(x.n) || 0; return `<div class="it ${k ? 'elegida' : ''}">${cartaHTML(x.c, { nombre: x.n, attrs: `data-carta-nombre="${esc(x.n)}"` })}
+          <div class="nm">${esc(x.n)}${x.k > 1 ? ` <span class="muted">×${x.k}</span>` : ''}</div>
+          <div class="bt"><button class="btn ${k ? 'pri' : 'sec'}" data-bv="${j}">${k ? (x.k > 1 ? `${k} de ${x.k}` : 'Elegida ✓') : 'Elegir'}</button></div></div>`; }).join('')}</div>
+        <div class="fila" style="margin-top:14px"><button class="btn pri" id="bvOk" style="flex:1">${total ? `Exiliar ${total} y barajar` : 'No exiliar ninguna y barajar'}</button></div>`;
+      cuerpo.querySelectorAll('[data-bv]').forEach(b => b.onclick = () => { const x = cands[+b.dataset.bv], k = sel.get(x.n) || 0; sel.set(x.n, k >= x.k ? 0 : k + 1); pintar(); });
+      const t = cuerpo.querySelector('#bvTodas'); if (t) t.onclick = () => { cands.forEach(x => sel.set(x.n, x.k)); pintar(); };
+      const n = cuerpo.querySelector('#bvNinguna'); if (n) n.onclick = () => { sel.clear(); pintar(); };
+      cuerpo.querySelector('#bvOk').onclick = () => hacer(() => cumplirBuscarVarias(id, [...sel].flatMap(([nm, k]) => Array(k).fill(nm))));
+    };
+    pintar();
+  }, { nueva: true });
+}
+/** Las cartas que puedes lanzar gratis desde el exilio en este turno. */
+function abrirGratis(p) {
+  abrirHoja('Lanzar gratis desde el exilio', cuerpo => {
+    const lista = gratisDisponibles(p);
+    if (!lista.length) return cerrarHoja();
+    const ops = lista.map((g, j) => { const c = cardByName(g.n); return { id: 'gr' + j, grupo: j === 0 ? `Permiso de ${esc(g.fuente)} hasta el fin del turno` : '',
+      titulo: `${esc(g.n)} ${c ? manaHTML(c.mc) : ''}`, v: probar(() => lanzarGratis(p, g.n)), pri: j === 0, sub: 'Sin pagar su coste de maná (CR 118.9)', fn: () => lanzarGratis(p, g.n) }; });
+    pintarConOpciones(cuerpo, cardByName(lista[0].fuente), lista[0].fuente, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">Se lanzan de a una y cuando podrías lanzarlas normalmente ${reglaHTML('117.1a')}: criaturas y conjuros en tu fase principal con la pila vacía. Sus disparos de «al lanzar» ocurren igual ${reglaHTML('603.2')}; resuélvelos antes de lanzar la siguiente.</p>`,
+    });
+  }, { nueva: true });
 }
 /** Contadores de un permanente, a mano: ± por tipo y agregar un tipo nuevo. */
 function abrirContadoresPerm(id) {
@@ -821,9 +861,13 @@ function abrirZona(p, zona) {
   abrirHoja(`${zona === 'gy' ? 'Cementerio' : 'Exilio'} de ${esc(p === 'you' ? 'ti' : pname(p))}`, cuerpo => {
     const lista = S[zona][p];
     if (!lista.length) { cuerpo.innerHTML = '<div class="vacio">Vacío.</div>'; return; }
-    cuerpo.innerHTML = `<div class="busca-res">${lista.map((n, i) => `<div class="it">${cartaHTML(cardByName(n), { nombre: n, attrs: `data-carta-nombre="${esc(n)}"` })}
-      <div class="nm">${esc(n)}</div><div class="bt"><button class="btn sec" data-a="hand" data-i="${i}">A la mano</button><button class="btn sec" data-a="bf" data-i="${i}">Al campo</button></div></div>`).join('')}</div>`;
+    const gr = zona === 'ex' ? gratisDisponibles(p).map(g => g.n) : [];
+    const esGratis = n => { const i = gr.findIndex(x => norm(x) === norm(n)); if (i < 0) return false; gr.splice(i, 1); return true; };
+    cuerpo.innerHTML = `${gr.length ? `<p class="chica" style="margin:0 0 6px">Las marcadas «gratis» las puedes lanzar sin pagar su coste de maná hasta el fin del turno ${reglaHTML('118.9')}.</p>` : ''}
+      <div class="busca-res">${lista.map((n, i) => { const g = esGratis(n); return `<div class="it ${g ? 'elegida' : ''}">${cartaHTML(cardByName(n), { nombre: n, attrs: `data-carta-nombre="${esc(n)}"` })}
+      <div class="nm">${esc(n)}${g ? ' · <b class="oro">gratis</b>' : ''}</div>${g ? `<div class="bt"><button class="btn pri" data-gratis="${esc(n)}">Lanzar gratis</button></div>` : ''}<div class="bt"><button class="btn sec" data-a="hand" data-i="${i}">A la mano</button><button class="btn sec" data-a="bf" data-i="${i}">Al campo</button></div></div>`; }).join('')}</div>`;
     cuerpo.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { hacer(() => moverDeZona(p, zona, +b.dataset.i, b.dataset.a), { cerrar: false }); repintarHoja(); });
+    cuerpo.querySelectorAll('[data-gratis]').forEach(b => b.onclick = () => hacer(() => lanzarGratis(p, b.dataset.gratis)));
   }, { nueva: true });
 }
 
