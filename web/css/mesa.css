@@ -553,3 +553,8 @@ td.calor.fuerte { color: var(--oro-tx); font-weight: 650; }
 .cob-fila { display: grid; grid-template-columns: 22px 1fr; gap: 6px; padding: 4px 0; font-size: 13.5px; line-height: 1.35; }
 .cob-fila .ic { text-align: center; }
 .cob-fila.si .ic { color: var(--ok); } .cob-fila.parcial .ic { color: var(--warn); } .cob-fila.no .ic { color: var(--err); }
+
+/* características vivas (CR 613): P/T distinto del impreso */
+.bd.pt.vivo { background: var(--oro); color: var(--oro-tx); border-color: var(--oro); }
+.bd.ct.alto { bottom: 26px; }
+.vivas { color: var(--oro2); }

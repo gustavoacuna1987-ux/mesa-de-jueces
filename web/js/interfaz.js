@@ -152,13 +152,13 @@ function renderTurno() {
 }
 
 /* ---------- un jugador: cabecera, campo y mano ---------- */
-const CLAVE_ORDEN = q => (isType(q.card, 'land') ? 2 : isType(q.card, 'creature') ? 0 : 1);
+const CLAVE_ORDEN = q => (tipoVivo(q, 'creature') ? 0 : tipoVivo(q, 'land') ? 2 : 1);   // como está ahora (Imprisoned in the Moon la vuelve tierra)
 function gruposDeCampo(p) {
   const filas = [[], [], []];
   const porClave = new Map();
   for (const q of S.bf[p]) {
     const k = [q.name, q.token ? 't' : '', q.tapped ? 'g' : '', q.sick ? 's' : '', q.attacking ? 'a' : '', q.blocking ? 'b' : '',
-      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : '', q.tipo || '', resumenContadores(q)].join('|');
+      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : '', q.tipo || '', resumenContadores(q), q.adj || '', ptVivo(q) || '', [...caracteristicas(q).claves.keys()].join(',')].join('|');
     const agrupar = S.grouped && (q.token || isType(q.card, 'land') || true);
     const kk = agrupar ? k : k + '|' + q.id;
     if (!porClave.has(kk)) { const g = []; porClave.set(kk, g); filas[CLAVE_ORDEN(q)].push(g); }
@@ -170,19 +170,23 @@ function permHTML(grupo) {
   const q = grupo[0];
   const b = [];
   if (grupo.length > 1) b.push(`<span class="bd n">×${grupo.length}</span>`);
-  const criatura = isType(q.card, 'creature');
+  const criatura = tipoVivo(q, 'creature');
   if (q.attacking) b.push('<span class="bd at">ataca</span>');
   else if (q.blocking) b.push('<span class="bd bl">bloquea</span>');
-  else if (q.sick && criatura && !has(q.card, 'haste')) b.push('<span class="bd zz">mareo</span>');
+  else if (q.sick && criatura && !tieneClave(q, 'haste')) b.push('<span class="bd zz">mareo</span>');
   if (q.token) b.push('<span class="bd fi">ficha</span>');
   if (q.imprintPend) b.push('<span class="bd im pend">¿exiliar?</span>');
   else if (faltaTipo(q)) b.push('<span class="bd im pend">¿tipo?</span>');
   else if (q.tipo && pideTipo(q.card)) b.push(`<span class="bd im" title="Tipo elegido: ${esc(q.tipo)}">${esc(q.tipo)}</span>`);
   else if (cartaImpronta(q)) b.push(`<span class="bd im" title="Exilió ${esc(q.imprint)}"><span class="largo">exilió </span>${esc(q.imprint.split(',')[0])}</span>`);
+  else if (esAura(q) && !q.adj && !q.unirNo) b.push('<span class="bd im pend">¿a qué?</span>');
+  else if (q.adj && buscarPerm(q.adj)) b.push(`<span class="bd im" title="Unida a ${esc(buscarPerm(q.adj).name)}">→ ${esc(buscarPerm(q.adj).name.split(',')[0])}</span>`);
+  const vivo = criatura && ptCambiado(q);
   const leal = lealtadDe(q), otros = Object.entries(contadoresDe(q)).filter(([t, n]) => t !== LEALTAD && n > 0);
   if (leal != null) b.push(`<span class="bd ct" title="Lealtad ${leal}${otros.length ? ' · ' + esc(resumenContadores(q)) : ''}">${leal}</span>`);
-  else if (otros.length) b.push(`<span class="bd ct" title="${esc(resumenContadores(q))}">${esc(otros.map(([t, n]) => `${n}× ${t}`).join(' · '))}</span>`);
-  if (criatura && !imgURL(q.card) && ptOf(q.card)) b.push(`<span class="bd pt">${esc(ptOf(q.card))}</span>`);
+  else if (otros.length) b.push(`<span class="bd ct ${vivo ? 'alto' : ''}" title="${esc(resumenContadores(q))}">${esc(otros.map(([t, n]) => `${n}× ${t}`).join(' · '))}</span>`);
+  if (vivo) b.push(`<span class="bd pt vivo" title="${esc(textoCaracteristicas(q))}">${esc(ptVivo(q))}</span>`);
+  else if (criatura && !imgURL(q.card) && (ptVivo(q) || ptOf(q.card))) b.push(`<span class="bd pt">${esc(ptVivo(q) || ptOf(q.card))}</span>`);
   const cl = [MESA.atacantes.has(q.id) ? 'sel' : '', q.attacking ? 'atacando' : '', q.blocking || MESA.bloqueos.some(x => x[0] === q.id) ? 'bloqueando' : ''].join(' ');
   return `<div class="ranura ${q.tapped ? 'girada' : ''}">${cartaHTML(q.card, { nombre: q.name, attrs: `data-grupo="${grupo.map(x => x.id).join(',')}"`, clases: cl, badges: b.join('') })}</div>`;
 }
@@ -403,7 +407,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
-  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -578,11 +582,47 @@ function abrirImpronta(id) {
 function abrirDecision(dec) {
   if (dec.tipo === 'impronta') return abrirImpronta(dec.q.id);
   if (dec.tipo === 'tipo') return abrirTipo(dec.q.id);
+  if (dec.tipo === 'unir') return abrirUnir(dec.q.id);
   const d = dec.d;
   if (dec.tipo === 'adivinar') return abrirMirar(d.p, d.n, { como: 'adivinar', fijo: true, titulo: `${esc(d.fuente)}: adivinar ${d.n}`, listo: lista => cumplirAdivinar(d.id, lista) });
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
   if (dec.tipo === 'contadores') return abrirContadores(d.id);
   if (dec.tipo === 'buscarVarias') return abrirBuscarVarias(d.id);
+}
+/* ---------- auras y equipos ---------- */
+/** Opciones de la hoja de un aura o equipo: unir, equipar (con la pila) o separar. */
+function opcionesAdjuntos(q) {
+  const ops = [];
+  if (!esAura(q) && !esEquipo(q)) return ops;
+  const destinos = [...S.bf.you, ...S.bf.opp].filter(t => !faltaParaUnir(q, t));
+  const coste = esEquipo(q) && costeEquipar(q);
+  if (coste) {
+    const mias = destinos.filter(t => t.ctrl === q.ctrl && t.id !== q.adj);
+    mias.forEach((t, i) => ops.push({ id: 'eq' + t.id, grupo: i === 0 ? `Equipar ${coste}` : '', titulo: `Equipar a ${esc(t.name)}`, pri: i === 0 && !q.adj,
+      v: probar(() => equipar(q.ctrl, q.id, t.id)), fn: () => equipar(q.ctrl, q.id, t.id), sub: i === 0 ? 'Usa la pila y solo cuando podrías lanzar un conjuro (CR 702.6a)' : '' }));
+    if (!mias.length) ops.push({ id: 'eqNo', grupo: `Equipar ${coste}`, titulo: 'No hay criaturas tuyas para equipar', sub: 'Equipar apunta a una criatura que controlas (CR 702.6a)', fn: () => {} });
+  }
+  if (esAura(q) && !q.adj) ops.push({ id: 'unir', grupo: 'Al entrar', titulo: '¿A qué se une?', pri: true, sub: 'Un aura siempre encanta algo (CR 303.4a)', cerrar: false, fn: () => abrirUnir(q.id) });
+  else ops.push({ id: 'unirM', grupo: 'Ajustes del tablero', titulo: q.adj ? 'Unir a otro permanente' : 'Unir a un permanente', sub: 'A mano, sin pila ni costes: para corregir la mesa', cerrar: false, fn: () => abrirUnir(q.id, { manual: true }) });
+  if (q.adj && esEquipo(q)) ops.push({ id: 'separar', titulo: 'Separar (queda suelta)', sub: 'A mano: el equipo sigue en el campo (CR 301.5c)', fn: () => { q.adj = null; push(`${q.name} queda suelta`, 'ok', [F('ok', 'Ajuste de la mesa: el equipo queda sin unir', '301.5c')]); } });
+  return ops;
+}
+function abrirUnir(id, { manual = false } = {}) {
+  const a0 = buscarPerm(id);
+  if (!a0) return;
+  abrirHoja(`${esc(a0.name)}: ¿a qué se une?`, cuerpo => {
+    const a = buscarPerm(id);
+    if (!a || (!manual && a.adj)) return cerrarHoja();
+    const tipos = esAura(a) ? encantaA(a) : ['creature'];
+    const destinos = [...S.bf.you, ...S.bf.opp].filter(t => !faltaParaUnir(a, t));
+    const ops = destinos.map((t, i) => ({ id: 'u' + t.id, grupo: i === 0 ? 'Elige el permanente' : '', titulo: `${esc(t.name)}${t.ctrl !== a.ctrl ? ` (de ${esc(pname(t.ctrl))})` : ''}`, pri: i === 0,
+      sub: ptVivo(t) ? `Ahora ${esc(ptVivo(t))}` : '', fn: () => unirA(a.id, t.id, { manual }) }));
+    if (esAura(a) && !manual) ops.push({ id: 'uNo', grupo: ops.length ? 'Otra opción' : 'No hay nada que pueda encantar', titulo: 'Al cementerio', sub: 'Sin nada que encantar, el aura va al cementerio (CR 704.5m)',
+      fn: () => { a.unirNo = true; return moverPermanente(a.id, 'gy'); } });
+    pintarConOpciones(cuerpo, a.card, a.name, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">${esAura(a) ? `Encanta: ${esc(tipos.map(x => ({ creature: 'criatura', land: 'tierra', planeswalker: 'planeswalker', artifact: 'artefacto', permanent: 'permanente', enchantment: 'encantamiento' })[x] || x).join(', ') || 'cualquier permanente')} ${reglaHTML('303.4a')}.` : `Se equipa a una criatura que controlas ${reglaHTML('702.6a')}.`} ${manual ? 'Es un ajuste de la mesa: no usa la pila.' : ''}</p>`,
+    });
+  }, { nueva: !manual });
 }
 /** «Search your library for any number of …»: marcar las cartas y exiliarlas juntas (Ugin, Eye of the Storms −11). */
 function abrirBuscarVarias(id) {
@@ -744,7 +784,7 @@ function abrirPermanente(ids) {
     if (!vivos.length) return cerrarHoja();
     const q1 = vivos[0];
     const ops = [];
-    const criatura = isType(c, 'creature');
+    const criatura = tipoVivo(q1, 'creature');
     // combate
     if (step().k === 'attack' && p === S.active && criatura) {
       const libres = vivos.filter(x => !MESA.atacantes.has(x.id));
@@ -765,8 +805,10 @@ function abrirPermanente(ids) {
     if (q1.imprintPend) opcionesImpronta(q1).forEach(o => ops.push(o));
     if (pideTipo(c)) ops.push({ id: 'tipo', grupo: 'Al entrar', titulo: q1.tipo ? `Tipo elegido: ${esc(q1.tipo)}` : 'Elegir tipo de criatura', pri: !q1.tipo,
       sub: q1.tipo ? 'Toca para corregirlo si te equivocaste' : 'Se elige al entrar (CR 614.12)', cerrar: false, fn: () => abrirTipo(q1.id) });
-    // habilidades activadas
-    const habs = habilidadesActivadas(c);
+    // auras y equipos (CR 303.4, 301.5)
+    opcionesAdjuntos(q1).forEach(o => ops.push(o));
+    // habilidades activadas: las suyas (si no las perdió) y las que le dan otras cartas (CR 613.1f)
+    const habs = habilidadesDePerm(q1);
     const libreDe = () => vivos.find(x => !x.tapped) || q1;
     habs.forEach((h, k) => {
       if (h.modos) {   // «Choose one —»: cada modo es una opción (Aetheric Amplifier…)
@@ -830,8 +872,10 @@ function abrirPermanente(ids) {
     if (fmt().cmd && S.commander[p] && norm(S.commander[p]) === norm(q1.name))
       ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
     ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); } });
-    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? 'con mareo' : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', q1.tipo ? `tipo ${q1.tipo}` : '', resumenContadores(q1), `controla ${pname(p)}`].filter(Boolean).join(' · ');
-    pintarConOpciones(cuerpo, c, q1.name, ops, { arriba: `<div class="chica muted" style="margin-bottom:8px">${esc(estado)}</div>` });
+    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? 'con mareo' : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', q1.tipo ? `tipo ${q1.tipo}` : '', resumenContadores(q1),
+      q1.adj && buscarPerm(q1.adj) ? `unida a ${buscarPerm(q1.adj).name}` : '', `controla ${pname(p)}`].filter(Boolean).join(' · ');
+    const vivas = textoCaracteristicas(q1);
+    pintarConOpciones(cuerpo, c, q1.name, ops, { arriba: `<div class="chica muted" style="margin-bottom:8px">${esc(estado)}</div>${vivas ? `<div class="chica vivas" style="margin:-4px 0 8px">${esc(vivas)} ${reglaHTML('613.1')}</div>` : ''}` });
   }, { nueva: true });
 }
 

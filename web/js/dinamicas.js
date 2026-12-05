@@ -103,6 +103,7 @@ function efectosEspeciales(o) {
   }
   if ((m = ef.match(RE_BUSCAR_VARIAS))) return resolverBuscarVarias(o, m);
   if ((m = ef.match(RE_BUSCAR))) return resolverBuscar(o, m);
+  if (o.kind === 'ability' && RE_EQUIPAR.test(ef)) return resolverEquipar(o);
   if (RE_CONTADORES.test(ef)) {
     decisionPendiente(o, { tipo: 'contadores' });
     return [F('warn', 'Quitas todos los contadores de hasta un permanente u oponente: di cuántos quitaste', '122.1',
@@ -225,6 +226,7 @@ function alEntrar(q) {
   if (q && entraGirada(q.card)) { q.tapped = true; f.push(F('ok', `${q.name} entra girada`, '614.1c', 'Es un efecto de reemplazo: entra así, no se gira después.')); }
   if (q && pideTipo(q.card)) f.push(F('warn', `Al entrar eliges un tipo de criatura para ${q.name}`, '614.12', 'Se elige mientras entra: no usa la pila y nadie puede responder antes.'));
   f.push(...contadoresIniciales(q));
+  if (q && esAura(q) && !q.adj) f.push(F('warn', `Al entrar eliges a qué se une ${q.name}`, '303.4a', 'Un aura siempre está unida a algo; si no hay nada que pueda encantar, va al cementerio (CR 704.5m).'));
   if (typeof avisoAlEntrar === 'function') f.push(...avisoAlEntrar(q));   // lo que no aplica solo (cobertura.js)
   return f;
 }
@@ -399,6 +401,7 @@ function siguienteDecision() {
     for (const q of S.bf[p] || []) {
       if (q.imprintPend) return { clave: 'imp' + q.id, tipo: 'impronta', q };
       if (faltaTipo(q)) return { clave: 'tipo' + q.id, tipo: 'tipo', q };
+      if (esAura(q) && !q.adj && !q.unirNo) return { clave: 'unir' + q.id, tipo: 'unir', q };
     }
   }
   const d = (S.pend || [])[0];
@@ -447,7 +450,7 @@ const NUM_EN = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, e
 const TIPO_ES = { land: 'tierras', artifact: 'artefactos', creature: 'criaturas', enchantment: 'encantamientos' };
 const numeroEn = w => (/^\d+$/.test(w) ? +w : NUM_EN[String(w).toLowerCase()] || 0);
 const tipoSingular = t => t.toLowerCase().replace(/s$/, '');
-const cuantosControla = (p, tipo) => (S.bf[p] || []).filter(q => isType(q.card, tipo)).length;
+const cuantosControla = (p, tipo) => (S.bf[p] || []).filter(q => tipoVivo(q, tipo)).length;
 
 /** La condición de gasto de una habilidad de maná («cast colorless spells»…) o null. */
 const condicionDeGasto = efecto => { const m = String(efecto || '').match(RE_GASTO); return m ? m[1].trim() : null; };
@@ -600,7 +603,7 @@ function cumpleSiIntermedio(ctrl, efecto) {
   if (!words.length || words.some(w => /^(or|and|with|that|without)$/.test(w))) return null;   // no lo entiendo: no bloquear
   let dudoso = false;
   for (const q of S.bf[ctrl] || []) {
-    if (!words.every(w => descriptorMatches(q.card, w))) continue;
+    if (!words.every(w => descriptorVivo(q, w))) continue;
     const ok = mv ? cumpleValor(q, mv) : true;
     if (ok) return true;
     if (ok === null) dudoso = true;

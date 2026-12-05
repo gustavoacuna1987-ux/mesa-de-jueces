@@ -132,7 +132,7 @@ T maná en el turno T; Sol Ring sube el promedio; la simulación con semilla fij
 - **Pendiente de consultar:** renombrar el repositorio cambiaría la dirección web (`…/mesa-de-jueces/`). Los datos
   guardados en el navegador siguen con las claves `mdj.*` para no perder mazos.
 
-## Pulir el motor por familias, no carta por carta (aprobado el 05-12-2026; paso 1 hecho)
+## Pulir el motor por familias, no carta por carta (aprobado el 05-12-2026; pasos 1 y 2 hechos)
 
 El dueño vio que Titans' Vanguard no hacía nada al lanzarla ni al atacar, y pidió dejar de arreglar interacciones
 sueltas y pulir el motor entendiendo cómo funciona Magic. Se midió qué entiende Playmat del mazo de Ulalek:
@@ -158,10 +158,31 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    parcial o a mano. El mismo mapa es una prueba automática: si un cambio rompe algo, baja la cuenta.
    Hecho (`web/js/cobertura.js`): al resolverse avisa lo que no sabe hacer (CR 608.2) y al entrar lo que no aplica
    solo. Línea base del mazo de Ulalek: 144 de 231 habilidades solas, 8 a medias, 79 a mano.
-2. **Características vivas (capas, CR 613).** Una sola función calcula cómo está cada permanente ahora: poder y
+2. [x] **Características vivas (capas, CR 613).** Una sola función calcula cómo está cada permanente ahora: poder y
    resistencia (impreso + contadores + «+2/+2» de otras cartas), habilidades que le dan (arrolladora de Garruk's
    Uprising, maná de Path of Annihilation), tipos y colores (Imprisoned in the Moon, el tipo elegido de Roaming
    Throne). Todo lo demás (poder 4 o más, volar, incolora) lee de ahí.
+   Detalle (aprobado el 05-12-2026 al pedir «sigue»):
+   - Capas que se calculan (CR 613.1): 4 tipos (Imprisoned in the Moon, el tipo elegido de Roaming Throne), 5 colores
+     (Imprisoned: incolora), 6 habilidades («Creatures you control have trample», «Eldrazi you control have "{T}: Add
+     one mana of any color."», lo que da un aura o un equipo, Annihilator X de Ulamog, the Defiler; perder todas las
+     habilidades), 7 poder y resistencia (impreso, «+2/+2» de otras cartas, auras y equipos, contadores +1/+1 y −1/−1).
+     Una carta que perdió sus habilidades deja de dar sus efectos (Imprisoned sobre Forsaken Monument).
+   - Auras y equipos se unen a un permanente: el aura pregunta a qué al resolverse (en la mesa real se elige al
+     lanzarla, CR 303.4a; los objetivos al lanzar llegan en el paso 3); «Equipar {N}» usa la pila, solo a velocidad de
+     conjuro y a una criatura tuya (CR 702.6a). Si lo encantado se va, el aura va al cementerio (704.5m) y el equipo
+     queda suelto (704.5n). También «Unir a…» a mano.
+   - Lo usan: disparos («criatura con poder 4 o más», «incolora»), condiciones «si controlas…», disparos extra (Echoes,
+     Roaming Throne), atacar y bloquear (prisa, defensor, vigilancia, volar, alcance, amenaza), las habilidades de
+     maná que dan otras cartas, las acciones basadas en estado (resistencia 0, CR 704.5f) y el mapa.
+   - En la mesa se ve el poder y la resistencia de ahora cuando no es el impreso, y en la hoja de la carta, de dónde
+     sale cada cambio. Se arregla también «solo la pueden bloquear tres o más» (Pathrazer of Ulamog).
+   Hecho (`web/js/caracteristicas.js`, 05-12-2026): Ulalek con Forsaken Monument es 4/7 y Garruk's Uprising roba;
+   Imprisoned in the Moon vuelve tierra incolora a una criatura y le quita sus efectos; Eldrazi Conscription y
+   Lightning Greaves se unen y dan lo suyo; Equipar usa la pila. Al probar se vio que Imprisoned no puede encantar
+   a Forsaken Monument (es artefacto, no criatura): el motor lo rechaza. Mazo de Ulalek: 156 de 231 habilidades
+   solas (antes 144), 8 a medias, 67 a mano. Arrolladora y aniquilador ya se calculan, pero hacen algo recién con
+   el combate (paso 4).
 3. **Lector por gramática.** En vez de una regla por carta:
    - *Momentos* (cuándo se dispara): al lanzar (la carta u otra), al entrar, al atacar (ella o «cuando atacas»), al
      morir o salir, al empezar un paso, al ponerle contadores, al girar para maná; habilidades con dos momentos («y»);

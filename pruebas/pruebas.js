@@ -653,12 +653,12 @@ prueba("Garruk's Uprising: roba cuando entra una criatura tuya de poder 4 o más
 
 /* ---------- nunca en silencio: qué entiende Playmat de cada carta (cobertura.js) ---------- */
 const estados = n => coberturaCarta(cardByName(n)).map(h => h.tipo[0] + ':' + h.estado);
-prueba('Qué entiende: Titans\' Vanguard no sabe poner contadores; Garruk\'s Uprising sí roba pero no aplica la arrolladora', () => {
+prueba('Qué entiende: Titans\' Vanguard no sabe poner contadores; Garruk\'s Uprising roba y da arrolladora', () => {
   const tv = coberturaCarta(cardByName("Titans' Vanguard"));
   const d = tv.find(h => h.tipo === 'disparo');
   igual(d.estado, 'no'); cierto(/\+1\/\+1 counter/.test(d.motivo), d.motivo);
   igual(tv.find(h => h.texto === 'Trample').estado, 'no');
-  igual(estados("Garruk's Uprising"), ['d:si', 'e:no', 'd:si']);
+  igual(estados("Garruk's Uprising"), ['d:si', 'e:si', 'd:si'], 'la arrolladora la calcula caracteristicas.js');
   igual(estados('Sol Ring'), ['a:si']);
   igual(estados('Ugin, Eye of the Storms').slice(2), ['a:si', 'a:si', 'a:si'], '+2, 0 y −11');
 });
@@ -695,6 +695,119 @@ prueba('Nunca en silencio: al resolver avisa lo que no sabe hacer, y al entrar l
   S.passes = passesNeeded(); const r2 = actResolve();
   cierto(!r2.findings.some(x => x.rule === '608.2'), 'lo que sí sabe hacer no avisa');
   igual(S.hand.you.length, 1);
+});
+
+/* ---------- características vivas: capas 4 a 7 (CR 613), auras y equipos (caracteristicas.js) ---------- */
+prueba('Forsaken Monument: Ulalek pasa a 4/7 y entonces Garruk\'s Uprising sí roba al entrar (CR 613.4c, 603.4)', () => {
+  mesaConBiblioteca(['Wastes', 'Swamp', 'Forest']);
+  const u = agregarAlCampo('you', 'Ulalek, Fused Atrocity');
+  agregarAlCampo('you', 'Forsaken Monument');
+  igual(ptVivo(u), '4/7'); igual(valorDePerm(u, 'power'), 4);
+  cierto(/Forsaken Monument/.test(textoCaracteristicas(u)), textoCaracteristicas(u));
+  const g = agregarAlCampo('you', "Garruk's Uprising");
+  igual(fireTriggers({ type: 'etb', perm: g, ctrl: 'you' }, null), 1, 'ahora sí hay una criatura de poder 4');
+  const o = agregarAlCampo('opp', 'Matter Reshaper');
+  igual(ptVivo(o), '3/2', 'el Monument no mejora las del rival');
+});
+prueba('It That Heralds the End mejora a las otras incoloras, no a sí misma; Garruk\'s Uprising da arrolladora (CR 613.1f)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const it = agregarAlCampo('you', 'It That Heralds the End'), m = agregarAlCampo('you', 'Matter Reshaper');
+  igual(ptVivo(it), '2/2'); igual(ptVivo(m), '4/3');
+  cierto(!tieneClave(m, 'trample'));
+  agregarAlCampo('you', "Garruk's Uprising");
+  cierto(tieneClave(m, 'trample') && tieneClave(it, 'trample'), 'todas las criaturas tuyas');
+  cierto(!tieneClave(agregarAlCampo('opp', 'Matter Reshaper'), 'trample'), 'las del rival no');
+});
+prueba('Path of Annihilation y Chromatic Lantern dan habilidades de maná; la hoja de la carta las muestra', () => {
+  mesaConBiblioteca(['Wastes']);
+  const m = agregarAlCampo('you', 'Matter Reshaper');
+  igual(habilidadesDePerm(m).length, 0);
+  agregarAlCampo('you', 'Path of Annihilation');
+  const h = habilidadesDePerm(m);
+  igual(h.length, 1); igual(h[0].tipo, 'mana'); cierto(h[0].dada);
+  const w = agregarAlCampo('you', 'Wastes'), antes = habilidadesDePerm(w).length;
+  agregarAlCampo('you', 'Chromatic Lantern');
+  igual(habilidadesDePerm(w).length, antes + 1, 'las tierras ganan «agrega maná de cualquier color»');
+});
+prueba('Imprisoned in the Moon: It That Heralds the End pasa a ser tierra incolora, pierde su mejora y solo da {C} (CR 613.1d, 613.1f)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const m = agregarAlCampo('you', 'Matter Reshaper'), it = agregarAlCampo('you', 'It That Heralds the End'), mon = agregarAlCampo('you', 'Forsaken Monument');
+  igual(ptVivo(m), '6/5', 'It +1/+1 y Monument +2/+2');
+  const imp = agregarAlCampo('opp', 'Imprisoned in the Moon');
+  igual(siguienteDecision().tipo, 'unir', 'el aura pide a qué se une');
+  igual(unirA(imp.id, mon.id).lvl, 'err', 'un artefacto que no es criatura no se puede encantar');
+  igual(unirA(imp.id, it.id).lvl, 'ok');
+  igual(ptVivo(m), '5/4', 'It ya no mejora; el Monument sí');
+  cierto(tipoVivo(it, 'land') && !tipoVivo(it, 'creature'), 'ahora es tierra, no criatura');
+  igual(ptVivo(it), null);
+  const h = habilidadesDePerm(it);
+  igual(h.length, 1); igual(manaQueAgrega(h[0].efecto), 'C');
+  const k = agregarAlCampo('you', 'Kozilek, Butcher of Truth'), imp2 = agregarAlCampo('opp', 'Imprisoned in the Moon');
+  unirA(imp2.id, k.id);
+  cierto(tipoVivo(k, 'land') && !tipoVivo(k, 'creature'), 'Kozilek pasa a ser tierra');
+  S.step = STEPS.findIndex(x => x.k === 'attack');
+  igual(actAttack([k.id]).lvl, 'err', 'ya no es criatura');
+  igual(unirA(imp.id, imp2.id).lvl, 'err', 'no encanta encantamientos');
+});
+prueba('Eldrazi Conscription: Matter Reshaper 13/12 con arrolladora y aniquilador 2; si muere, el aura va al cementerio (CR 704.5m)', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Eldrazi Conscription']; S.pool.you = 'CCCCCCCC';
+  const m = agregarAlCampo('you', 'Matter Reshaper');
+  lanzarDesdeMano('you', 'Eldrazi Conscription'); S.passes = passesNeeded();
+  const e = actResolve();
+  cierto(e.findings.some(x => x.rule === '303.4a'), 'avisa que hay que unirla');
+  const ec = S.bf.you.find(q => q.name === 'Eldrazi Conscription');
+  igual(siguienteDecision().tipo, 'unir');
+  unirA(ec.id, m.id);
+  igual(siguienteDecision(), null);
+  igual(ptVivo(m), '13/12'); cierto(tieneClave(m, 'trample')); igual(caracteristicas(m).claves.get('annihilator'), [2]);
+  const f = moverPermanente(m.id, 'gy').findings;
+  cierto(f.some(x => x.rule === '704.5m'), 'explica por qué se va el aura');
+  cierto(S.gy.you.includes('Eldrazi Conscription') && !S.bf.you.includes(ec));
+});
+prueba('Lightning Greaves: equipar usa la pila a velocidad de conjuro, da prisa y manto, y queda suelta si la criatura se va (CR 702.6a, 704.5n)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const k = agregarAlCampo('you', 'Kozilek, Butcher of Truth', { sick: true }), lg = agregarAlCampo('you', 'Lightning Greaves');
+  const o = agregarAlCampo('opp', 'Matter Reshaper');
+  igual(equipar('you', lg.id, o.id).lvl, 'err', 'no a una criatura del rival');
+  S.stack = [{ id: 999, kind: 'spell', name: 'X', ctrl: 'you' }];
+  igual(equipar('you', lg.id, k.id).lvl, 'err', 'no con la pila ocupada');
+  S.stack = [];
+  equipar('you', lg.id, k.id);
+  igual(S.stack.length, 1); igual(lg.adj, undefined, 'todavía no: falta resolver');
+  S.passes = passesNeeded(); actResolve();
+  igual(lg.adj, k.id);
+  cierto(tieneClave(k, 'haste') && tieneClave(k, 'shroud'));
+  S.step = STEPS.findIndex(x => x.k === 'attack');
+  const at = actAttack([k.id]);
+  cierto(!at.findings.some(x => x.rule === '302.6'), 'con prisa ataca con mareo');
+  cierto(at.findings.some(x => x.rule === '702.10b' && /Lightning Greaves/.test(x.msg)), 'dice quién le dio la prisa');
+  moverPermanente(k.id, 'ex');
+  igual(lg.adj, null); cierto(S.bf.you.includes(lg), 'el equipo sigue en el campo');
+});
+prueba('Roaming Throne tiene el tipo elegido; Ulamog, the Defiler tiene aniquilador igual a sus contadores (CR 613.1d, 613.1f)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const t = agregarAlCampo('you', 'Roaming Throne'); t.tipo = 'Dragon';
+  cierto(descriptorVivo(t, 'Dragon') && tipoVivo(t, 'golem'));
+  const u = agregarAlCampo('you', 'Ulamog, the Defiler'); fijarContador(u, '+1/+1', 5);
+  igual(caracteristicas(u).claves.get('annihilator'), [5]); igual(ptVivo(u), '12/12');
+  cierto(tieneClave(u, 'ward'));
+});
+prueba('Pathrazer of Ulamog: un bloqueador no basta, tres sí (CR 509.1b)', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.active = 'opp'; S.step = STEPS.findIndex(x => x.k === 'block');
+  const pr = agregarAlCampo('opp', 'Pathrazer of Ulamog'); pr.attacking = true;
+  const b = [1, 2, 3].map(() => agregarAlCampo('you', 'Matter Reshaper'));
+  cierto(actBlock([[b[0].id, pr.id]]).findings.some(x => x.lvl === 'err' && x.rule === '509.1b'));
+  cierto(!actBlock(b.map(x => [x.id, pr.id])).findings.some(x => x.lvl === 'err'), 'con tres es legal');
+});
+prueba('Contadores −1/−1 hasta resistencia 0: acción basada en estado (CR 704.5f)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const m = agregarAlCampo('you', 'Matter Reshaper');
+  cierto(!actSBA().findings.some(x => x.rule === '704.5f'));
+  fijarContador(m, '-1/-1', 2);
+  igual(ptVivo(m), '1/0');
+  cierto(actSBA().findings.some(x => x.rule === '704.5f' && /resistencia 0/.test(x.msg)));
 });
 
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */

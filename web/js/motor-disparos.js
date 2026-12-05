@@ -57,6 +57,7 @@ const RE_CON_VALOR = /\bwith (power|toughness|mana value) (\d+) or (greater|less
 function valorDePerm(q, que) {
   if (!q || !q.card) return null;
   if (que === 'mana value') return q.card.cmc || 0;
+  if (typeof caracteristicas === 'function') { const C = caracteristicas(q); return que === 'power' ? C.p : C.t; }   // con anthems, auras y contadores (CR 613)
   const base = parseInt(que === 'power' ? q.card.p : q.card.t, 10);
   if (isNaN(base)) return null;
   const ct = typeof contadoresDe === 'function' ? contadoresDe(q) : {};
@@ -143,7 +144,7 @@ function condMatches(cond, ev, src) {
     // "artifact creature"… (antes solo se comprobaba la última y colaba cualquier color)
     const words = subj.split(/\s+/).filter(w => w && !['a', 'an', 'the', 'any', 'one', 'or', 'more'].includes(w));
     if (!words.length) return { sure: seguro };
-    if (words.every(w => descriptorMatches(ev.perm.card, w))) return { sure: seguro };
+    if (words.every(w => descriptorVivo(ev.perm, w))) return { sure: seguro };   // como está ahora (CR 613)
     return null;
   }
   if (ev.type === 'attack') {
@@ -189,19 +190,19 @@ function extraTriggers(trig, srcPerm) {
   let extra = 0; const why = [];
   for (const p of ['you', 'opp']) for (const q of S.bf[p]) {
     const t = fullText(q.card).replace(/\([^)]*\)/g, '');
-    if (!/triggers? an additional time/i.test(t)) continue;
+    if (!/triggers? an additional time/i.test(t) || caracteristicas(q).anula) continue;   // perdió sus habilidades (CR 613.1f)
     const cond = t.split(/triggers? an additional time/i)[0].toLowerCase();
     if (/if a triggered ability of/.test(cond)) {
       const colorless = /colorless/.test(cond);
       const yours = /you control/.test(cond);
       const another = /another/.test(cond);
       if (yours && q.ctrl !== srcPerm.ctrl) continue;
-      if (colorless && (srcPerm.card && srcPerm.card.c)) continue;
+      if (colorless && (srcPerm.esHechizo ? (srcPerm.card && srcPerm.card.c) : !descriptorVivo(srcPerm, 'colorless'))) continue;
       // "…o OTRO permanente incoloro que controles": no se amplifica a sí misma
       if (another && q.id === srcPerm.id) continue;
       // Roaming Throne: «another creature you control of the chosen type» (el tipo se elige al entrar)
-      if (/\bcreature\b/.test(cond) && (srcPerm.esHechizo || !(srcPerm.card && isType(srcPerm.card, 'creature')))) continue;   // un hechizo no es «creature you control»
-      if (/chosen type/.test(cond) && (!q.tipo || !srcPerm.card || !descriptorMatches(srcPerm.card, q.tipo))) continue;
+      if (/\bcreature\b/.test(cond) && (srcPerm.esHechizo || !tipoVivo(srcPerm, 'creature'))) continue;   // un hechizo no es «creature you control»
+      if (/chosen type/.test(cond) && (!q.tipo || !srcPerm.card || !descriptorVivo(srcPerm, q.tipo))) continue;
       extra++; why.push(q.name);
     }
   }
@@ -215,7 +216,7 @@ function collectTriggers(ev) {
   const found = [];
   const seats = ['you', 'opp'];
   for (const p of seats) for (const src of S.bf[p]) {
-    if (!src.card) continue;
+    if (!src.card || caracteristicas(src).anula) continue;   // perdió sus habilidades (Imprisoned in the Moon…)
     for (const cl of triggerClauses(src.card)) {
       const m = condMatches(cl.cond, ev, src);
       if (!m) continue;

@@ -43,6 +43,8 @@ function moverPermanente(id, destino) {
   if (destino === 'gy') f.unshift(F('ok', `${q.name} va al cementerio desde el campo: «muere» si es criatura`, '700.4', 'Los disparos de «cuando muere» miran hacia atrás: ven el permanente como era justo antes de irse (CR 603.10a).'));
   else f.unshift(F('ok', `${q.name} va a ${ZONAS[destino]}`, '400.7', 'Al cambiar de zona es un objeto nuevo, sin relación con el anterior.'));
   const verbo = destino === 'gy' ? 'muere / va al cementerio' : destino === 'hand' ? 'vuelve a la mano' : destino === 'ex' ? 'se exilia' : 'va a ' + ZONAS[destino];
+  if (typeof soltarAdjuntos === 'function') f.push(...soltarAdjuntos(q));   // sus auras y equipos (caracteristicas.js)
+  if (q.adj) q.adj = null;
   const e = push(`${q.name} ${verbo}`, 'ok', f);
   if (destino === 'gy') fireTriggers({ type: 'dies', perm: q, ctrl: p }, null);
   return e;

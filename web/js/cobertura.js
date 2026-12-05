@@ -20,6 +20,7 @@ function reglasEspeciales(kind, lealtad) {
   const L = [];
   if (kind === 'ability') L.push([RE_DOBLAR_PERM, 'si'], [RE_DOBLAR_JUGADOR, 'parcial']);
   if (kind === 'ability' && lealtad) L.push([RE_MANA_LEALTAD, 'si']);
+  if (kind === 'ability') L.push([RE_EQUIPAR, 'si']);
   L.push([RE_IMPRONTA, 'si'], [RE_DEVOLVER_IMPRONTA, 'si'], [RE_ADIVINAR, 'si'], [RE_BUSCAR_ARRIBA, 'si'],
     [RE_BUSCAR_VARIAS, 'si'], [RE_BUSCAR, 'si'], [RE_CONTADORES, 'si']);
   return L;
@@ -65,13 +66,11 @@ function momentoDe(cond) {
 }
 
 /* ---------- habilidades estáticas y palabras clave ---------- */
-const CLAVE_SI = ['devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash'];
+const CLAVE_SI = ['devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash', 'equip', 'enchant'];
 const CLAVE_AVISA = ['hexproof', 'shroud', 'ward', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
 const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];
-const PALABRAS_CLAVE = /^(?:flying|first strike|double strike|deathtouch|defender|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance|ward|flash|devoid|annihilator|kicker|multikicker|cycling|basic landcycling|\w+cycling|evoke|cascade|emerge|equip|protection from|shroud|prowess|convoke|changeling|split second|fear|intimidate|\w+walk)\b/i;
-/** ¿El párrafo es una línea de palabras clave («Flying, trample, protection from instants»)? */
-const esLineaClave = par => /^enchant\b/i.test(par) || par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/).every(k => PALABRAS_CLAVE.test(k.trim()));
+/* PALABRAS_CLAVE y esLineaClave viven en caracteristicas.js (se cargan antes). */
 const RE_LINEA_CLAVE = { test: esLineaClave };
 /** Estáticas que el motor sí aplica (rebajas, entrar girada, elegir tipo, disparos extra, mano sin máximo). */
 function estaticaConocida(par) {
@@ -79,6 +78,7 @@ function estaticaConocida(par) {
   if (RE_REBAJA.test(t) && !/\b(opponents?|that|this)\b/i.test((t.match(RE_REBAJA) || [])[1] || '')) return true;
   if (RE_REBAJA_CEMENTERIO.test(t) || RE_ENTRA_GIRADA.test(t) || RE_ELEGIR_TIPO.test(t)) return true;
   if (/triggers? an additional time/i.test(t) || /^you have no maximum hand size/i.test(t)) return true;
+  if (esEstaticaDeCapas(t) && !RE_ANIQUILA_X.test(t)) return true;   // características vivas (caracteristicas.js); aniquilador espera al combate
   return false;
 }
 const nombreClave = k => { const m = k.trim().match(PALABRAS_CLAVE); return m ? m[0].toLowerCase().replace(/ from$/, '') : /^enchant\b/i.test(k) ? 'enchant' : k.toLowerCase(); };

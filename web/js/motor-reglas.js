@@ -227,10 +227,10 @@ function actCast(p, name, opts = {}) {
       f.push(F('note', 'Este hechizo requiere objetivos: decláralos al ponerlo en la pila', '601.2c', 'Los objetivos se eligen al lanzar, no al resolver. No puedes cambiarlos después salvo que un efecto lo diga.'));
       const shields = [];
       for (const q of S.bf[OPP(p)]) {
-        if (has(q.card, 'hexproof')) shields.push([q.name, 'Antimaleficio', '702.11b']);
-        else if (has(q.card, 'shroud')) shields.push([q.name, 'Manto', '702.18b']);
-        else if (has(q.card, 'ward')) shields.push([q.name, 'Vigilancia (Ward)', '702.114b']);
-        else if (has(q.card, 'protection from')) shields.push([q.name, 'Protección', '702.16b']);
+        if (tieneClave(q, 'hexproof')) shields.push([q.name, 'Antimaleficio', '702.11b']);
+        else if (tieneClave(q, 'shroud')) shields.push([q.name, 'Manto', '702.18b']);
+        else if (tieneClave(q, 'ward')) shields.push([q.name, 'Custodia (Ward)', '702.21b']);
+        else if (tieneClave(q, 'protection')) shields.push([q.name, 'Protección', '702.16b']);
       }
       for (const [n, k, r] of shields) f.push(F('warn', `${n} tiene ${k}: revisa si es un objetivo legal`, r, 'Un hechizo con todos sus objetivos ilegales no se resuelve (CR 608.2b).'));
     }
@@ -302,12 +302,12 @@ function actActivate(p, permId, kind, label) {
     else S.loyalty[perm.id] = S.turn;
   } else {
     if (S.priority !== p) f.push(F('warn', `${pname(p)} no tiene la prioridad`, '117.1b', 'Una habilidad activada requiere tener prioridad.'));
-    if (card && /activate only as a sorcery|any time you could cast a sorcery/i.test(fullText(card)))
+    if ((card && /activate only as a sorcery|any time you could cast a sorcery/i.test(fullText(card))) || /: Equip\b/.test(desc))   // Equipar: velocidad de conjuro (CR 702.6a)
       f.push(...sorceryWindow(p, 'Esta habilidad (restringida a velocidad de conjuro)'));
     else f.push(F('ok', 'Las habilidades activadas pueden usarse en cualquier ventana de prioridad', '117.1b', 'Salvo que su texto restrinja el momento.'));
     if (perm.tapped) f.push(F('warn', `${perm.name} está girado: si el coste incluye {T} no puedes pagarlo`, '302.6', 'Un coste con {T} exige que el permanente esté enderezado.'));
-    if (perm.sick && isType(card, 'creature'))
-      f.push(F('warn', `${perm.name} tiene mareo de invocación: no puede pagar costes con {T} o {Q}`, '302.6', has(card, 'haste') ? 'Aunque tiene Prisa, revisa el texto exacto.' : 'Debe haber estado bajo tu control desde el inicio de tu turno, salvo Prisa.'));
+    if (perm.sick && tipoVivo(perm, 'creature') && !tieneClave(perm, 'haste'))   // como está ahora: una criatura vuelta tierra no tiene mareo (CR 302.6)
+      f.push(F('warn', `${perm.name} tiene mareo de invocación: no puede pagar costes con {T} o {Q}`, '302.6', 'Debe haber estado bajo tu control desde el inicio de tu turno, salvo Prisa.'));
   }
   const lvl = worst(f);
   if (lvl !== 'err') {
@@ -333,12 +333,13 @@ function actAttack(ids) {
   for (const id of ids) {
     const q = S.bf[p].find(x => x.id === +id);
     if (!q) continue;
-    if (!isType(q.card, 'creature')) { f.push(F('err', `${q.name} no es una criatura`, '508.1a')); continue; }
+    if (!tipoVivo(q, 'creature')) { f.push(F('err', `${q.name} no es una criatura${isType(q.card, 'creature') ? ' ahora mismo (un efecto le cambió el tipo)' : ''}`, isType(q.card, 'creature') ? '613.1d' : '508.1a')); continue; }
     if (q.tapped) f.push(F('err', `${q.name} está girada y no puede atacar`, '508.1a', 'Solo las criaturas enderezadas pueden declararse como atacantes.'));
-    if (q.sick && !has(q.card, 'haste')) f.push(F('err', `${q.name} tiene mareo de invocación`, '302.6', 'No ha estado bajo tu control desde el inicio de tu turno y no tiene Prisa.'));
-    if (has(q.card, 'defender')) f.push(F('err', `${q.name} tiene Defensor y no puede atacar`, '702.3b'));
+    if (q.sick && !tieneClave(q, 'haste')) f.push(F('err', `${q.name} tiene mareo de invocación`, '302.6', 'No ha estado bajo tu control desde el inicio de tu turno y no tiene Prisa.'));
+    if (q.sick && tieneClave(q, 'haste') && !has(q.card, 'haste')) f.push(F('ok', `${q.name} puede atacar con mareo: tiene Prisa por ${origenClave(q, 'haste')}`, '702.10b'));
+    if (tieneClave(q, 'defender')) f.push(F('err', `${q.name} tiene Defensor y no puede atacar`, '702.3b'));
     if (/can't attack unless|attacks? only if|can't attack if/i.test(fullText(q.card) || '')) f.push(F('warn', `${q.name} tiene una restricción de ataque en su texto`, '506.4', 'Revisa la condición exacta antes de declararla.'));
-    if (worst(f) !== 'err' || true) { q.attacking = true; if (!has(q.card, 'vigilance')) q.tapped = true; }
+    if (worst(f) !== 'err' || true) { q.attacking = true; if (!tieneClave(q, 'vigilance')) q.tapped = true; }
   }
   if (!f.length) f.push(F('ok', 'Declaración de atacantes legal; se giran salvo que tengan Vigilancia', '508.1f', 'Girar por atacar no es un coste y no puede ser respondido.'));
   f.push(F('note', 'Tras la declaración se disparan los "cuando ataca" y luego los jugadores reciben prioridad', '508.2', 'Esa es tu ventana para trucos de combate antes de bloqueos.'));
@@ -357,12 +358,19 @@ function actBlock(pairs) {
     const b = S.bf[d].find(x => x.id === +bid), a = S.bf[S.active].find(x => x.id === +aid);
     if (!b || !a) continue;
     if (b.tapped) f.push(F('err', `${b.name} está girada y no puede bloquear`, '509.1a', 'Girar una criatura antes de bloqueadores es la forma clásica de quitarla del bloqueo.'));
-    if (has(a.card, 'flying') && !has(b.card, 'flying') && !has(b.card, 'reach'))
+    if (!tipoVivo(b, 'creature')) { f.push(F('err', `${b.name} no es una criatura y no puede bloquear`, '509.1a')); continue; }
+    const nBloq = pairs.filter(x => +x[1] === +aid).length;
+    if (tieneClave(a, 'flying') && !tieneClave(b, 'flying') && !tieneClave(b, 'reach'))
       f.push(F('err', `${b.name} no puede bloquear a ${a.name}: tiene Volar y el bloqueador no tiene volar ni alcance`, '702.9b'));
-    if (has(a.card, 'menace') && pairs.filter(x => x[1] === aid).length < 2)
+    if (tieneClave(a, 'menace') && nBloq < 2)
       f.push(F('err', `${a.name} tiene Amenaza: necesita dos o más bloqueadores`, '702.111b'));
-    if (/can't be blocked/i.test(fullText(a.card) || '')) f.push(F('err', `${a.name} no puede ser bloqueada`, '509.1b'));
-    if (has(a.card, 'protection from') || has(b.card, 'protection from')) f.push(F('warn', 'Hay Protección involucrada: revisa la cualidad exacta (no puede ser bloqueada por eso)', '702.16b'));
+    const sinBloqueo = (fullText(a.card) || '').match(/can't be blocked(?: except by (\w+) or more creatures)?/i);
+    if (sinBloqueo && !caracteristicas(a).anula) {
+      const minimo = sinBloqueo[1] ? (NUMW[sinBloqueo[1].toLowerCase()] || +sinBloqueo[1] || 0) : 0;
+      if (!sinBloqueo[1]) f.push(F('err', `${a.name} no puede ser bloqueada`, '509.1b'));
+      else if (nBloq < minimo) f.push(F('err', `${a.name} solo puede ser bloqueada por ${minimo} o más criaturas (hay ${nBloq})`, '509.1b'));
+    }
+    if (tieneClave(a, 'protection') || tieneClave(b, 'protection')) f.push(F('warn', 'Hay Protección involucrada: revisa la cualidad exacta (no puede ser bloqueada por eso)', '702.16b'));
     b.blocking = aid;
   }
   if (!f.some(x => x.lvl === 'err')) f.push(F('ok', 'Bloqueos legales', '509.1a', 'Recuerda: una criatura bloqueada sigue bloqueada aunque el bloqueador desaparezca.'));
@@ -462,7 +470,7 @@ function actResolve() {
     if (o.isCopy) f.push(F('ok', `Entra al campo una FICHA copia de ${o.card.n}`, '111.13', 'La ficha tiene las características del hechizo copiado. Si deja el campo, deja de existir (CR 111.7).'));
     else f.push(F('ok', `${o.name} entra al campo de batalla`, '608.3a'));
     if (typeof alEntrar === 'function') f.push(...alEntrar(entered));
-    if (isType(o.card, 'creature')) f.push(F('note', `Con mareo de invocación${has(o.card, 'haste') ? ', pero tiene Prisa' : ''}`, '302.6'));
+    if (tipoVivo(entered, 'creature')) f.push(F('note', `Con mareo de invocación${tieneClave(entered, 'haste') ? `, pero tiene Prisa (${origenClave(entered, 'haste')})` : ''}`, '302.6'));
     if (o.fromCmd) f.push(F('note', 'Si tu comandante fuera a ir a cualquier zona, puedes devolverlo a la zona de mando', '903.9'));
   } else if (o.kind === 'spell' && o.card) {
     S.gy[o.ctrl].push(o.name);
@@ -534,10 +542,13 @@ function actSBA() {
   for (const p of ['you', 'opp']) {
     if (S.life[p] <= 0) f.push(F('err', `${pname(p)} tiene ${S.life[p]} vidas y pierde la partida`, '704.5a'));
     for (const q of S.bf[p]) {
-      if (isType(q.card, 'creature')) {
-        const t = q.card && (q.card.t != null ? q.card.t : null);
-        if (t !== null && /^\d+$/.test(String(t)) && +t <= 0) f.push(F('err', `${q.name} tiene resistencia ${t} y se pone en el cementerio`, '704.5f'));
+      if (tipoVivo(q, 'creature')) {
+        const t = resistenciaDe(q);
+        if (t !== null && t <= 0) f.push(F('err', `${q.name} tiene resistencia ${t}${ptCambiado(q) ? ` (impresa ${q.card.t})` : ''} y se pone en el cementerio`, '704.5f'));
       }
+      if (esAura(q) && q.adj && !buscarPerm(q.adj)) f.push(F('err', `${q.name} no está unida a nada y se pone en el cementerio`, '704.5m'));
+      if (esAura(q) && q.adj && buscarPerm(q.adj) && faltaParaUnir(q, buscarPerm(q.adj))) f.push(F('err', `${q.name} ya no puede encantar a ${buscarPerm(q.adj).name} y se pone en el cementerio`, '704.5m'));
+      if (esEquipo(q) && q.adj && buscarPerm(q.adj) && !tipoVivo(buscarPerm(q.adj), 'creature')) f.push(F('err', `${q.name} está equipada a algo que no es criatura: queda suelta`, '704.5n'));
       if (isType(q.card, 'planeswalker') && (typeof lealtadDe === 'function' ? lealtadDe(q) === 0 : q.card && q.card.l === '0')) f.push(F('err', `${q.name} tiene 0 de lealtad y se pone en el cementerio`, '704.5i'));
     }
     const legends = {};
