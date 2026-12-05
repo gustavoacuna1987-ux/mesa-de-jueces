@@ -272,7 +272,7 @@ const EJEMPLOS = {
       for (const n of ['Wastes', 'Wastes', 'Wastes', 'Wastes', 'Wastes']) agregarAlCampo('you', n);
       agregarAMano('you', 'Glaring Fleshraker');
       push('Ejemplo cargado: Ulalek + 2× Echoes of Eternity', 'note', [
-        F('note', 'Toca Glaring Fleshraker en tu mano y elige «Lanzar»: verás los 7 disparos en la pila', '603.3b', 'Con varios disparos a la vez, tú eliges el orden. «Analizar el orden» prueba todos y te dice cuál conviene.'),
+        F('note', 'Gira las 5 Wastes, toca Glaring Fleshraker en tu mano y elige «Lanzar»: verás los 7 disparos en la pila', '603.3b', 'Fleshraker cuesta 3: te quedan {C}{C}, justo para pagar un disparo de Ulalek. Con varios disparos a la vez, tú eliges el orden; «Analizar el orden» prueba todos y te dice cuál conviene.'),
       ]);
     },
   },

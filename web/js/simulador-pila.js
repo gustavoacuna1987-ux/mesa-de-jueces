@@ -9,7 +9,7 @@ const PZ = {
   perms: [],          // permanentes en juego (nombres)
   spell: '',          // hechizo que se lanza
   seats: 4, life: 40,
-  budget: 0,          // pagos {C}{C} adicionales permitidos durante la cadena
+  mana: 2,            // maná incoloro que queda en la reserva después de pagar el hechizo (para los «you may pay»)
   pila: [],           // disparos, ordenados como se muestran: [0] resuelve PRIMERO
   spellObj: null,
   res: null,          // resultado del orden actual
@@ -81,7 +81,12 @@ function construirPila() {
 /* =========================================================================
    SIMULADOR
    ========================================================================= */
-function simular(pila, budget, maxPasos = 4000, conTraza = false) {
+/**
+ * Simula la cadena con el orden pedido. mana: maná que queda en la reserva tras pagar el hechizo.
+ * Los disparos originales se pagan según su casilla; las copias que salen durante la cadena se pagan
+ * mientras alcance el maná (con eso se llega al máximo posible: comprobado contra una búsqueda completa).
+ */
+function simular(pila, mana, maxPasos = 8000, conTraza = false) {
   const bak = snapS();
   try {
     montar();
@@ -106,23 +111,21 @@ function simular(pila, budget, maxPasos = 4000, conTraza = false) {
       orden.push(o);
     }
     S.stack = [...spell, ...orden.slice().reverse()];
+    S.pool.you = 'C'.repeat(Math.max(0, mana | 0));
 
-    let pagos = orden.filter(o => o.optional && o.pay).length;
-    let extra = 0, pasos = 0, truncado = false;
+    let pagos = 0, pasos = 0, truncado = false;
     const traza = [];
     while (S.stack.length) {
       if (pasos++ > maxPasos) { truncado = true; break; }
       const top = S.stack[S.stack.length - 1];
-      let pagoAhora = false;
-      if (top.optional && top.isCopy) {            // copia surgida durante la cadena
-        top.pay = extra < budget;
-        if (top.pay) { extra++; pagoAhora = true; }
-      } else if (top.optional && top.pay) pagoAhora = true;
       const nombre = top.name, tipo = top.kind, esCopia = !!top.isCopy;
       const dmgAntes = S.tally.dmg.opp || 0;
       const frAntes = S.bf.you.length;
+      const reservaAntes = (S.pool.you || '').length;
       S.passes = passesNeeded();
       actResolve();
+      const pagoAhora = (S.pool.you || '').length < reservaAntes;
+      if (pagoAhora) pagos++;
       if (conTraza) traza.push({
         n: pasos, nombre, tipo, esCopia, pago: pagoAhora,
         pila: S.stack.length, dmg: S.tally.dmg.opp || 0,
@@ -143,7 +146,7 @@ function simular(pila, budget, maxPasos = 4000, conTraza = false) {
       dmg: S.tally.dmg.opp || 0, tally: JSON.parse(JSON.stringify(S.tally)),
       campo: [...conteo].sort((a, b) => b[1] - a[1]),
       total: S.bf.you.length, pasos, truncado,
-      pagos: pagos + extra, mana: (pagos + extra) * 2,
+      pagos, mana: Math.max(0, mana | 0) - (S.pool.you || '').length, sobra: (S.pool.you || '').length,
       vidas: PZ.life - (S.tally.dmg.opp || 0),
       traza,
     };

@@ -404,15 +404,17 @@ function actResolve() {
     f.push(F('warn', `Aún no todos han pasado la prioridad en sucesión (${S.passes}/${passesNeeded()})`, '117.4', `En una mesa de ${S.seats} jugadores hacen falta ${passesNeeded()} pases consecutivos.`));
   const o = S.stack.pop();
   f.push(F('ok', `Se resuelve "${o.name}"${o.isCopy ? ' (una COPIA)' : ''}`, '608.1', 'La pila es LIFO: lo último en entrar es lo primero en resolverse.'));
+  // «you may pay {C}{C}»: si decides pagar, se cobra de la reserva ahora; sin maná se resuelve sin pagar (partida.js)
+  if (o.kind === 'trigger' && o.optional && o.pay && o.cost && typeof pagarCosteDisparo === 'function' && !pagarCosteDisparo(o, f)) { o.pay = false; o.sinMana = true; }
 
   /* ---- disparo que crea copias ---- */
   if (o.kind === 'trigger' && o.copy) {
     if (o.optional && !o.pay) {
-      f.push(F('note', `${pname(o.ctrl)} decidió NO pagar${o.cost ? ' ' + o.cost : ''}: el disparo se resuelve sin hacer nada`, '603.3', 'La habilidad igual estuvo en la pila y pudo ser respondida.'));
+      f.push(F('note', o.sinMana ? `Sin maná para pagar ${o.cost}: el disparo se resuelve sin hacer nada` : `${pname(o.ctrl)} decidió NO pagar${o.cost ? ' ' + o.cost : ''}: el disparo se resuelve sin hacer nada`, '603.5', 'La habilidad igual estuvo en la pila y pudo ser respondida.'));
       S.tally.triggers++; S.passes = 0; S.priority = S.active;
       return push(`Se resuelve ${o.name} — sin pagar`, worst(f), f);
     }
-    if (o.optional) f.push(F('ok', `${pname(o.ctrl)} paga ${o.cost || 'el coste'} al resolverse el disparo`, '603.3', 'El pago ocurre durante la resolución, no al ponerlo en la pila.'));
+    if (o.optional && typeof pagarCosteDisparo !== 'function') f.push(F('ok', `${pname(o.ctrl)} paga ${o.cost || 'el coste'} al resolverse el disparo`, '603.5', 'El pago ocurre durante la resolución, no al ponerlo en la pila.'));
     let targets = [];
     if (o.copy === 'allYourSpells') targets = S.stack.filter(x => x.kind === 'spell' && x.ctrl === o.ctrl);
     else if (o.copy === 'cause') targets = S.stack.filter(x => x.id === o.causeId);
@@ -428,13 +430,13 @@ function actResolve() {
     if (o.copyAbil) {
       const abils = S.stack.filter(x => (x.kind === 'trigger' || x.kind === 'ability') && x.ctrl === o.ctrl && x.id !== o.id);
       for (const a of abils) {
-        S.stack.push({ ...a, id: uid++, name: a.name + ' (copia)', isCopy: true, pay: false });
+        S.stack.push({ ...a, id: uid++, name: a.name + ' (copia)', isCopy: true, pay: !!a.optional, sinMana: false });
         S.tally.copies++;
       }
       if (abils.length) {
         f.push(F('ok', `Se copian ${abils.length} habilidad(es) tuya(s) que seguían en la pila`, '707.10', 'La copia de una habilidad tiene la misma fuente que la original (CR 707.10b).'));
         const opt = abils.filter(a => a.optional).length;
-        if (opt) f.push(F('warn', `${opt} de esas copias vuelven a ofrecer su coste opcional: las dejé en "no paga", cámbialas en la pila si quieres pagarlas`, '603.3', 'Cada copia es una habilidad independiente y pide su decisión por separado al resolverse.'));
+        if (opt) f.push(F('note', `${opt} de esas copias vuelven a ofrecer su coste opcional: se pagan al resolverse si te queda maná en la reserva`, '603.5', 'Cada copia es una habilidad independiente y pide su decisión por separado. Si no quieres pagar alguna, tócala en la pila y elige «No pagar».'));
       } else f.push(F('note', 'No quedaban otras habilidades tuyas en la pila que copiar', '707.10'));
     }
     f.push(F('note', 'Las copias quedan encima del original, así que se resuelven antes que él', '608.1'));
@@ -444,7 +446,7 @@ function actResolve() {
   }
 
   if (o.kind === 'trigger' && o.optional && !o.pay) {
-    f.push(F('note', `${pname(o.ctrl)} decidió no pagar: el disparo no hace nada`, '603.3'));
+    f.push(F('note', o.sinMana ? `Sin maná para pagar ${o.cost}: el disparo no hace nada` : `${pname(o.ctrl)} decidió no pagar: el disparo no hace nada`, '603.5'));
     S.passes = 0; S.priority = S.active;
     return push(`Se resuelve ${o.name} — sin pagar`, worst(f), f);
   }

@@ -10,8 +10,9 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
 - Todo en el navegador: sin servidores ni analítica. Nada en segundo plano a escondidas: los rulings se cargan
   solo cuando se piden.
 - El motor (`web/js/motor-*.js`, `efectos.js`, `simulador-pila.js`) viene de la v5 (`referencia/`). No cambiar
-  reglas sin avisar; primero fijar el comportamiento con una prueba. El ejemplo de Ulalek debe seguir dando 84
-  con el orden por defecto, 35 órdenes y 570 como mejor.
+  reglas sin avisar; primero fijar el comportamiento con una prueba. El ejemplo de Ulalek (5 Wastes: quedan {C}{C}
+  tras lanzar Fleshraker) debe dar 45 con el orden por defecto, 35 órdenes y 135 como mejor; con 4 de maná, 84 y 570
+  (corregido el 05-12-2026: antes suponía pagar los tres Ulalek sin cobrar el maná).
 - Las cartas citan la regla (CR) cuando algo no se puede.
 
 ## Publicación

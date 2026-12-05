@@ -94,7 +94,7 @@ Con el mazo Eldrazi del dueño (100 cartas, Ulalek; importado de ManaBox) como c
 4. **Tocar la biblioteca:** robar, mirar las de arriba y mandarlas arriba, al fondo, al cementerio o a la mano (adivinar 701.22a, vigilar 701.25a), buscar una carta y barajar (701.23a, 701.24a). Cartas de la mano o del campo pueden ir arriba o al fondo.
 5. **Maná de verdad:** girar tierras y artefactos agrega maná a la reserva, eligiendo el color cuando la carta da a elegir (Command Tower usa la identidad del comandante). Al lanzar o activar, el coste se paga de la reserva (601.2h), con el impuesto de comandante. La reserva se vacía al cambiar de paso (106.4).
 6. **Turnos:** contador de «tu turno N.º»; si el rival no tiene mazo, un botón salta su turno completo. Aviso de descartar hasta 7 en la limpieza (514.1).
-7. **Pruebas** de cada punto, y que el ejemplo de Ulalek siga dando 84 / 35 órdenes / 570.
+7. **Pruebas** de cada punto, y que el ejemplo de Ulalek siga dando 45 / 35 órdenes / 135 con 2 de maná (antes 84 / 570, corregido el 05-12-2026).
 
 Queda para después: tapar la mano del rival y jugar sus turnos con cartas (etapa 4), y que la máquina decida jugadas.
 - **Por probar con el dueño:** su lista real exportada de ManaBox, y una pasada en el iPhone.
@@ -131,6 +131,19 @@ T maná en el turno T; Sol Ring sube el promedio; la simulación con semilla fij
   («Partida» queda en «Más» de la mesa).
 - **Pendiente de consultar:** renombrar el repositorio cambiaría la dirección web (`…/mesa-de-jueces/`). Los datos
   guardados en el navegador siguen con las claves `mdj.*` para no perder mazos.
+
+## Corrección del ejemplo de Ulalek (aprobada el 05-12-2026)
+
+El dueño notó que el ejemplo no calzaba con la jugada real: con 5 Wastes, Fleshraker cuesta 3 y quedan {C}{C}, que
+alcanzan para pagar **un** disparo de Ulalek. Playmat pagaba los tres sin cobrar el maná (84 a 570 de daño).
+
+- [x] La mesa cobra el {C}{C} de la reserva al resolverse cada Ulalek (CR 603.5); sin maná, avisa (CR 605.3a) y se
+  resuelve sin pagar. Las copias de Ulalek que salen en la cadena se pagan mientras alcance.
+- [x] «Analizar el orden» usa el maná que te queda en la reserva (se puede cambiar) y la pestaña «Maná extra» muestra
+  0, 2, 4, 6 y 8. Pagar siempre que alcance llega al máximo: se comprobó con un modelo aparte que prueba todos los
+  órdenes y todas las decisiones de pago.
+- Números del ejemplo: sin maná 30; con 2 de maná, 45 (Ulalek abajo) a 135 (Ulalek arriba, copia los 4 disparos de
+  Echoes que esperan); con 4, 84 a 570; con 6, 198 a 2.340.
 
 ## Cartas con decisiones (aprobado el 04-12-2026, en curso)
 

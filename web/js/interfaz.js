@@ -758,7 +758,7 @@ function abrirObjeto(id) {
     const i = S.stack.indexOf(ob), tope = i === S.stack.length - 1;
     const ops = [];
     if (tope) ops.push({ id: 'res', titulo: 'Resolver (nadie responde)', pri: true, sub: `Ronda completa de ${passesNeeded()} pases (CR 117.4)`, fn: () => actNoResponse() });
-    if (ob.optional) ops.push({ id: 'pay', titulo: ob.cost ? (ob.pay ? `No pagar ${esc(ob.cost)}` : `Pagar ${esc(ob.cost)}`) : (ob.pay ? 'No hacerlo («puedes»)' : 'Sí hacerlo («puedes»)'), sub: 'La decisión se toma al resolver (CR 603.3)', cerrar: false, fn: () => { ob.pay = !ob.pay; } });
+    if (ob.optional) ops.push({ id: 'pay', titulo: ob.cost ? (ob.pay ? `No pagar ${esc(ob.cost)}` : `Pagar ${esc(ob.cost)}`) : (ob.pay ? 'No hacerlo («puedes»)' : 'Sí hacerlo («puedes»)'), sub: `La decisión y el pago se hacen al resolver (CR 603.5)${ob.cost && manaDelCoste(ob.cost) ? ` · tu reserva: ${esc(S.pool[ob.ctrl] || 'vacía')}` : ''}`, cerrar: false, fn: () => { ob.pay = !ob.pay; } });
     if (!tope) ops.push({ id: 'sube', titulo: 'Subir una posición', sub: 'Solo vale entre disparos que fueron a la pila a la vez (CR 603.3b)', cerrar: false, fn: () => moverEnPila(id, 1) });
     if (i > 0) ops.push({ id: 'baja', titulo: 'Bajar una posición', cerrar: false, fn: () => moverEnPila(id, -1) });
     ops.push({ id: 'cont', titulo: ob.kind === 'spell' ? 'Contrarrestar' : 'Contrarrestar la habilidad', fn: () => quitarDeLaPila(id) });

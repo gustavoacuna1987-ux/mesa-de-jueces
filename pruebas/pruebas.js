@@ -30,32 +30,53 @@ prueba('Los datos cargan: cartas, reglas y búsqueda por nombre', () => {
 /* =========================================================================
    SIMULADOR DE PILA (comportamiento de la v5)
    ========================================================================= */
-prueba('Simulador: Ulalek + 2× Echoes → Glaring Fleshraker da 7 disparos, 84 de daño y 35 órdenes (como la v5)', () => {
-  Object.assign(PZ, { perms: ['Ulalek, Fused Atrocity', 'Echoes of Eternity', 'Echoes of Eternity'], spell: 'Glaring Fleshraker', seats: 4, life: 40, budget: 0 });
+prueba('Simulador: Ulalek + 2× Echoes → Glaring Fleshraker con 2 de maná: 7 disparos, 35 órdenes, peor 45 y mejor 135', () => {
+  // Números comprobados con un modelo aparte que prueba todos los órdenes y todas las decisiones de pago (05-12-2026)
+  Object.assign(PZ, { perms: ['Ulalek, Fused Atrocity', 'Echoes of Eternity', 'Echoes of Eternity'], spell: 'Glaring Fleshraker', seats: 4, life: 40, mana: 2 });
   const r = construirPila();
   igual(r.pila.length, 7, 'disparos');
   igual(r.pila.filter(x => x.optional).length, 3, 'opcionales (Ulalek)');
-  const res = simular(r.pila, 0, 4000);
-  igual(res.dmg, 84, 'daño con el orden de partida');
+  const res = simular(r.pila, 2);
+  igual([res.dmg, res.pagos, res.mana], [45, 1, 2], 'orden de partida (Ulalek abajo): un solo pago');
   igual(permutacionesDistintas(r.pila).length, 35, 'órdenes distintos');
-  const todos = permutacionesDistintas(r.pila).map(p => simular(p, 0, 2500).dmg);
-  igual(Math.max(...todos), 570, 'mejor orden');
-  igual(Math.min(...todos), 84, 'peor orden');
+  const rango = mana => { const d = permutacionesDistintas(r.pila).map(p => simular(p, mana).dmg); return [Math.min(...d), Math.max(...d)]; };
+  igual(rango(2), [45, 135], 'con 2 de maná (el caso del dueño)');
+  igual(rango(4), [84, 570], 'con 4 de maná');
+  igual(simular(r.pila, 0).dmg, 30, 'sin maná no se paga ningún Ulalek');
+  const ulalekArriba = [...r.pila.filter(x => x.optional), ...r.pila.filter(x => !x.optional)];
+  igual(simular(ulalekArriba, 6, 20000).dmg, 2340, 'con 6 de maná, el mejor orden');
 });
 
 /* =========================================================================
    MOTOR EN LA MESA
    ========================================================================= */
-prueba('Mesa: lanzar Glaring Fleshraker pone 7 disparos sobre el hechizo y vaciar la pila da 84', () => {
+prueba('Mesa: con {C}{C} en la reserva se paga un solo Ulalek: 45 de daño en el orden de partida, 135 con Ulalek arriba (CR 603.5)', () => {
   mesaUlalek();
-  const e = actCast('you', 'Glaring Fleshraker');
+  S.pool.you = 'CCCCC';
+  const e = lanzarDesdeMano('you', 'Glaring Fleshraker');
   cierto(e.lvl !== 'err', 'el lanzamiento no debía ser ilegal');
+  igual(S.pool.you, 'CC', 'Fleshraker cuesta 3');
   igual(S.stack.length, 8, 'objetos en la pila');
   igual(S.stack[0].kind, 'spell', 'el hechizo queda al fondo');
   actResolveAll(5000);
   igual(S.stack.length, 0, 'pila vacía');
-  igual(S.tally.dmg.opp, 84, 'daño a cada oponente');
-  igual(S.life.opp, 40 - 84, 'vidas del oponente');
+  igual(S.tally.dmg.opp, 45, 'daño a cada oponente');
+  igual(S.life.opp, 40 - 45, 'vidas del oponente');
+  igual(S.pool.you, '', 'se cobró el {C}{C}');
+  cierto(S.log.some(x => x.findings.some(y => y.rule === '605.3a')), 'avisa que los otros Ulalek no se pudieron pagar');
+  mesaUlalek(); S.pool.you = 'CCCCC';
+  lanzarDesdeMano('you', 'Glaring Fleshraker');
+  const trig = S.stack.filter(o => o.kind === 'trigger');
+  S.stack = [S.stack[0], ...trig.filter(o => !o.optional), ...trig.filter(o => o.optional)];   // Ulalek arriba
+  actResolveAll(20000);
+  igual(S.tally.dmg.opp, 135, 'Ulalek arriba copia los 4 disparos de Echoes que esperan');
+  igual(S.bf.you.filter(q => /Glaring/.test(q.name)).length, 10, '10 Fleshrakers');
+});
+prueba('Mesa: sin maná en la reserva, Ulalek no se paga aunque esté marcado «pagar»', () => {
+  mesaUlalek();
+  actCast('you', 'Glaring Fleshraker');
+  actResolveAll(5000);
+  igual(S.tally.dmg.opp, 30, 'solo las 4 copias de Echoes: 5 Fleshrakers');
 });
 prueba('Timing: criatura fuera de la fase principal es ilegal (CR 117.1a)', () => {
   mesaUlalek(); S.step = 4;   // inicio del combate
@@ -644,6 +665,8 @@ async function pruebaPagina() {
   const W = expr => w.eval(expr);   // const/let de la página no cuelgan de window
   w.cargarEjemplo('ulalek');
   igual(W('S').hand.you, ['Glaring Fleshraker'], 'mano del ejemplo');
+  W(`S.bf.you.filter(q => q.name === 'Wastes').forEach(q => activarHabilidad('you', q.id, habilidadesActivadas(q.card)[0]))`);
+  igual(W('S').pool.you, 'CCCCC', 'giras las 5 Wastes');
   d.querySelector('[data-mano="you"]').click();
   await hasta(() => !d.querySelector('#hoja').hidden);
   const lanzar = d.querySelector('[data-op="lanzar"]');
@@ -653,18 +676,18 @@ async function pruebaPagina() {
   cierto(d.querySelector('#aAnalizar'), 'falta el botón Analizar el orden');
   d.querySelector('#aAnalizar').click();
   await hasta(() => d.querySelector('#pzImpacto .pzbig'));
-  cierto(/\b84\b/.test(d.querySelector('#pzImpacto .pzbig').textContent), 'el análisis debía mostrar 84');
+  cierto(/\b45\b/.test(d.querySelector('#pzImpacto .pzbig').textContent), 'el análisis debía mostrar 45 (un pago, Ulalek abajo)');
   d.querySelector('[data-pztab="rank"]').click();
   d.querySelector('#pzRankGo').click();
   await hasta(() => d.querySelector('#pzAplicarMejor'));
-  cierto(/Mejor posible: 570/.test(d.querySelector('#pzRankOut').textContent), 'el mejor orden debía dar 570');
+  cierto(/Mejor posible con 2 de maná: 135/.test(d.querySelector('#pzRankOut').textContent), 'el mejor orden debía dar 135');
   d.querySelector('#pzAplicarMejor').click();
   igual(d.querySelector('#hoja').hidden, true, 'la hoja se cierra al aplicar');
   const tope = W('S').stack[W('S').stack.length - 1];
   igual(tope.card.n, 'Ulalek, Fused Atrocity', 'con el mejor orden, Ulalek queda arriba');
   w.actResolveAll(20000);
   igual(W('S').stack.length, 0, 'la pila se vacía');
-  igual(W('S').tally.dmg.opp, 570, 'daño real en la mesa con el mejor orden');
+  igual(W('S').tally.dmg.opp, 135, 'daño real en la mesa con el mejor orden');
   cierto(w.deshacer(), 'deshacer'); w.renderAll();
   igual(W('S').stack.length, 8, 'deshacer vuelve a antes de vaciar… (la pila ordenada)');
   // bitácora con reglas clicables
@@ -745,7 +768,7 @@ async function pruebaPagina() {
     indexarCartas(await bajarGz(RUTA_DATOS + 'cartas.json.gz'));
   } catch (e) { anotar('Cargar los datos', e); }
   for (const p of RESULTADOS) { try { await p.fn(); anotar(p.nombre); } catch (e) { anotar(p.nombre, e); } }
-  try { await pruebaPagina(); anotar('Página completa: ejemplo → lanzar → analizar → mejor orden (570) → deshacer → importar mazo'); }
+  try { await pruebaPagina(); anotar('Página completa: ejemplo → girar tierras → lanzar → analizar → mejor orden (135) → deshacer → importar mazo'); }
   catch (e) { anotar('Página completa', e); }
   const total = RESULTADOS.length + 1;
   document.getElementById('res').textContent = fallas ? `${fallas} de ${total} pruebas fallaron` : `Las ${total} pruebas pasaron`;

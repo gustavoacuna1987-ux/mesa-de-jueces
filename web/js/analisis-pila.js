@@ -6,7 +6,7 @@ const corto = n => String(n).split(',')[0].split(' ')[0].replace(/[^\wÁÉÍÓÚ
 function pzRecalc() {
   if (!PZ.pila.length) return;
   const volver = fotoConIdentidad();
-  PZ.res = simular(PZ.pila, PZ.budget, 4000, true);
+  PZ.res = simular(PZ.pila, PZ.mana, 8000, true);
   volver();
   pzRenderPila(); pzRenderImpacto(); pzRenderPanel();
 }
@@ -65,8 +65,8 @@ function pzRenderImpacto() {
       <div><span class="tv">${r.tally.tokens}</span><span class="tl">fichas creadas</span></div>
       <div><span class="tv">${r.tally.copies}</span><span class="tl">copias</span></div>
       <div><span class="tv">${r.pasos}</span><span class="tl">resoluciones</span></div>
-      <div><span class="tv">${r.pagos}</span><span class="tl">pagos {C}{C}</span></div>
-      <div><span class="tv">${r.mana}</span><span class="tl">maná incoloro</span></div>
+      <div><span class="tv">${r.pagos}</span><span class="tl">pagos de Ulalek u otros</span></div>
+      <div><span class="tv">${r.mana} de ${PZ.mana}</span><span class="tl">maná usado</span></div>
     </div>
     ${r.dmgBase ? `<div class="find ${r.dmgExtra ? 'ok' : 'note'}" style="margin-top:9px">
       <b>${r.dmgBase}</b> disparos de daño base${r.dmgExtra ? ` <b>+ ${r.dmgExtra}</b> amplificados = <b>${r.dmgBase + r.dmgExtra}</b> (×${((r.dmgBase + r.dmgExtra) / r.dmgBase).toFixed(2)})` : ' (sin amplificadores en mesa)'}
@@ -96,7 +96,7 @@ function pzRank(box) {
   $('#pzRankInfo').textContent = `${perms.length} órdenes distintos${perms.length >= 400 ? ' (tope 400)' : ''}`;
   $('#pzRankGo').onclick = () => {
     const t0 = performance.now();
-    const res = perms.map(p => ({ p, r: simular(p, PZ.budget, 2500) }));
+    const res = perms.map(p => ({ p, r: simular(p, PZ.mana, 8000) }));
     res.sort((a, b) => b.r.dmg - a.r.dmg);
     const actual = PZ.pila.map(x => x.firma).join('>');
     const pos = res.findIndex(x => x.p.map(y => y.firma).join('>') === actual);
@@ -104,7 +104,7 @@ function pzRank(box) {
     $('#pzRankOut').innerHTML = `
       <div class="find ${pos === 0 ? 'ok' : 'warn'}" style="margin:10px 0">
         Tu orden actual queda <b>${pos + 1}º de ${res.length}</b> con <b>${PZ.res.dmg}</b> de daño.
-        Mejor posible: <b>${max}</b> · peor: <b>${min}</b>${max > min ? ` · diferencia ×${(max / min).toFixed(2)}` : ''}
+        Mejor posible con ${PZ.mana} de maná: <b>${max}</b> · peor: <b>${min}</b>${max > min && min ? ` · diferencia ×${(max / min).toFixed(2)}` : ''}
         <span class="why">Calculado en ${Math.round(performance.now() - t0)} ms.</span>
       </div>
       <table class="pztab"><thead><tr><th>#</th><th>Orden (1º → último)</th><th>Daño</th><th>Perm.</th></tr></thead><tbody>
@@ -142,16 +142,13 @@ function pzAB(box) {
 
 function pzCurva(box) {
   const pts = [];
-  for (let b = 0; b <= 4; b++) pts.push({ b, r: simular(PZ.pila, b, 6000) });
-  const max = Math.max(...pts.map(p => p.r.dmg), 1);
-  box.innerHTML = `<p class="tiny muted" style="margin:0 0 10px">Cuánto daño compra cada {C}{C} adicional pagado en las copias de la cadena, con el orden actual.</p>
-    <div class="curve" style="height:130px">${pts.map(p => `<div class="b" title="${p.r.dmg} de daño">
-      <em>${p.r.dmg}${p.r.truncado ? '+' : ''}</em><i style="height:${(p.r.dmg / max) * 100}%${p.r.truncado ? ';opacity:.5' : ''}"></i><b>+${p.b}</b></div>`).join('')}</div>
-    <table class="pztab" style="margin-top:12px"><thead><tr><th>Pagos extra</th><th>Maná total</th><th>Daño</th><th>Ganancia</th></tr></thead><tbody>
-    ${pts.map((p, i) => `<tr><td>+${p.b}</td><td>${p.r.mana}</td><td><b>${p.r.dmg}</b></td>
+  for (let b = 0; b <= 4; b++) pts.push({ b: b * 2, r: simular(PZ.pila, b * 2, 8000) });
+  box.innerHTML = `<p class="tiny muted" style="margin:0 0 10px">Cuánto daño hace este orden según el maná que te quede después de pagar el hechizo (cada pago de Ulalek cuesta {C}{C}).</p>
+    <table class="pztab"><thead><tr><th>Maná que queda</th><th>Pagos</th><th>Daño</th><th>Ganancia</th></tr></thead><tbody>
+    ${pts.map((p, i) => `<tr class="${p.b === PZ.mana ? 'yo' : ''}"><td>${p.b}</td><td>${p.r.pagos}</td><td><b>${p.r.dmg}</b></td>
       <td class="tiny muted">${p.r.truncado ? 'tope alcanzado' : i ? `+${p.r.dmg - pts[i-1].r.dmg}${pts[i-1].r.dmg ? ` (×${(p.r.dmg / pts[i-1].r.dmg).toFixed(2)})` : ''}` : '—'}</td></tr>`).join('')}
     </tbody></table>
-    ${pts.some(p => p.r.truncado) ? '<div class="find warn" style="margin-top:8px">Las filas marcadas <b>tope alcanzado</b> se cortaron por límite de cómputo: ese daño es un mínimo, no el total. Con esos presupuestos la cadena crece más rápido de lo que se puede simular en el navegador.</div>' : ''}`;
+    ${pts.some(p => p.r.truncado) ? '<div class="find warn" style="margin-top:8px">Las filas marcadas <b>tope alcanzado</b> se cortaron por límite de cómputo: ese daño es un mínimo, no el total. Con tanto maná la cadena crece más rápido de lo que se puede simular en el navegador.</div>' : ''}`;
 }
 
 function pzPlay(box) {
@@ -230,6 +227,7 @@ function abrirAnalisis() {
   PZ.spell = a.spell.card.n;
   PZ.seats = S.seats;
   PZ.life = S.life[seatList()[1]] || fmt().life;
+  PZ.mana = (S.pool.you || '').replace(/[^WUBRGC]/gi, '').length;   // lo que quedó en tu reserva tras pagar el hechizo
   PZ.res = null; PZ.guardA = PZ.guardB = null; PZ.playIdx = 0;
   const volver = fotoConIdentidad();
   const r = construirPila();
@@ -254,7 +252,8 @@ function abrirAnalisis() {
         <div>
           <h3>Orden de los disparos</h3>
           <div id="pzPila"></div>
-          <div class="fila"><label class="chica">Pagos {C}{C} extra en las copias que salen durante la cadena <input type="number" id="pzBudget" min="0" max="6" value="${PZ.budget}" style="width:76px"></label></div>
+          <div class="fila"><label class="chica">Maná que te queda para pagar disparos <input type="number" id="pzMana" inputmode="numeric" min="0" max="12" value="${PZ.mana}" style="width:76px"></label></div>
+          <p class="tiny muted" style="margin:4px 0 0">Sale de tu reserva en la mesa, después de pagar el hechizo. Cada Ulalek decide y paga {C}{C} al resolverse ${reglaHTML('603.5')}; las copias que salen en la cadena se pagan mientras alcance.</p>
           <div class="fila"><button class="btn pri" id="pzUsar">Usar este orden en la mesa</button></div>
         </div>
         <div>
@@ -271,7 +270,7 @@ function abrirAnalisis() {
       b.classList.toggle('on', b.dataset.pztab === PZ.tab);
       b.onclick = () => { PZ.tab = b.dataset.pztab; cuerpo.querySelectorAll('[data-pztab]').forEach(x => x.classList.toggle('on', x === b)); pzRenderPanel(); };
     });
-    cuerpo.querySelector('#pzBudget').onchange = e => { PZ.budget = Math.max(0, +e.target.value || 0); pzRecalc(); };
+    cuerpo.querySelector('#pzMana').onchange = e => { PZ.mana = Math.max(0, Math.min(12, +e.target.value || 0)); pzRecalc(); };
     cuerpo.querySelector('#pzUsar').onclick = () => aplicarOrdenEnMesa();
     pzRecalc();
   }, { ancha: true, nueva: true });

@@ -301,6 +301,25 @@ function pagarYAnotar(p, mc, extra, e, card = null, uso = 'hechizo') {
   e.findings.push(F('ok', `Pagas ${mc}${textoExtra(extra)} con la reserva: ${antes} → ${resto || 'vacía'}`, '601.2h'));
   return e;
 }
+/**
+ * Disparo con «you may pay {X}» que decidiste pagar: se cobra de la reserva al resolverse (CR 603.5).
+ * Devuelve false si no alcanza (el disparo se resuelve sin pagar). El maná con condición no sirve aquí:
+ * Eldrazi Temple, Courtyard… solo pagan hechizos o habilidades activadas.
+ */
+function pagarCosteDisparo(o, f) {
+  const p = o.ctrl, mc = manaDelCoste(o.cost);
+  if (!mc) return true;
+  const antes = S.pool[p] || '';
+  const resto = pagarConReserva(antes, mc, 0);
+  if (resto == null) {
+    f.push(F('warn', `No hay ${o.cost} en ${p === 'you' ? 'tu' : 'su'} reserva (${antes || 'vacía'}): no se puede pagar`, '605.3a',
+      'Para pagarlo, gira tierras antes de resolverlo: las habilidades de maná se pueden activar mientras pagas. Si te equivocaste, usa Deshacer.'));
+    return false;
+  }
+  S.pool[p] = resto;
+  f.push(F('ok', `${quien(p, 'Pagas', 'paga')} ${o.cost} al resolverse: reserva ${antes} → ${resto || 'vacía'}`, '603.5', 'La decisión y el pago se hacen al resolverse el disparo, no al ponerlo en la pila.'));
+  return true;
+}
 /** Lanzar desde la mano y pagar con la reserva. */
 function lanzarDesdeMano(p, nombre, opts = {}) {
   const c = cardByName(nombre);
