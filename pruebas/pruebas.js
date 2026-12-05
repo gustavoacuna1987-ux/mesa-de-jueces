@@ -256,6 +256,12 @@ prueba('1 contra 1: quien empieza no roba en su primer turno (CR 103.8a); saltar
   igual(S.active, 'you'); igual(S.turn, 3); igual(step().k, 'upkeep'); igual(S.partida.turnos.you, 2, 'tu segundo turno');
   actNoResponse(); igual(S.hand.you.length, 8, 'en el turno 3 sí roba');
 }));
+prueba('Saltar el turno del rival también sin partida (mesa libre)', () => {
+  S.fmt = 'commander'; mesaNueva(); S.active = 'opp'; S.turn = 2; S.step = 4;
+  igual(saltarTurnoRival().lvl, 'ok');
+  igual(S.active, 'you'); igual(S.turn, 3); igual(step().k, 'upkeep');
+  igual(saltarTurnoRival().lvl, 'err', 'en tu turno no se puede');
+});
 prueba('Robar de una biblioteca vacía avisa que se pierde (CR 704.5b)', () => conMazo(MAZO_99, 'commander', id => {
   nuevaPartida({ yo: id }); quedarseConMano('you', []);
   S.lib.you = [];

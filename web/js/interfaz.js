@@ -467,13 +467,13 @@ function accionesDisponibles() {
   const L = [];
   if (enMulligan()) return [{ id: 'aMull', pri: true, principal: true, titulo: 'Decidir la mano inicial', corto: 'Mano inicial', sub: 'Quedarte con la mano o hacer mulligan (CR 103.5)', fn: () => abrirMulligan() }];
   L.push({ id: 'aNadie', pri: true, principal: true, k: 'espacio', titulo: top ? `Nadie responde: resolver «${nTop.slice(0, 34)}»` : `Nadie responde: pasar a ${sig.n}`,
-    corto: top ? 'Resolver' : `Pasar a ${CORTO[sig.k]}`, sub: `Todos pasan la prioridad en sucesión (CR 117.4)`, fn: () => hacer(() => actNoResponse()) });
+    corto: top ? 'Resolver' : S.active !== 'you' ? 'Avanzar' : `Pasar a ${CORTO[sig.k]}`, sub: `Todos pasan la prioridad en sucesión (CR 117.4)`, fn: () => hacer(() => actNoResponse()) });
   if (step().k === 'attack' && MESA.atacantes.size) L.push({ id: 'aAtacar', pri: true, clave: true, titulo: `Declarar ${MESA.atacantes.size} atacante${MESA.atacantes.size > 1 ? 's' : ''}`, fn: () => hacer(() => { actAttack([...MESA.atacantes]); MESA.atacantes.clear(); }) });
   if (step().k === 'block' && MESA.bloqueos.length) L.push({ id: 'aBloquear', pri: true, clave: true, titulo: `Declarar ${MESA.bloqueos.length} bloqueo${MESA.bloqueos.length > 1 ? 's' : ''}`, fn: () => hacer(() => { actBlock(MESA.bloqueos.map(x => [x[0], x[1]])); MESA.bloqueos = []; }) });
   if (disparosAnalizables()) L.push({ id: 'aAnalizar', clave: true, titulo: 'Analizar el orden', corto: 'Ordenar', sub: 'Prueba todos los órdenes de los disparos y aplica el mejor', fn: () => abrirAnalisis() });
   if (S.stack.length > 1) L.push({ id: 'aVaciar', k: 'V', titulo: `Vaciar la pila (${S.stack.length})`, sub: 'Resuelve todo suponiendo que nadie responde', fn: () => hacer(() => actResolveAll(1500)) });
-  if (S.partida && S.partida.fase === 'jugando' && S.active !== 'you' && !hayBiblioteca(S.active) && !S.stack.length)
-    L.push({ id: 'aSaltar', pri: true, clave: true, titulo: 'Saltar el turno del rival', corto: 'Saltar su turno', sub: 'No tiene mazo en esta partida: vuelve tu turno', fn: () => hacer(() => saltarTurnoRival()) });
+  if (S.active !== 'you' && !S.stack.length)
+    L.push({ id: 'aSaltar', pri: true, clave: true, titulo: 'Saltar el turno del rival', corto: 'Saltar turno', sub: 'Pasa directo al mantenimiento de tu próximo turno', fn: () => hacer(() => saltarTurnoRival()) });
   L.push({ id: 'aResponder', sec: true, titulo: 'Alguien responde', sub: 'Darle la prioridad a otro jugador', fn: () => abrirResponder() });
   return L;
 }

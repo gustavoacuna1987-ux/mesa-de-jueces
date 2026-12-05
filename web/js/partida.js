@@ -145,10 +145,15 @@ function alEmpezarPaso(f) {
   if (!f && g.length) push(`Empieza ${step().n}`, worst(g), g);
 }
 
-/** El rival no tiene mazo: se salta su turno completo y vuelve el tuyo (mantenimiento). */
+/**
+ * Atajo de práctica (mientras no haya un rival que juegue solo): se salta el turno completo
+ * del rival y vuelve el tuyo, en el mantenimiento. No es una regla del juego.
+ */
 function saltarTurnoRival() {
   if (S.active === 'you' || S.stack.length) return push('Saltar el turno del rival', 'err', [F('err', S.stack.length ? 'Primero hay que resolver la pila' : 'Es tu turno', '500.1')]);
-  const f = [F('note', `Se salta el turno de ${pname(S.active)}: en esta partida no juega cartas`, null, 'Si quieres jugarlo paso a paso, usa la barra de pasos.')];
+  if (enMulligan()) return push('Saltar el turno del rival', 'err', [F('err', 'Primero hay que decidir la mano inicial', '103.5')]);
+  const f = [F('note', `Se salta el turno de ${pname(S.active)}: es un atajo de práctica, no una regla`, null,
+    hayBiblioteca(S.active) ? 'No endereza, no roba ni juega en ese turno. Si quieres jugarlo, usa «Nadie responde» paso a paso.' : 'Si quieres jugarlo paso a paso, usa «Nadie responde».')];
   S.step = STEPS.length - 1;
   advance(f);                       // nuevo turno: tú enderezas
   advance(f);                       // mantenimiento
