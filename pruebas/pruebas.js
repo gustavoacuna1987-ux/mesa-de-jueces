@@ -810,6 +810,27 @@ prueba('Contadores −1/−1 hasta resistencia 0: acción basada en estado (CR 7
   cierto(actSBA().findings.some(x => x.rule === '704.5f' && /resistencia 0/.test(x.msg)));
 });
 
+/* ---------- buscar con «o»: fetchlands y Landscapes (CR 701.23a) ---------- */
+prueba('Bloodstained Mire encuentra un pantano o una montaña; Tranquil Landscape, un Bosque, Llanura o Isla básicos', () => {
+  mesaConBiblioteca(['Swamp', 'Mountain', 'Forest', 'Snow-Covered Island', 'Wastes', 'Plains']);
+  const q = agregarAlCampo('you', 'Bloodstained Mire');
+  activarHabilidad('you', q.id, habDe(q, h => /search/i.test(h.efecto)));
+  S.passes = passesNeeded(); actResolve();
+  const d = S.pend[0];
+  igual(d.tipo, 'buscar');
+  igual(candidatosBusqueda(d).map(x => x.n), ['Mountain', 'Swamp']);
+  igual(filtroEnEspanol(d.filtro), 'Pantano o Montaña');
+  mesaConBiblioteca(['Swamp', 'Mountain', 'Forest', 'Snow-Covered Island', 'Wastes', 'Plains']);
+  const t = agregarAlCampo('you', 'Tranquil Landscape');
+  activarHabilidad('you', t.id, habDe(t, h => /search/i.test(h.efecto)));
+  S.passes = passesNeeded(); actResolve();
+  const d2 = S.pend[0];
+  igual(d2 && d2.destino, 'bfg', 'entra girada');
+  igual(candidatosBusqueda(d2).map(x => x.n), ['Forest', 'Plains', 'Snow-Covered Island']);
+  igual(filtroEnEspanol(d2.filtro), 'básica Bosque, Llanura o Isla');
+  cierto(cumpleFiltro(cardByName('Wastes'), 'basic land') && !cumpleFiltro(cardByName('Wastes'), 'Swamp or Mountain'));
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

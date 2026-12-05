@@ -272,7 +272,7 @@ function elegirTipo(permId, tipo) {
 const RE_ADIVINAR = /^scry (\d+)\b/i;
 const RE_BUSCAR_ARRIBA = /(you may )?search your library for an? ([\w -]+?) card(?: with mana value (\d+) or greater)?, reveal it, then shuffle and put that card on top/i;
 const RE_CONTADORES = /remove all counters from up to one target permanent or opponent\. the next spell you cast this turn costs \{1\} less to cast for each counter removed/i;
-const RE_BUSCAR = /(you may )?search your library for an? ([\w -]+?) card, (?:reveal it, )?put (?:that card|it) (onto the battlefield( tapped)?|into your hand)/i;
+const RE_BUSCAR = /(you may )?search your library for an? ([\w ,-]+?) card, (?:reveal it, )?put (?:that card|it) (onto the battlefield( tapped)?|into your hand)/i;
 /** Deja una decisión pendiente para el jugador (S.pend) y devuelve el hallazgo. */
 function decisionPendiente(o, d) {
   S.pend = S.pend || [];
@@ -292,9 +292,30 @@ function resolverBuscar(o, m) {
 }
 /** «basic land» → «de tierra básica», para los textos. */
 const FILTRO_ES = { 'colorless nonland': 'incoloras que no son tierra', 'colorless creature card': 'de criatura incolora', 'basic land': 'de tierra básica', land: 'de tierra', creature: 'de criatura', artifact: 'de artefacto', 'colorless creature': 'de criatura incolora', 'eldrazi creature': 'de criatura Eldrazi' };
-const filtroEnEspanol = f => FILTRO_ES[String(f || '').toLowerCase()] || String(f || '');
-/** ¿La carta cumple el filtro de búsqueda («basic land», «land», «Eldrazi creature»)? */
-const cumpleFiltro = (card, filtro, min = 0) => !!card && (card.cmc || 0) >= min && filtro.split(/\s+/).filter(Boolean).every(w => descriptorMatches(card, w));
+const TIERRA_ES = { plains: 'Llanura', island: 'Isla', swamp: 'Pantano', mountain: 'Montaña', forest: 'Bosque' };
+/** «Swamp or Mountain» → «Pantano o Montaña»; «basic Forest, Plains, or Island» → «básica Bosque, Llanura o Isla». */
+function filtroEnEspanol(f) {
+  const t = String(f || '');
+  if (FILTRO_ES[t.toLowerCase()]) return FILTRO_ES[t.toLowerCase()];
+  const alt = alternativasFiltro(t);
+  if (alt.length < 2) return t;
+  const nombre = ws => ws.map(w => TIERRA_ES[w] || (w === 'basic' ? 'básica' : w)).join(' ');
+  const comun = alt[0].filter(w => alt.every(a => a.includes(w)));
+  const solas = alt.map(a => nombre(a.filter(w => !comun.includes(w))));
+  return `${comun.length ? nombre(comun) + ' ' : ''}${solas.slice(0, -1).join(', ')} o ${solas[solas.length - 1]}`;
+}
+/**
+ * Un filtro con «o» se lee como alternativas (CR 701.23a: basta con una):
+ * «Swamp or Mountain» → [[swamp], [mountain]]; «basic Forest, Plains, or Island» → [[basic, forest], [basic, plains], [basic, island]].
+ */
+function alternativasFiltro(filtro) {
+  const partes = String(filtro || '').toLowerCase().split(/,\s*(?:or\s+)?|\s+or\s+/).map(s => s.trim()).filter(Boolean);
+  if (partes.length < 2) return [partes.join(' ').split(/\s+/).filter(Boolean)];
+  const primera = partes[0].split(/\s+/), prefijo = partes.slice(1).every(p => !p.includes(' ')) ? primera.slice(0, -1) : [];
+  return partes.map((p, i) => [...prefijo, ...(i === 0 && prefijo.length ? primera.slice(-1) : p.split(/\s+/))]);
+}
+/** ¿La carta cumple el filtro de búsqueda («basic land», «Eldrazi creature», «Swamp or Mountain»)? */
+const cumpleFiltro = (card, filtro, min = 0) => !!card && (card.cmc || 0) >= min && alternativasFiltro(filtro).some(ws => ws.every(w => descriptorMatches(card, w)));
 /** Opciones de una búsqueda pendiente: nombres distintos de la biblioteca que sirven, con cuántas hay. */
 function candidatosBusqueda(d) {
   const cuenta = new Map();
