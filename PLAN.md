@@ -132,6 +132,49 @@ T maná en el turno T; Sol Ring sube el promedio; la simulación con semilla fij
 - **Pendiente de consultar:** renombrar el repositorio cambiaría la dirección web (`…/mesa-de-jueces/`). Los datos
   guardados en el navegador siguen con las claves `mdj.*` para no perder mazos.
 
+## Propuesta: pulir el motor por familias, no carta por carta (05-12-2026, sin aprobar)
+
+El dueño vio que Titans' Vanguard no hacía nada al lanzarla ni al atacar, y pidió dejar de arreglar interacciones
+sueltas y pulir el motor entendiendo cómo funciona Magic. Se midió qué entiende Playmat del mazo de Ulalek:
+
+| Tipo de habilidad | Las entiende | No hace nada |
+|---|---|---|
+| Disparadas («cuando…») | 25 | 20 |
+| Activadas («coste: efecto») | 61 | 11 |
+| Texto de instantáneos y conjuros | 1 | 7 |
+| Estáticas (37 efectos, además de palabras clave como Devoid o Annihilator) | solo rebajas de coste, maná y disparos extra | casi todas |
+
+Lo peor no es lo que falta: es que **falla en silencio**. El disparo de Titans' Vanguard al atacar sí va a la pila,
+pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
+- Titans' Vanguard: no lee «cuando la lanzas **y** cuando ataca», ni «pon un contador +1/+1 en cada criatura incolora».
+- Garruk's Uprising con Forsaken Monument: Ulalek es 4/7, pero Playmat solo mira el 2/5 impreso y no robaría.
+- Pathrazer of Ulamog: «can't be blocked except by three or more» se lee como «no puede ser bloqueada».
+- Twins of Discord («whenever you attack»), Matter Reshaper al morir y Forsaken Monument (maná extra) no hacen nada.
+- No se calcula el daño de combate, ni Annihilator, ni la arrolladora (trample).
+
+### Cómo se haría (cada paso se puede usar al terminarlo)
+1. **Nunca en silencio, y un mapa de lo que entiende.** Toda habilidad que Playmat no sabe hacer avisa al resolverse
+   («hazlo a mano») y ofrece el ajuste a mano. En Mazos, «Qué entiende Playmat de este mazo»: cada carta con ✓,
+   parcial o a mano. El mismo mapa es una prueba automática: si un cambio rompe algo, baja la cuenta.
+2. **Características vivas (capas, CR 613).** Una sola función calcula cómo está cada permanente ahora: poder y
+   resistencia (impreso + contadores + «+2/+2» de otras cartas), habilidades que le dan (arrolladora de Garruk's
+   Uprising, maná de Path of Annihilation), tipos y colores (Imprisoned in the Moon, el tipo elegido de Roaming
+   Throne). Todo lo demás (poder 4 o más, volar, incolora) lee de ahí.
+3. **Lector por gramática.** En vez de una regla por carta:
+   - *Momentos* (cuándo se dispara): al lanzar (la carta u otra), al entrar, al atacar (ella o «cuando atacas»), al
+     morir o salir, al empezar un paso, al ponerle contadores, al girar para maná; habilidades con dos momentos («y»);
+     condiciones «si…» (ya hecho).
+   - *Verbos* (qué hace), cada uno programado y probado una vez: robar, ganar o perder vidas, daño, fichas, poner
+     contadores (a un objetivo o «a cada…»), exiliar, destruir, devolver, sacrificar (objetivo o «cada…»), buscar,
+     mirar las de arriba, moler o exiliar de arriba, ganar el control, contrarrestar, girar y enderezar.
+   - *Objetivos*: si el efecto dice «target», Playmat pide elegirlo entre los legales (como el Amplifier) (CR 601.2c).
+4. **Combate completo.** Daño de combate (sin bloquear al jugador, bloqueadas a sus bloqueadores, arrolladora,
+   toque mortal, muertes por estado CR 704.5g), daño de comandante, Annihilator, «ataca cada combate si puede» y
+   «solo la pueden bloquear tres o más».
+
+Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
+sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.
+
 ## Contadores, lealtad y Ugin, Eye of the Storms (aprobado y hecho el 05-12-2026)
 
 El dueño propuso la jugada Aetheric Amplifier + Ugin, Eye of the Storms: doblar los 7 contadores de lealtad de Ugin a
