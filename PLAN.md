@@ -168,4 +168,10 @@ Orden: primero Ugin's Labyrinth y Ugin, the Ineffable (los dos casos del dueño)
   - Nuevo: los disparos «When you cast this spell» (Kozilek, Ulamog, Conduit, Cultist, Emrakul…) se ponen en la
     pila al lanzar; antes no se disparaban. Echoes of Eternity los duplica; Roaming Throne no (un hechizo no es
     una criatura que controles).
-- [ ] Maná con condición. Código en `web/js/dinamicas.js`.
+- [x] **Maná con condición** (05-12-2026): el maná de Eldrazi Temple, Shrine of the Forsaken Gods, Corrupted
+  Crossroads, Secluded Courtyard y Unclaimed Territory va aparte en la reserva, con una etiqueta que dice para qué
+  sirve («solo Eldrazi incoloros»). Al pagar se usa primero si el hechizo cumple; si no cumple, se avisa (CR 106.6).
+  «Lanzar» dice qué maná usará. Se vacía al cambiar de paso; tocando la etiqueta se quita a mano.
+  - Shrine solo da {C}{C} con 7 tierras e Inventors' Fair solo busca con 3 artefactos (CR 602.5b); el disparo de
+    Inventors' Fair revisa los 3 artefactos al dispararse y al resolverse (CR 603.4).
+  - Corrupted Crossroads descuenta la vida que pide su coste. Código en `web/js/dinamicas.js`.

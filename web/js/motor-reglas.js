@@ -78,7 +78,7 @@ const S = {
   cmdTaken: { you: 0 },                    // daño de comandante que tú has recibido
   cmdCast: { you: 0, opp: 0 },             // veces lanzado desde la zona de mando
   commander: { you: '', opp: '' },
-  pool: { you: '', opp: '' },
+  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] },
   lands: { you: 0, opp: 0 },
   bf: { you: [], opp: [] },
   hand: { you: [], opp: [] },
@@ -220,8 +220,9 @@ function actCast(p, name, opts = {}) {
     infoRebaja = typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0) : null;   // dinamicas.js
     const rebaja = infoRebaja ? infoRebaja.efectiva : 0;
     const coste = rebaja ? costeRebajado(card.mc, rebaja) : card.mc;
-    const pay = canPay(coste, S.pool[p]);
-    if (pay === false) f.push(F('warn', `El maná declarado (${S.pool[p]}) no alcanza para ${coste || 'este coste'}${rebaja ? ` (ya rebajado en {${rebaja}})` : ''}`, '601.2f', 'Los costes se pagan al final del proceso de lanzar; si no puedes pagar, el lanzamiento se revierte.'));
+    const condR = typeof manaCondicionadoPara === 'function' ? manaCondicionadoPara(p, card) : '';   // dinamicas.js
+    const pay = canPay(coste, (S.pool[p] || '') + condR);
+    if (pay === false) f.push(F('warn', `El maná declarado (${(S.pool[p] || '') + condR}) no alcanza para ${coste || 'este coste'}${rebaja ? ` (ya rebajado en {${rebaja}})` : ''}`, '601.2f', 'Los costes se pagan al final del proceso de lanzar; si no puedes pagar, el lanzamiento se revierte.'));
     if (needsTarget(card)) {
       f.push(F('note', 'Este hechizo requiere objetivos: decláralos al ponerlo en la pila', '601.2c', 'Los objetivos se eligen al lanzar, no al resolver. No puedes cambiarlos después salvo que un efecto lo diga.'));
       const shields = [];
@@ -268,8 +269,9 @@ function actCastCommander(p) {
   if (card && !isType(card, 'legendary')) f.push(F('err', `${card.n} no es legendaria y no puede ser comandante`, '903.3'));
   const rebajaCmd = card && typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, tax).efectiva : 0;
   const total = (card ? (card.cmc || 0) : 0) + tax - rebajaCmd;
-  if (S.pool[p] && S.pool[p].trim()) {
-    const avail = poolTotal(parsePool(S.pool[p]));
+  const reservaCmd = (S.pool[p] || '') + (card && typeof manaCondicionadoPara === 'function' ? manaCondicionadoPara(p, card) : '');
+  if (reservaCmd.trim()) {
+    const avail = poolTotal(parsePool(reservaCmd));
     if (avail < total) f.push(F('warn', `Necesitas al menos ${total} maná en total (coste ${card ? card.cmc : '?'} + impuesto ${tax}${rebajaCmd ? ` − rebaja ${rebajaCmd}` : ''}) y declaraste ${avail}`, '601.2f'));
   }
   S.cmdCast[p]++;

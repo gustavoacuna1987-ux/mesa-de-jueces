@@ -145,6 +145,10 @@ main { min-height: 0; overflow: hidden; }
 .mana { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--tx2); }
 .rival .mana.vacia { display: none; }
 .mana input { width: 92px; padding: 5px 8px; font-size: 14px; font-family: var(--mono); }
+/* maná con condición (Eldrazi Temple, Shrine…): va aparte y dice para qué sirve */
+.mana-cond { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 12px;
+  background: transparent; color: var(--tx2); border: 1px dashed var(--oro); cursor: pointer; white-space: nowrap; }
+.mana-cond span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 .pila-z { border: 1px solid var(--linea2); background: var(--sup); border-radius: 9px; padding: 4px 10px; cursor: pointer; font-size: 13px; color: var(--tx2); min-height: 34px; }
 .pila-z:hover { color: var(--tx); border-color: #46685e; }
 .pila-z b { color: var(--tx); }

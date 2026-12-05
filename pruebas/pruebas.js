@@ -493,6 +493,88 @@ prueba('«When you cast this spell»: Kozilek roba 4 al lanzarlo; Mutated Cultis
   igual(rebajasDeCoste('you', cardByName('Sol Ring')), [], 'la rebaja era solo para el próximo hechizo');
 });
 
+/* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
+const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
+prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {
+  mesaConBiblioteca([]);
+  const t = agregarAlCampo('you', 'Eldrazi Temple');
+  activarHabilidad('you', t.id, hab('Eldrazi Temple', 1));
+  igual(S.pool.you, '', 'no va a la reserva normal');
+  igual(S.poolR.you.map(r => [r.m, r.fuente]), [['CC', 'Eldrazi Temple']]);
+  S.pool.you = 'G'; S.hand.you = ['Cultivate', 'Matter Reshaper'];
+  const e1 = lanzarDesdeMano('you', 'Cultivate');
+  cierto(e1.findings.some(x => x.rule === '106.6' && /solo sirve/.test(x.msg)), 'avisa que ese maná no sirve para Cultivate');
+  igual(S.pool.you, 'G'); igual(S.poolR.you.length, 1, 'no se descontó nada');
+  S.stack = []; S.pool.you = 'C';
+  const e2 = lanzarDesdeMano('you', 'Matter Reshaper');
+  igual(S.poolR.you, [], 'usó el maná del Temple'); igual(S.pool.you, '', 'y la C normal');
+  cierto(e2.findings.some(x => /Usas CC de Eldrazi Temple/.test(x.msg)));
+  cierto(!e2.findings.some(x => x.lvl === 'warn' && x.rule === '601.2f'), 'no dice que falte maná');
+});
+prueba('Shrine of the Forsaken Gods: {C}{C} solo con 7 tierras (CR 602.5b) y solo para hechizos incoloros', () => {
+  mesaConBiblioteca([]);
+  const sh = agregarAlCampo('you', 'Shrine of the Forsaken Gods');
+  for (let i = 0; i < 5; i++) agregarAlCampo('you', 'Wastes');
+  const e = activarHabilidad('you', sh.id, hab('Shrine of the Forsaken Gods', 1));
+  igual(e.lvl, 'err'); igual(e.findings[0].rule, '602.5b'); cierto(!sh.tapped, 'no se gira'); igual(S.poolR.you, []);
+  agregarAlCampo('you', 'Wastes');
+  activarHabilidad('you', sh.id, hab('Shrine of the Forsaken Gods', 1));
+  igual(S.poolR.you.map(r => r.m), ['CC']);
+  cierto(manaSirve(S.poolR.you[0], cardByName('Ulamog, the Ceaseless Hunger')), 'sirve para Ulamog');
+  cierto(manaSirve(S.poolR.you[0], cardByName('Sol Ring')), 'sirve para cualquier hechizo incoloro');
+  igual(manaSirve(S.poolR.you[0], cardByName('Cultivate')), false);
+});
+prueba('Corrupted Crossroads: pagas 1 vida y el maná de color solo sirve para hechizos con vacío', () => {
+  mesaConBiblioteca([]);
+  const x = agregarAlCampo('you', 'Corrupted Crossroads');
+  activarHabilidad('you', x.id, hab('Corrupted Crossroads', 1), 'B');
+  igual(S.life.you, 39, 'pagó 1 vida'); igual(S.poolR.you.map(r => r.m), ['B']);
+  S.pool.you = 'C'; S.hand.you = ['Slaughter Drone'];
+  lanzarDesdeMano('you', 'Slaughter Drone');
+  igual(S.poolR.you, []); igual(S.pool.you, '');
+});
+prueba('Secluded Courtyard y Unclaimed Territory: el maná sirve para criaturas del tipo elegido', () => {
+  mesaConBiblioteca([]);
+  const c = agregarAlCampo('you', 'Secluded Courtyard'), u = agregarAlCampo('you', 'Unclaimed Territory');
+  elegirTipo(c.id, 'Eldrazi'); elegirTipo(u.id, 'Eldrazi');
+  activarHabilidad('you', c.id, hab('Secluded Courtyard', 1), 'G');
+  activarHabilidad('you', u.id, hab('Unclaimed Territory', 1), 'W');
+  const [rc, ru] = S.poolR.you;
+  igual([rc.tipo, ru.tipo], ['Eldrazi', 'Eldrazi']);
+  cierto(manaSirve(rc, cardByName('Matter Reshaper')), 'criatura Eldrazi');
+  igual(manaSirve(rc, cardByName('Cultivate')), false, 'no es criatura');
+  igual(manaSirve(rc, cardByName('Llanowar Elves')), false, 'no es Eldrazi');
+  cierto(manaSirve(rc, cardByName('Matter Reshaper'), 'habilidad'), 'Courtyard también paga habilidades');
+  igual(manaSirve(ru, cardByName('Matter Reshaper'), 'habilidad'), false, 'Unclaimed solo hechizos');
+});
+prueba('El maná con condición se vacía al cambiar de paso (CR 106.4)', () => {
+  mesaConBiblioteca([]);
+  S.partida = { mazo: { you: 'prueba' }, fase: 'jugando', turnos: { you: 1, opp: 0 }, mull: { you: 0, opp: 0 }, vacia: { you: false, opp: false } };
+  const t = agregarAlCampo('you', 'Eldrazi Temple');
+  activarHabilidad('you', t.id, hab('Eldrazi Temple', 1));
+  const f = []; advance(f);
+  igual(S.poolR.you, []); cierto(f.some(x => /maná con condición/.test(x.msg)));
+});
+prueba("Inventors' Fair: el disparo pide 3 artefactos al dispararse y al resolverse (CR 603.4); buscar también (CR 602.5b)", () => {
+  mesaConBiblioteca(['Wastes', 'Coalition Relic', 'Swamp']);
+  const fair = agregarAlCampo('you', "Inventors' Fair");
+  agregarAlCampo('you', 'Sol Ring'); agregarAlCampo('you', 'Static Orb');
+  igual(fireTriggers({ type: 'step', step: 'upkeep', player: 'you' }, null), 0, 'con 2 artefactos no se dispara');
+  igual(activarHabilidad('you', fair.id, hab("Inventors' Fair", 1)).lvl, 'err', 'con 2 artefactos no se puede buscar');
+  const relic = agregarAlCampo('you', 'Talisman of Progress');
+  igual(fireTriggers({ type: 'step', step: 'upkeep', player: 'you' }, null), 1, 'con 3 sí');
+  moverPermanente(relic.id, 'gy');
+  S.passes = passesNeeded(); const e = actResolve();
+  igual(S.life.you, 40, 'al resolverse ya no hay 3: no gana vida');
+  cierto(e.findings.some(x => x.rule === '603.4'));
+  agregarAlCampo('you', 'Talisman of Progress');
+  S.stack = []; S.step = 3; S.priority = 'you';
+  activarHabilidad('you', fair.id, hab("Inventors' Fair", 1));
+  igual(S.stack[S.stack.length - 1].effect.includes('Activate only'), false, 'el efecto queda sin la restricción');
+  S.passes = passesNeeded(); actResolve();
+  igual((S.pend || []).map(d => [d.tipo, d.filtro]), [['buscar', 'artifact']]);
+});
+
 /* =========================================================================
    LA PÁGINA COMPLETA (en un marco): cargar, ejemplo, lanzar, analizar, aplicar
    ========================================================================= */

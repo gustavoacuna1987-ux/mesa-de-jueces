@@ -194,6 +194,7 @@ function renderJugador(p) {
   const tu = p === 'you';
   const el = $('#j-' + p);
   const vidaBaja = S.life[p] <= 5;
+  const condR = (S.poolR && S.poolR[p]) || [];
   const mz = mazoEnMesa(p);
   const otros = !tu && S.seats > 2 ? `<span class="otros-rivales">${seatList().slice(2).map(s => `<span class="chip">${esc(pname(s))} <b data-vida-otro="${s}">${S.life[s]}</b></span>`).join('')}</span>` : '';
   // La mano del rival va en su misma línea de encabezado, en chico: así su lado deja más alto al campo.
@@ -201,7 +202,8 @@ function renderJugador(p) {
   const cab = `<div class="j-cab">
       <span class="j-nombre">${tu ? 'Tú' : esc(pname('opp'))}</span>
       <span class="vida ${vidaBaja ? 'baja' : ''}" title="Vidas"><button data-vida="${p}" data-d="-1" aria-label="Restar una vida">−</button><input type="number" inputmode="numeric" value="${S.life[p]}" data-vida-in="${p}" aria-label="Vidas ${tu ? "tuyas" : "del oponente"}"><button data-vida="${p}" data-d="1" aria-label="Sumar una vida">+</button></span>
-      <label class="mana ${S.pool[p] ? '' : 'vacia'}" title="Maná disponible en tu reserva">Maná <input data-pool="${p}" value="${esc(S.pool[p])}" placeholder="ej. 2CC" autocomplete="off" spellcheck="false"></label>
+      <label class="mana ${S.pool[p] || condR.length ? '' : 'vacia'}" title="Maná disponible en tu reserva">Maná <input data-pool="${p}" value="${esc(S.pool[p])}" placeholder="ej. 2CC" autocomplete="off" spellcheck="false"></label>
+      ${condR.map((r, i) => `<button class="mana-cond" data-mcond="${i}" title="${esc(`${r.m} de ${r.fuente}: solo para ${condicionLarga(r)} (CR 106.6). Toca para quitarlo.`)}">${manaHTML('{' + r.m.split('').join('}{') + '}')} <span>solo ${esc(condicionCorta(r))}</span></button>`).join('')}
       ${otros}
       ${manoRival}
       <span class="espacio"></span>
@@ -239,6 +241,7 @@ function renderJugador(p) {
   el.querySelectorAll('[data-vida]').forEach(b => b.onclick = () => hacer(() => { S.life[p] += +b.dataset.d; }));
   el.querySelector('[data-vida-in]').onchange = e => hacer(() => { S.life[p] = +e.target.value || 0; });
   el.querySelector('[data-pool]').oninput = e => { S.pool[p] = e.target.value.toUpperCase(); };
+  el.querySelectorAll('[data-mcond]').forEach(b => b.onclick = () => hacer(() => quitarManaCondicionado(p, +b.dataset.mcond)));
   el.querySelectorAll('[data-vida-otro]').forEach(b => b.parentNode.onclick = () => abrirPartida());
   el.querySelectorAll('[data-zona]').forEach(b => b.onclick = () => abrirZona(p, b.dataset.zona));
   el.querySelectorAll('[data-grupo]').forEach(b => b.onclick = () => abrirPermanente(b.dataset.grupo.split(',').map(Number)));
@@ -640,7 +643,7 @@ function abrirCartaMano(p, i) {
     const tierra = c && isType(c, 'land');
     const objetivo = c && needsTarget(c) && !tierra;
     if (tierra) ops.push({ id: 'jugar', titulo: 'Jugar la tierra' + quien, v: probar(() => actLand(p, n)), pri: true, fn: () => actLand(p, n) });
-    else ops.push({ id: 'lanzar', titulo: 'Lanzar' + quien, v: probar(() => actCast(p, n, {})), pri: true, sub: c ? esc(textoRebaja(p, c)).replace(/(\{[^}]+\})+/g, m => manaHTML(m)) : '',
+    else ops.push({ id: 'lanzar', titulo: 'Lanzar' + quien, v: probar(() => actCast(p, n, {})), pri: true, sub: c ? esc([textoRebaja(p, c), textoManaCondicionado(p, c)].filter(Boolean).join(' · ')).replace(/(\{[^}]+\})+/g, m => manaHTML(m)) : '',
       fn: () => lanzarDesdeMano(p, n, { targets: (($('#objetivos') || {}).value || '').trim() }) });
     ops.push({ id: 'campo', grupo: 'Ajustes del tablero', titulo: 'Ponerla en el campo sin lanzarla', sub: 'Para efectos que la ponen en juego directamente', fn: () => moverDeMano(p, n, 'bf') });
     ops.push({ id: 'desc', titulo: 'Descartar', sub: 'Va al cementerio', fn: () => moverDeMano(p, n, 'gy') });
@@ -706,15 +709,17 @@ function abrirPermanente(ids) {
       const corto = esc(h.texto.length > 90 ? h.texto.slice(0, 88) + '…' : h.texto);
       const grupo = k === 0 ? 'Habilidades' : '';
       const opsMana = h.tipo === 'mana' && !manaQueAgrega(h.efecto) ? opcionesDeMana(h.efecto, p) : [];
+      const cond = h.tipo === 'mana' ? condicionDeGasto(h.efecto) : null;
+      const subCond = cond ? `Solo para ${esc(condicionLarga({ cond, tipo: libreDe().tipo }))} (CR 106.6)` : '';
       if (opsMana.length > 1) {
         opsMana.forEach((m, j) => ops.push({ id: `h${k}m${j}`, grupo: j === 0 ? grupo : '', titulo: `Maná: agregar ${manaHTML('{' + m.split('').join('}{') + '}')}`,
-          v, fn: () => activarHabilidad(p, libreDe().id, h, m), sub: j === 0 ? esc(h.texto) : '' }));
+          v, fn: () => activarHabilidad(p, libreDe().id, h, m), sub: j === 0 ? (subCond || esc(h.texto)) : '' }));
         return;
       }
       const conImp = h.tipo === 'mana' ? manaConImpronta(libreDe(), h.efecto) : null;
       ops.push({ id: 'h' + k, grupo, titulo: `${h.tipo === 'mana' ? 'Maná: ' : h.tipo === 'loyalty' ? 'Lealtad: ' : 'Activar: '}${corto}`,
         v, fn: () => activarHabilidad(p, libreDe().id, h),
-        sub: conImp ? `Con ${esc(libreDe().imprint)} exiliada agrega ${manaHTML('{' + conImp.split('').join('}{') + '}')} (CR 607.2a)` : h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '' });
+        sub: conImp ? `Con ${esc(libreDe().imprint)} exiliada agrega ${manaHTML('{' + conImp.split('').join('}{') + '}')} (CR 607.2a)` : subCond || (h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '') });
       const enderezados = vivos.filter(x => !x.tapped);
       if (h.tipo === 'mana' && h.gira && enderezados.length > 1 && (manaQueAgrega(h.efecto) || opsMana.length === 1) && !manaDelCoste(h.coste))
         ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${enderezados.map(x => manaConImpronta(x, h.efecto) || manaQueAgrega(h.efecto) || opsMana[0]).join('')} a la reserva`,
@@ -1082,7 +1087,7 @@ function escenarioEnTexto() {
   L.push(`Turno ${S.turn} · jugador activo: ${pname(S.active)} · paso: ${step().n} (CR ${step().r})`);
   L.push(`Vidas — ${seatList().map(s => pname(s) + ': ' + S.life[s]).join(' / ')}`);
   for (const p of ['you', 'opp']) {
-    L.push(`\n## ${pname(p)}`, `Maná en reserva: ${S.pool[p] || '(nada)'}`);
+    L.push(`\n## ${pname(p)}`, `Maná en reserva: ${reservaCompleta(p) || '(nada)'}`);
     const agg = new Map();
     for (const q of S.bf[p]) {
       const k = q.name + (q.token ? ' (ficha)' : '');

@@ -209,7 +209,7 @@ function collectTriggers(ev) {
 /** Pone los disparos en la pila y los registra en la bitácora. */
 function fireTriggers(ev, causeId) {
   if (!S.autoTriggers) return 0;
-  const trigs = collectTriggers(ev);
+  const trigs = collectTriggers(ev).filter(t => typeof cumpleSiIntermedio !== 'function' || cumpleSiIntermedio(t.ctrl, t.effect) !== false);   // CR 603.4
   if (!trigs.length) return 0;
   if (S.audit) {                                   // auditoría para el desglose del simulador
     const base = trigs.filter(t => !t.isExtra), extra = trigs.filter(t => t.isExtra);

@@ -132,15 +132,20 @@ function manaQueAgrega(efecto) {
 function activarHabilidad(p, id, h, eleccion = null) {
   const q = buscarPerm(id);
   const yaGirado = q && q.tapped;
+  const falta = typeof faltaRequisito === 'function' ? faltaRequisito(p, h) : null;   // dinamicas.js
+  if (falta) return push(`${pname(p)} activa ${q ? q.name : ''}: ${h.texto}`, 'err', [falta]);
   const e = actActivate(p, id, h.tipo, `${q ? q.name : ''}: ${h.texto}`);
   if (e.lvl === 'err') return e;
-  if (typeof pagarYAnotar === 'function') pagarYAnotar(p, manaDelCoste(h.coste), 0, e);   // partida.js
+  if (typeof pagarYAnotar === 'function') pagarYAnotar(p, manaDelCoste(h.coste), 0, e, q && q.card, 'habilidad');   // partida.js
+  const vida = String(h.coste).match(/pay (\d+) life/i);
+  if (vida) { S.life[p] -= +vida[1]; e.findings.push(F('ok', `Pagas ${vida[1]} vida${vida[1] === '1' ? '' : 's'} → ${S.life[p]}`, '119.4')); }
   if (h.tipo === 'mana') {
     if (q) q.tapped = yaGirado || h.gira;
     const ops = typeof opcionesDeMana === 'function' ? opcionesDeMana(h.efecto, p) : [];
     const conImpronta = typeof manaConImpronta === 'function' ? manaConImpronta(q, h.efecto) : null;   // dinamicas.js
     const mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || (ops.length === 1 ? ops[0] : null);
     if (conImpronta) e.findings.push(F('ok', `Con ${q.imprint} exiliada, ${q.name} agrega ${conImpronta} en vez de lo normal`, '607.2a'));
+    if (mana && typeof agregarManaCondicionado === 'function' && agregarManaCondicionado(p, q, h, mana, e)) return e;   // dinamicas.js
     if (mana) {
       S.pool[p] = (S.pool[p] || '') + mana;
       e.findings.push(F('ok', `Se agrega ${mana} a la reserva de maná (ahora: ${S.pool[p]})`, '106.4', 'El maná que no se usa se vacía al terminar cada paso y fase (CR 106.4).'));
@@ -151,7 +156,7 @@ function activarHabilidad(p, id, h, eleccion = null) {
   }
   if (q && h.gira && !q.tapped) q.tapped = true;
   const top = S.stack[S.stack.length - 1];
-  if (top && top.kind === 'ability') { top.effect = h.efecto; top.card = top.card || (q && q.card); if (q) top.srcPerm = q.id; }
+  if (top && top.kind === 'ability') { top.effect = typeof efectoSinCondiciones === 'function' ? efectoSinCondiciones(h.efecto) : h.efecto; top.card = top.card || (q && q.card); if (q) top.srcPerm = q.id; }
   return e;
 }
 
@@ -209,6 +214,7 @@ function restaurar(txt) {
   s.partida = s.partida || null;
   s.pend = s.pend || [];
   s.lanzados = s.lanzados || [];
+  s.poolR = s.poolR || { you: [], opp: [] };
   s.rebajaSig = s.rebajaSig || null;
   Object.assign(S, s);
   uid = Math.max(uid, d.uid || 1);
@@ -243,7 +249,7 @@ function cargarMesaGuardada() {
 function mesaNueva() {
   Object.assign(S, {
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
-    pool: { you: '', opp: '' }, lands: { you: 0, opp: 0 },
+    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
     stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null,

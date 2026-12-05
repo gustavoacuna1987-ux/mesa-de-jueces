@@ -30,7 +30,7 @@ function snapS() {
     cmdCast: { ...S.cmdCast }, cmdDmg: { ...S.cmdDmg }, cmdTaken: { ...S.cmdTaken }, commander: { ...S.commander },
     stack: S.stack.map(o => ({ ...o })), pend: (S.pend || []).map(d => ({ ...d })), lanzados: (S.lanzados || []).slice(), rebajaSig: S.rebajaSig ? { ...S.rebajaSig } : null,
     log: S.log, tally: JSON.parse(JSON.stringify(S.tally)),
-    life: { ...S.life }, lands: { ...S.lands }, loyalty: { ...S.loyalty }, pool: { ...S.pool },
+    life: { ...S.life }, lands: { ...S.lands }, loyalty: { ...S.loyalty }, pool: { ...S.pool }, poolR: { you: ((S.poolR || {}).you || []).map(r => ({ ...r })), opp: ((S.poolR || {}).opp || []).map(r => ({ ...r })) },
     turn: S.turn, active: S.active, step: S.step, priority: S.priority, passes: S.passes,
     seats: S.seats, autoTriggers: S.autoTriggers, fmt: S.fmt, audit: S.audit,
   };

@@ -134,6 +134,7 @@ function alEmpezarPaso(f) {
     g.push(F('note', `Se vacía la reserva de maná de ${p === 'you' ? 'ti' : pname(p)} (${S.pool[p]})`, '106.4', 'El maná que no se usa se pierde al terminar cada paso y fase.'));
     S.pool[p] = '';
   }
+  if (typeof vaciarManaCondicionado === 'function') for (const p of ['you', 'opp']) { const x = vaciarManaCondicionado(p); if (x) g.push(x); }
   const p = S.active, k = step().k;
   if (k === 'untap') S.partida.turnos[p] = (S.partida.turnos[p] || 0) + 1;
   if (k === 'draw' && hayBiblioteca(p)) {
@@ -269,8 +270,22 @@ function pagarConReserva(reserva, mc, extraGenerico = 0) {
 }
 const textoExtra = n => (n > 0 ? ` + {${n}}` : n < 0 ? ` − {${-n}}` : '');
 /** Descuenta un coste de la reserva y lo anota en la entrada del registro (si había maná en la reserva). */
-function pagarYAnotar(p, mc, extra, e) {
+function pagarYAnotar(p, mc, extra, e, card = null, uso = 'hechizo') {
   if (!e || e.lvl === 'err' || (!mc && !extra)) return e;
+  if (S.poolR && S.poolR[p] && S.poolR[p].length && typeof pagarConCondiciones === 'function') {   // dinamicas.js
+    const antes = reservaCompleta(p);
+    const r = pagarConCondiciones(p, mc, extra, card, uso);
+    if (!r.ok) {
+      e.findings.push(F('warn', `La reserva (${antes}) no alcanza para pagar ${mc}${textoExtra(extra)}: no se descontó nada`, '601.2h', 'Ajusta la reserva a mano si pagaste de otra forma.'));
+      if (r.conTodo) e.findings.push(F('warn', `Alcanzaría con el maná de ${[...new Set(r.noSirven.map(x => x.fuente))].join(' y ')}, pero ese maná solo sirve para ${condicionLarga(r.noSirven[0])}`, '106.6'));
+    } else {
+      e.findings.push(F('ok', `Pagas ${mc}${textoExtra(extra)} con la reserva: ${antes} → ${reservaCompleta(p) || 'vacía'}`, '601.2h'));
+      for (const u of r.usados) e.findings.push(F('ok', `Usas ${u.m} de ${u.fuente}: sirve para ${condicionLarga(u.r)}`, '106.6'));
+      if (r.usados.some(u => manaSirve(u.r, card, uso) === null)) e.findings.push(F('warn', 'No entendí la condición de ese maná: revisa que sirva para esto', '106.6'));
+    }
+    e.lvl = worst(e.findings);
+    return e;
+  }
   if (!S.pool[p] || !S.pool[p].trim()) {
     if (S.partida) e.findings.push(F('note', 'No había maná en la reserva: si giras tus tierras antes, el coste se descuenta solo', '601.2g'));
     return e;
@@ -290,14 +305,14 @@ function pagarYAnotar(p, mc, extra, e) {
 function lanzarDesdeMano(p, nombre, opts = {}) {
   const c = cardByName(nombre);
   const e = actCast(p, nombre, opts);
-  if (c && !isType(c, 'land')) pagarYAnotar(p, c.mc || '', anotarRebajas(p, c, 0, e), e);   // rebajas: dinamicas.js
+  if (c && !isType(c, 'land')) pagarYAnotar(p, c.mc || '', anotarRebajas(p, c, 0, e), e, c);   // rebajas: dinamicas.js
   return e;
 }
 /** Lanzar el comandante (con impuesto) y pagar con la reserva. */
 function lanzarComandante(p) {
   const c = cardByName(S.commander[p]);
   const e = actCastCommander(p);
-  if (c) pagarYAnotar(p, c.mc || '', anotarRebajas(p, c, Math.max(0, S.cmdCast[p] - 1) * 2, e), e);
+  if (c) pagarYAnotar(p, c.mc || '', anotarRebajas(p, c, Math.max(0, S.cmdCast[p] - 1) * 2, e), e, c);
   return e;
 }
 /** Parte de maná de un coste de habilidad («{2}, {T}, Sacrifice…» → «{2}»). */

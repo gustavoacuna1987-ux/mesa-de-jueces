@@ -3,6 +3,8 @@
    - Impronta (Ugin's Labyrinth…): al entrar, elegir qué carta de la mano exiliar.
    - Maná condicional: «Add {C}. If a card is exiled with this land, add {C}{C} instead.»
    - Rebajas de coste: «Colorless spells you cast cost {2} less to cast.» (Ugin, the Ineffable)
+   - Maná con condición: «Spend this mana only to…» (Eldrazi Temple, Shrine…) va aparte en la reserva (CR 106.6);
+     «Activate only if you control N or more…» (CR 602.5b) y disparos con «if you control…» (CR 603.4).
    ========================================================================= */
 
 /* ---------- impronta: exiliar una carta de la mano, ligada al permanente (CR 607.2a) ---------- */
@@ -86,6 +88,8 @@ function efectosEspeciales(o) {
   if (o.kind !== 'trigger' && o.kind !== 'ability') return null;
   const ef = o.effect || '';
   let m;
+  if (cumpleSiIntermedio(o.ctrl, ef) === false)
+    return [F('note', 'Al resolverse ya no se cumple su condición «si controlas…»: no hace nada', '603.4')];
   if ((m = ef.match(RE_IMPRONTA))) return resolverImpronta(o, m);
   if (RE_DEVOLVER_IMPRONTA.test(ef)) return devolverImpronta(o);
   if ((m = ef.match(RE_ADIVINAR))) return resolverAdivinar(o, +m[1]);
@@ -355,4 +359,154 @@ function cumplirContadores(id, n) {
   S.rebajaSig = { p: d.p, n, k: claveTurno(), fuente: d.fuente };
   return push(`${d.fuente}: quitaste ${n} contador${n === 1 ? '' : 'es'}`, 'ok', [
     F('ok', `Tu próximo hechizo de este turno cuesta {${n}} menos`, '601.2f', 'Solo baja la parte genérica del coste. Si no lanzas otro hechizo este turno, se pierde.')]);
+}
+
+/* ---------- maná con condición (CR 106.6) y habilidades con requisito (CR 602.5b) ---------- */
+const RE_GASTO = /\s*Spend this mana only (?:to|on) ([^.]+)\./i;
+const RE_ACTIVAR_SI = /\s*Activate only if you control (\w+) or more (lands?|artifacts?|creatures?|enchantments?)\./i;
+const RE_SI_CONTROLAS = /^if you control (\w+) or more (lands?|artifacts?|creatures?|enchantments?), /i;
+const NUM_EN = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const TIPO_ES = { land: 'tierras', artifact: 'artefactos', creature: 'criaturas', enchantment: 'encantamientos' };
+const numeroEn = w => (/^\d+$/.test(w) ? +w : NUM_EN[String(w).toLowerCase()] || 0);
+const tipoSingular = t => t.toLowerCase().replace(/s$/, '');
+const cuantosControla = (p, tipo) => (S.bf[p] || []).filter(q => isType(q.card, tipo)).length;
+
+/** La condición de gasto de una habilidad de maná («cast colorless spells»…) o null. */
+const condicionDeGasto = efecto => { const m = String(efecto || '').match(RE_GASTO); return m ? m[1].trim() : null; };
+/** El efecto sin las oraciones de condición (para leer qué hace). */
+const efectoSinCondiciones = efecto => String(efecto || '').replace(RE_GASTO, '').replace(RE_ACTIVAR_SI, '').trim();
+
+/** «Activate only if you control seven or more lands»: el hallazgo de error si no se cumple, o null. */
+function faltaRequisito(p, h) {
+  const m = String((h && h.efecto) || '').match(RE_ACTIVAR_SI);
+  if (!m) return null;
+  const n = numeroEn(m[1]), tipo = tipoSingular(m[2]), hay = cuantosControla(p, tipo);
+  if (hay >= n) return null;
+  return F('err', `Solo se puede activar si controlas ${n} o más ${TIPO_ES[tipo] || m[2]} (tienes ${hay})`, '602.5b',
+    'Es una restricción de la habilidad: mientras no se cumpla, no se puede activar.');
+}
+
+/** Cómo se dice la condición en la mesa, corto: «Eldrazi incoloros», «criaturas Elf»… */
+function condicionCorta(r) {
+  const c = String(r.cond || '').toLowerCase();
+  if (/colorless eldrazi/.test(c)) return 'Eldrazi incoloros';
+  if (/colorless spells?/.test(c)) return 'hechizos incoloros';
+  if (/devoid/.test(c)) return 'hechizos con vacío';
+  if (/chosen type/.test(c)) return r.tipo ? `criaturas ${r.tipo}` : 'el tipo elegido';
+  return 'con condición';
+}
+/** La condición completa en español. */
+function condicionLarga(r) {
+  const c = String(r.cond || '').toLowerCase();
+  if (/colorless eldrazi/.test(c)) return 'lanzar hechizos Eldrazi incoloros o activar habilidades de Eldrazi incoloros';
+  if (/colorless spells?/.test(c)) return 'lanzar hechizos incoloros';
+  if (/devoid/.test(c)) return 'lanzar hechizos con vacío (devoid)';
+  if (/chosen type/.test(c)) return `lanzar hechizos de criatura ${r.tipo || 'del tipo elegido'}${/activate an ability/.test(c) ? ' o activar habilidades de criaturas de ese tipo' : ''}`;
+  return `«${r.cond}»`;
+}
+/**
+ * ¿Ese maná sirve para esta carta? uso: 'hechizo' (lanzarla) o 'habilidad' (activar una habilidad suya).
+ * true / false; null si no entiendo la condición (se deja usar y se avisa).
+ */
+function manaSirve(r, card, uso = 'hechizo') {
+  if (!card) return false;
+  const c = String(r.cond || '').toLowerCase();
+  const incolora = !(card.c || '');
+  const esDe = sub => has(card, 'changeling') || subtiposDe(card).some(s => norm(s) === norm(sub));
+  if (/colorless eldrazi/.test(c)) return incolora && esDe('Eldrazi') && (uso === 'hechizo' || /activate abilities/.test(c));
+  if (/^cast colorless spells?$/.test(c)) return uso === 'hechizo' && incolora;
+  if (/spell with devoid/.test(c)) return uso === 'hechizo' && has(card, 'devoid');
+  if (/chosen type/.test(c)) {
+    if (!r.tipo || !isType(card, 'creature') || !esDe(r.tipo)) return false;
+    return uso === 'hechizo' || /activate an ability/.test(c);
+  }
+  return null;
+}
+/** El maná con condición de p que sirve para esta carta, como texto de reserva («CC»). */
+const manaCondicionadoPara = (p, card, uso = 'hechizo') =>
+  ((S.poolR && S.poolR[p]) || []).filter(r => manaSirve(r, card, uso) !== false).map(r => r.m).join('');
+
+/** Al activar una habilidad de maná con «Spend this mana only…»: el maná va a la reserva con condición. */
+function agregarManaCondicionado(p, q, h, mana, e) {
+  const cond = condicionDeGasto(h.efecto);
+  if (!cond || !mana) return false;
+  S.poolR = S.poolR || { you: [], opp: [] };
+  S.poolR[p] = S.poolR[p] || [];
+  const r = { m: mana, cond, tipo: (q && q.tipo) || '', fuente: q ? q.name : '' };
+  S.poolR[p].push(r);
+  e.findings.push(F('ok', `Se agrega ${mana} con condición: solo sirve para ${condicionLarga(r)}`, '106.6',
+    'Va aparte en tu reserva. Al pagar un hechizo que cumple, se usa primero este maná; si no cumple, no se puede usar.'));
+  if (/chosen type/i.test(cond) && !r.tipo) e.findings.push(F('warn', `${q ? q.name : 'La tierra'} no tiene tipo elegido: elígelo en la carta`, '614.12'));
+  return true;
+}
+
+/** Cuenta símbolos de un texto de reserva. */
+const contarSimbolos = s => { const m = {}; for (const ch of String(s || '').toUpperCase()) if (/[WUBRGC]/.test(ch)) m[ch] = (m[ch] || 0) + 1; return m; };
+/**
+ * Paga usando primero el maná con condición que sirve y después la reserva normal.
+ * Devuelve { ok, resto, usados: [{ fuente, m }], noSirven: [r], conTodo } sin cambiar nada si !ok.
+ */
+function pagarConCondiciones(p, mc, extra, card, uso = 'hechizo') {
+  const R = (S.poolR && S.poolR[p]) || [];
+  const sirven = R.filter(r => manaSirve(r, card, uso) !== false), noSirven = R.filter(r => manaSirve(r, card, uso) === false);
+  const N = S.pool[p] || '';
+  const total = sirven.map(r => r.m).join('') + N;
+  const resto = pagarConReserva(total, mc, extra);
+  if (resto == null) {
+    const conTodo = noSirven.length > 0 && pagarConReserva(R.map(r => r.m).join('') + N, mc, extra) != null;
+    return { ok: false, noSirven, conTodo };
+  }
+  const usado = contarSimbolos(total), quedan = contarSimbolos(resto);
+  for (const k of Object.keys(usado)) usado[k] -= quedan[k] || 0;
+  const usados = [];
+  for (const r of sirven) {
+    let nuevo = '', gasto = '';
+    for (const ch of r.m) { if (usado[ch] > 0) { usado[ch]--; gasto += ch; } else nuevo += ch; }
+    if (gasto) usados.push({ fuente: r.fuente, m: gasto, r });
+    r.m = nuevo;
+  }
+  const normal = contarSimbolos(N);
+  for (const k of Object.keys(usado)) normal[k] = (normal[k] || 0) - usado[k];
+  S.pool[p] = reservaEnTexto(normal);
+  S.poolR[p] = R.filter(r => r.m);
+  return { ok: true, resto: S.pool[p], usados, noSirven };
+}
+/** Texto de la reserva con lo condicionado: «C + CC (solo Eldrazi incoloros)». */
+function reservaCompleta(p) {
+  const partes = [];
+  if (S.pool[p]) partes.push(S.pool[p]);
+  for (const r of (S.poolR && S.poolR[p]) || []) partes.push(`${r.m} (solo ${condicionCorta(r)})`);
+  return partes.join(' + ');
+}
+/** Vacía el maná con condición (CR 106.4). Devuelve el hallazgo o null. */
+function vaciarManaCondicionado(p) {
+  const R = (S.poolR && S.poolR[p]) || [];
+  if (!R.length) return null;
+  const txt = R.map(r => `${r.m} de ${r.fuente}`).join(', ');
+  S.poolR[p] = [];
+  return F('note', `Se vacía también el maná con condición (${txt})`, '106.4');
+}
+/** Quita a mano un maná con condición de la reserva (por si se pagó de otra forma). */
+function quitarManaCondicionado(p, i) {
+  const R = (S.poolR && S.poolR[p]) || [];
+  const r = R[i];
+  if (!r) return null;
+  R.splice(i, 1);
+  return push(`Se quita ${r.m} de ${r.fuente} de la reserva`, 'ok', [F('ok', 'Ajuste manual de la reserva de maná', '106.4')]);
+}
+
+/** Disparos con «if you control N or more X,» (cláusula «si» intermedia, CR 603.4): ¿se cumple ahora? */
+function cumpleSiIntermedio(ctrl, efecto) {
+  const m = String(efecto || '').trim().match(RE_SI_CONTROLAS);
+  if (!m) return null;
+  return cuantosControla(ctrl, tipoSingular(m[2])) >= numeroEn(m[1]);
+}
+/** Para la hoja de la carta: qué maná con condición usaría al lanzarla (o cuál no le sirve). */
+function textoManaCondicionado(p, card) {
+  const R = (S.poolR && S.poolR[p]) || [];
+  if (!R.length || !card || isType(card, 'land')) return '';
+  const llaves = m => m.split('').map(ch => `{${ch}}`).join('');
+  const si = R.filter(r => manaSirve(r, card) !== false), no = R.filter(r => manaSirve(r, card) === false);
+  if (si.length) return `Usa primero ${si.map(r => `${llaves(r.m)} de ${r.fuente}`).join(' y ')}`;
+  return `${no.map(r => `${llaves(r.m)} de ${r.fuente}`).join(' y ')} no ${no.length > 1 ? 'sirven' : 'sirve'} para esta carta`;
 }
