@@ -653,11 +653,11 @@ prueba("Garruk's Uprising: roba cuando entra una criatura tuya de poder 4 o más
 
 /* ---------- nunca en silencio: qué entiende Playmat de cada carta (cobertura.js) ---------- */
 const estados = n => coberturaCarta(cardByName(n)).map(h => h.tipo[0] + ':' + h.estado);
-prueba('Qué entiende: Titans\' Vanguard no sabe poner contadores; Garruk\'s Uprising roba y da arrolladora', () => {
+prueba('Qué entiende: Titans\' Vanguard pone contadores y arrolla; Garruk\'s Uprising roba y da arrolladora', () => {
   const tv = coberturaCarta(cardByName("Titans' Vanguard"));
   const d = tv.find(h => h.tipo === 'disparo');
   igual(d.estado, 'si', 'desde el paso 3 la lee la gramática');
-  igual(tv.find(h => h.texto === 'Trample').estado, 'no');
+  igual(tv.find(h => h.texto === 'Trample').estado, 'si', 'desde el paso 4 la arrolladora la aplica el daño de combate');
   igual(estados("Garruk's Uprising"), ['d:si', 'e:si', 'd:si'], 'la arrolladora la calcula caracteristicas.js');
   igual(estados('Sol Ring'), ['a:si']);
   igual(estados('Ugin, Eye of the Storms').slice(2), ['a:si', 'a:si', 'a:si'], '+2, 0 y −11');
@@ -665,8 +665,8 @@ prueba('Qué entiende: Titans\' Vanguard no sabe poner contadores; Garruk\'s Upr
 prueba('Qué entiende: palabras clave separadas, momentos que no detecta y restos que no cuentan', () => {
   igual(coberturaCarta(cardByName('Sire of Seven Deaths')).filter(h => h.tipo === 'clave').length, 7, 'reach, first strike, vigilance, menace, trample, lifelink, ward');
   const tw = coberturaCarta(cardByName('Twins of Discord')).find(h => h.tipo === 'disparo');
-  igual(tw.estado, 'no'); cierto(/no sabe hacer/i.test(tw.motivo), 'detecta «cuando atacas» pero no sabe elegir par o impar');
-  igual(estados('Mutated Cultist'), ['c:si', 'd:si', 'c:no'], 'sin el resto «this way.»');
+  igual(tw.estado, 'si', 'desde el paso 4 pregunta par o impar y lo aplica al bloquear');
+  igual(estados('Mutated Cultist'), ['c:si', 'd:si', 'c:si'], 'sin el resto «this way.»; el toque mortal lo aplica el combate');
   igual(estados('Awakening Zone'), ['d:si'], 'lo que tiene la ficha no es una instrucción');
   igual(coberturaCarta(cardByName('Emrakul, the Promised End')).find(h => /protection/.test(h.texto)).estado, 'parcial');
 });
@@ -684,7 +684,9 @@ prueba('Nunca en silencio: al resolver avisa lo que no sabe hacer, y al entrar l
   lanzarDesdeMano('you', "Titans' Vanguard"); S.passes = passesNeeded();
   actResolve(); S.passes = passesNeeded();   // primero su disparo al lanzarla
   const entra = actResolve();
-  cierto(entra.findings.some(x => /no aplica solo: «Trample»/.test(x.msg)), 'avisa la arrolladora al entrar');
+  cierto(!entra.findings.some(x => /no aplica solo: «Trample»/.test(x.msg)), 'la arrolladora ya la aplica el combate: no avisa');
+  const swift = agregarAlCampo('you', 'Monastery Swiftspear');
+  cierto(alEntrar(swift).some(x => /no aplica solo: «Prowess»/.test(x.msg)), 'avisa al entrar lo que no aplica solo (Prowess)');
   const m = agregarAlCampo('you', 'Matter Reshaper');
   moverPermanente(m.id, 'gy');
   S.passes = passesNeeded(); const r = actResolve();
@@ -985,6 +987,160 @@ prueba('Bloodstained Mire encuentra un pantano o una montaña; Tranquil Landscap
   igual(candidatosBusqueda(d2).map(x => x.n), ['Forest', 'Plains', 'Snow-Covered Island']);
   igual(filtroEnEspanol(d2.filtro), 'básica Bosque, Llanura o Isla');
   cierto(cumpleFiltro(cardByName('Wastes'), 'basic land') && !cumpleFiltro(cardByName('Wastes'), 'Swamp or Mountain'));
+});
+
+/* ---------- combate completo (paso 4: combate.js, CR 506–511) ---------- */
+const PASO_DE = k => STEPS.findIndex(x => x.k === k);
+/** Mesa en «Declarar atacantes» del jugador `quien`, con criaturas sin mareo. */
+function mesaCombate(quien = 'you') {
+  mesaConBiblioteca(['Wastes', 'Wastes', 'Wastes']);
+  S.active = quien; S.priority = quien; S.step = PASO_DE('attack');
+}
+const conCriatura = (p, n) => { const q = agregarAlCampo(p, n); q.sick = false; S.stack = []; return q; };
+/** Pasa con la pila vacía hasta llegar al paso `k` (descarta disparos para aislar el combate). */
+function pasarHasta(k) {
+  let n = 0;
+  const desde = S.log.length;
+  while (step().k !== k && n++ < 15) { S.stack = []; S.pend = []; actNoResponse(); }
+  return (k === 'damage' && S.log.slice(desde).find(x => x.text === 'Daño de combate')) || S.log[S.log.length - 1];
+}
+
+prueba('Combate: las atacantes siguen atacando hasta el fin del combate; sin bloqueo dañan al jugador y suman daño de comandante (CR 506.4, 510.1a, 903.10a)', () => {
+  mesaCombate();
+  const u = conCriatura('you', 'Ulalek, Fused Atrocity');
+  const vida = S.life.opp, poder = poderDe(u);
+  actAttack([u.id]); S.stack = [];
+  pasarHasta('block');
+  cierto(u.attacking, 'sigue atacando en el paso de bloqueo (antes se borraba al avanzar)');
+  const e = pasarHasta('damage');
+  igual(e.text, 'Daño de combate', 'el daño queda como entrada propia, después del avance');
+  igual(S.life.opp, vida - poder);
+  igual(S.cmdDmg.opp, poder, 'Ulalek es tu comandante');
+  cierto(e.findings.some(x => x.rule === '903.10a'));
+  pasarHasta('endcbt'); cierto(u.attacking, 'en el fin del combate todavía está en combate');
+  pasarHasta('main2'); cierto(!u.attacking, 'en la segunda fase principal ya no');
+});
+prueba('Combate: arrolladora pasa el sobrante al jugador; la bloqueadora con daño letal muere; el daño se borra en la limpieza (CR 702.19b, 704.5g, 514.2)', () => {
+  mesaCombate();
+  const tv = conCriatura('you', "Titans' Vanguard");
+  const r = conCriatura('opp', 'Matter Reshaper');
+  const vida = S.life.opp;
+  actAttack([tv.id]); S.stack = [];
+  pasarHasta('block');
+  igual(actBlock([[r.id, tv.id]]).lvl === 'err', false, 'bloqueo legal');
+  cierto(tv.bloqueada);
+  const poder = poderDe(tv), e = pasarHasta('damage');
+  igual(S.life.opp, vida - (poder - resistenciaDe(r)), 'solo lo letal para la bloqueadora; el resto, al jugador');
+  cierto(S.gy.opp.includes('Matter Reshaper'), 'la bloqueadora muere');
+  igual(tv.dano, poderDe(r) || 3, 'la atacante recibió el daño de la bloqueadora');
+  cierto(e.findings.some(x => x.rule === '702.19b') && e.findings.some(x => x.rule === '704.5g'));
+  const i = S.log.indexOf(e);
+  cierto(S.log.slice(i + 1).some(x => /Matter Reshaper muere/.test(x.text)), 'en la bitácora, primero el daño y después la muerte');
+  pasarHasta('cleanup');
+  cierto(!tv.dano, 'en la limpieza se borra el daño marcado');
+});
+prueba('Combate: sin arrolladora, una atacante bloqueada no daña al jugador aunque la bloqueadora ya no esté (CR 509.1h, 510.1a)', () => {
+  mesaCombate();
+  const c = conCriatura('you', "Ulamog's Crusher");
+  const r = conCriatura('opp', 'Matter Reshaper');
+  const vida = S.life.opp;
+  actAttack([c.id]); S.stack = [];
+  pasarHasta('block'); actBlock([[r.id, c.id]]);
+  moverPermanente(r.id, 'gy'); S.stack = [];   // la bloqueadora se va antes del daño
+  pasarHasta('damage');
+  igual(S.life.opp, vida, 'sigue bloqueada: no hace daño');
+});
+prueba('Combate: toque mortal mata con cualquier daño; indestructible sobrevive al daño letal (CR 702.2c, 704.5h, 702.12b)', () => {
+  mesaCombate('opp');
+  const c = conCriatura('opp', "Ulamog's Crusher");
+  const m = conCriatura('you', 'Mutated Cultist');
+  actAttack([c.id]); S.stack = [];
+  pasarHasta('block'); actBlock([[m.id, c.id]]);
+  const e = pasarHasta('damage');
+  cierto(S.gy.opp.includes("Ulamog's Crusher"), 'el Crusher muere por toque mortal');
+  cierto(S.gy.you.includes('Mutated Cultist'), 'y el Cultist por daño letal');
+  cierto(e.findings.some(x => x.rule === '704.5h'));
+  mesaCombate('opp');
+  const u = conCriatura('opp', 'Ulamog, the Ceaseless Hunger');
+  const m2 = conCriatura('you', 'Mutated Cultist');
+  actAttack([u.id]); S.stack = [];
+  pasarHasta('block'); actBlock([[m2.id, u.id]]);
+  const e2 = pasarHasta('damage');
+  cierto(buscarPerm(u.id), 'Ulamog es indestructible: no muere');
+  cierto(e2.findings.some(x => x.rule === '702.12b'));
+});
+prueba('Combate: «daña primero» mata antes de que la otra dañe; vínculo vital da vidas (CR 510.4, 702.15b)', () => {
+  mesaCombate('opp');
+  const r = conCriatura('opp', 'Matter Reshaper');
+  const s = conCriatura('you', 'Sire of Seven Deaths');
+  const vida = S.life.you;
+  actAttack([r.id]); S.stack = [];
+  pasarHasta('block'); actBlock([[s.id, r.id]]);
+  const e = pasarHasta('damage');
+  cierto(S.gy.opp.includes('Matter Reshaper'), 'muere en el primer paso de daño');
+  cierto(!s.dano, 'no alcanzó a dañar a Sire');
+  igual(S.life.you, vida + poderDe(s), 'vínculo vital');
+  cierto(e.findings.some(x => x.rule === '510.4') && e.findings.some(x => x.rule === '702.15b'));
+});
+prueba('Aniquilador: un disparo al atacar; el defensor elige qué sacrificar, y si tiene menos sacrifica todo (CR 702.86a, 701.21a)', () => {
+  mesaCombate();
+  const c = conCriatura('you', "Ulamog's Crusher");
+  const t = [1, 2, 3].map(() => agregarAlCampo('opp', 'Wastes'));
+  actAttack([c.id]);
+  const an = S.stack.filter(o => /aniquilador/.test(o.name));
+  igual(an.length, 1, 'un solo disparo (el texto recordatorio no cuenta otra vez)');
+  igual(an[0].name, "Ulamog's Crusher — aniquilador 2");
+  S.stack = an; S.passes = passesNeeded(); actResolve();
+  const d = S.pend.find(x => x.tipo === 'sacrificar');
+  cierto(d && d.p === 'opp' && d.n === 2, 'queda la decisión del defensor');
+  igual(cumplirSacrificar(d.id, [t[0].id]).lvl, 'err', 'hay que elegir dos');
+  cumplirSacrificar(d.id, [t[0].id, t[1].id]);
+  igual(S.bf.opp.length, 1); igual(S.pend.length, 0);
+  mesaCombate();
+  const c2 = conCriatura('you', "Ulamog's Crusher");
+  agregarAlCampo('opp', 'Wastes');
+  actAttack([c2.id]); S.stack = S.stack.filter(o => /aniquilador/.test(o.name));
+  S.passes = passesNeeded(); actResolve();
+  igual(S.bf.opp.length, 0, 'con un solo permanente lo sacrifica sin preguntar');
+});
+prueba('Ulamog\'s Crusher ataca cada combate si puede (CR 508.1d)', () => {
+  mesaCombate();
+  const c = conCriatura('you', "Ulamog's Crusher");
+  const r = conCriatura('you', 'Matter Reshaper');
+  cierto(actAttack([r.id]).findings.some(x => x.lvl === 'err' && x.rule === '508.1d'), 'falta el Crusher');
+  mesaCombate();
+  const c2 = conCriatura('you', "Ulamog's Crusher"); c2.tapped = true;
+  cierto(!actAttack([]).findings.some(x => x.rule === '508.1d'), 'girado no puede atacar: no es obligación');
+  mesaCombate();
+  const c3 = conCriatura('you', "Ulamog's Crusher");
+  cierto(!actAttack([c3.id]).findings.some(x => x.rule === '508.1d'));
+});
+prueba('Twins of Discord: al atacar eliges par o impar y esas criaturas no bloquean este turno (CR 509.1b)', () => {
+  mesaCombate();
+  const tw = conCriatura('you', 'Twins of Discord');
+  const par = conCriatura('opp', "Ulamog's Crusher");   // valor de maná 8
+  const impar = conCriatura('opp', 'Matter Reshaper');   // valor de maná 3
+  actAttack([tw.id]);
+  const dis = S.stack.find(o => o.kind === 'trigger' && o.srcPerm === tw.id);
+  cierto(dis, 'se dispara «cuando atacas»');
+  S.stack = [dis]; S.passes = passesNeeded(); actResolve();
+  const d = S.pend.find(x => x.tipo === 'paridad');
+  cierto(d, 'pregunta par o impar');
+  cumplirParidad(d.id, true);
+  S.step = PASO_DE('block');
+  cierto(actBlock([[par.id, tw.id]]).findings.some(x => x.lvl === 'err' && /par/.test(x.msg)), 'la de valor 8 no puede bloquear');
+  cierto(!actBlock([[impar.id, tw.id]]).findings.some(x => x.lvl === 'err'), 'la de valor 3 sí');
+  S.turn++;
+  cierto(!noPuedeBloquear(par), 'dura solo este turno');
+});
+prueba('Combate en mesa de 4: cada atacante elige a quién ataca y el daño va a ese jugador (CR 506.2)', () => {
+  mesaCombate();
+  S.seats = 4; S.life.opp2 = 40;
+  const a = conCriatura('you', 'Matter Reshaper'), b = conCriatura('you', 'Mutated Cultist');
+  const v1 = S.life.opp, v2 = S.life.opp2;
+  actAttack([a.id, b.id], { [b.id]: 'opp2' }); S.stack = [];
+  pasarHasta('damage');
+  igual(S.life.opp, v1 - poderDe(a)); igual(S.life.opp2, v2 - poderDe(b));
 });
 
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */

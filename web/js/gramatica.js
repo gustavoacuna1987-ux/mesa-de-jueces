@@ -63,7 +63,7 @@ function filtroAlEspanol(F0) {
 }
 
 /* ---------- oraciones: verbo + a quién ---------- */
-const N_EN = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
+const N_EN = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const nEn = w => (w == null ? 1 : /^\d+$/.test(w) ? +w : N_EN[String(w).toLowerCase()] || 1);
 /** «(up to )(two )target X» → spec de objetivo. */
 function specObjetivo(hasta, cuantos, filtro, extra = {}) {
@@ -87,6 +87,9 @@ const RE_G = {
   sacrificarTodos: /^each player sacrifices all (.+?) they control(?: that are (one or more colors|colorless))?\.?$/i,
   devolverCada: /^return (?:each|all) (.+?) to (?:its|their) owners?'s? hands?\.?$/i,
   destruirCada: /^(destroy|exile) (?:each|all) (.+?)\.?$/i,
+  aniquilar: /^defending player sacrifices (a|an|one|two|three|four|five|six|\d+) permanents?(?: of their choice)?\.?$/i,
+  paridad: /^(?:whenever you attack, )?choose odd or even\.?$/i,
+  sinBloqueoParidad: /^creatures with mana value of (?:that|the chosen) quality can't block this turn\.?$/i,
 };
 /**
  * Lee una oración. Devuelve { verbo, objetivo?: spec, cada?: filtro, ... } o null si no la entiende.
@@ -110,6 +113,9 @@ function leerOracion(s) {
   if ((m = t.match(RE_G.adaptar))) return { verbo: 'adaptar', n: +m[1] };
   if ((m = t.match(RE_G.sacrificarTodos))) return { verbo: 'sacrificarTodos', cada: leerFiltro(m[1] + (m[2] === 'one or more colors' ? " that's one or more colors" : m[2] ? ' colorless' : '')) };
   if ((m = t.match(RE_G.devolverCada))) return { verbo: 'devolverCada', cada: leerFiltro(m[1]) };
+  if ((m = t.match(RE_G.aniquilar))) return { verbo: 'aniquilar', n: nEn(m[1]) };
+  if (RE_G.paridad.test(t)) return { verbo: 'paridad' };
+  if (RE_G.sinBloqueoParidad.test(t)) return { verbo: 'nada' };   // lo aplica la elección de «par o impar»
   if ((m = t.match(RE_G.destruirCada)) && !/\btarget\b/i.test(t)) return { verbo: m[1].toLowerCase() === 'destroy' ? 'destruirCada' : 'exiliarCada', cada: leerFiltro(m[2]) };
   return null;
 }
@@ -282,6 +288,12 @@ function resolverGramatica(o) {
         if (contadoresDe(src)['+1/+1']) f.push(F('ok', `${src.name} ya tiene contadores +1/+1: adaptar no hace nada`, '701.46a'));
         else ponerContadores(src, '+1/+1', g.n, f);
         break;
+      case 'aniquilar': f.push(...resolverAniquilar(o, g.n)); break;   // combate.js
+      case 'paridad':
+        decisionPendiente(o, { tipo: 'paridad', fuente: o.card ? o.card.n : o.name.split(' — ')[0] });
+        f.push(F('warn', 'Elige par o impar: esas criaturas no podrán bloquear este turno', '608.2'));
+        break;
+      case 'nada': break;
       case 'sacrificarTodos': case 'destruirCada': case 'exiliarCada': {
         const todos = [...S.bf.you, ...S.bf.opp].filter(q => g.verbo === 'sacrificarTodos' ? cumpleFiltroPerm(q, g.cada, q.ctrl) : cumpleFiltroPerm(q, g.cada, o.ctrl));
         const dest = g.verbo === 'exiliarCada' ? 'ex' : 'gy';

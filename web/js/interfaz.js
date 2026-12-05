@@ -73,7 +73,7 @@ function hacer(fn, { cerrar = true } = {}) {
   if (mala) aviso('El juez dice que no: ' + (mala.findings.find(f => f.lvl === 'err') || {}).msg, 'err');
   const dec = siguienteDecision(), preguntar = dec && !MESA.preguntada.has(dec.clave);
   if (!mala && preguntar) { MESA.preguntada.add(dec.clave); abrirDecision(dec); }   // elegir qué exiliar, tipo, adivinar, buscar
-  else if (!mala && esMovil() && nuevas.length && $('#hoja').hidden) aviso(nuevas[0].text);   // con una hoja abierta, ella ya lo muestra
+  else if (!mala && esMovil() && nuevas.length && $('#hoja').hidden) aviso((nuevas.find(e => e.destacar) || nuevas[0]).text);   // con una hoja abierta, ella ya lo muestra
   return r;
 }
 
@@ -145,7 +145,9 @@ function renderTurno() {
   });
   $$('#turno [data-paso]').forEach(b => b.onclick = () => hacer(() => {
     S.step = +b.dataset.paso; S.passes = 0; S.priority = S.active;
-    MESA.atacantes.clear(); MESA.bloqueos = [];
+    if (!PASOS_COMBATE.includes(step().k)) salirDelCombate();   // combate.js
+    if (step().k === 'cleanup') borrarDano();
+    MESA.atacantes.clear(); MESA.atacaA.clear(); MESA.bloqueos = [];
   }));
   const on = $('#turno .fase.on');
   if (on && esMovil()) on.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -158,7 +160,7 @@ function gruposDeCampo(p) {
   const porClave = new Map();
   for (const q of S.bf[p]) {
     const k = [q.name, q.token ? 't' : '', q.tapped ? 'g' : '', q.sick ? 's' : '', q.attacking ? 'a' : '', q.blocking ? 'b' : '',
-      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : '', q.tipo || '', resumenContadores(q), q.adj || '', ptVivo(q) || '', [...caracteristicas(q).claves.keys()].join(',')].join('|');
+      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : '', q.tipo || '', resumenContadores(q), q.adj || '', ptVivo(q) || '', [...caracteristicas(q).claves.keys()].join(','), q.dano || 0, q.atacaA || '', q.attacking ? 'a' : '', q.blocking || ''].join('|');
     const agrupar = S.grouped && (q.token || isType(q.card, 'land') || true);
     const kk = agrupar ? k : k + '|' + q.id;
     if (!porClave.has(kk)) { const g = []; porClave.set(kk, g); filas[CLAVE_ORDEN(q)].push(g); }
@@ -171,7 +173,8 @@ function permHTML(grupo) {
   const b = [];
   if (grupo.length > 1) b.push(`<span class="bd n">×${grupo.length}</span>`);
   const criatura = tipoVivo(q, 'creature');
-  if (q.attacking) b.push('<span class="bd at">ataca</span>');
+  if (q.dano) b.push(`<span class="bd dn" title="Daño marcado hasta la limpieza (CR 514.2)">${q.dano} daño</span>`);
+  if (q.attacking) b.push(`<span class="bd at"${q.atacaA && S.seats > 2 ? ` title="Ataca a ${esc(pname(q.atacaA))}"` : ''}>ataca${q.atacaA && S.seats > 2 && q.atacaA !== 'you' ? ` · O${{ opp: 1, opp2: 2, opp3: 3 }[q.atacaA]}` : ''}</span>`);
   else if (q.blocking) b.push('<span class="bd bl">bloquea</span>');
   else if (q.sick && criatura && !tieneClave(q, 'haste')) b.push('<span class="bd zz">mareo</span>');
   if (q.token) b.push('<span class="bd fi">ficha</span>');
@@ -407,7 +410,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
-  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? `¿pagó ${esc(d.coste)}?` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? `¿pagó ${esc(d.coste)}?` : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -442,7 +445,7 @@ function renderBitacora() {
 function renderVeredicto() {
   const v = $('#veredicto');
   const lote = S.log.slice(MESA.loteDesde != null && MESA.loteDesde < S.log.length ? MESA.loteDesde : S.log.length - 1);
-  const last = lote.find(e => e.lvl === 'err') || lote.find(e => !/^⚡/.test(e.text)) || lote[0];
+  const last = lote.find(e => e.lvl === 'err') || lote.find(e => e.destacar) || lote.find(e => !/^⚡/.test(e.text)) || lote[0];
   const nDisp = lote.filter(e => /^⚡/.test(e.text)).length;
   if (!last) { v.className = 'veredicto note'; v.innerHTML = '<span class="ic">◆</span><span><b>Lista para jugar</b><span class="det">Toca una carta para ver qué puedes hacer con ella.</span></span>'; return; }
   const txt = { err: 'Jugada ilegal', warn: 'Revisa las advertencias', note: 'Legal, con matices', ok: 'Legal' }[last.lvl];
@@ -478,7 +481,7 @@ function accionesDisponibles() {
   if (enMulligan()) return [{ id: 'aMull', pri: true, principal: true, titulo: 'Decidir la mano inicial', corto: 'Mano inicial', sub: 'Quedarte con la mano o hacer mulligan (CR 103.5)', fn: () => abrirMulligan() }];
   L.push({ id: 'aNadie', pri: true, principal: true, k: 'espacio', titulo: top ? `Nadie responde: resolver «${nTop.slice(0, 34)}»` : `Nadie responde: pasar a ${sig.n}`,
     corto: top ? 'Resolver' : S.active !== 'you' ? 'Avanzar' : `Pasar a ${CORTO[sig.k]}`, sub: `Todos pasan la prioridad en sucesión (CR 117.4)`, fn: () => hacer(() => actNoResponse()) });
-  if (step().k === 'attack' && MESA.atacantes.size) L.push({ id: 'aAtacar', pri: true, clave: true, titulo: `Declarar ${MESA.atacantes.size} atacante${MESA.atacantes.size > 1 ? 's' : ''}`, fn: () => hacer(() => { actAttack([...MESA.atacantes]); MESA.atacantes.clear(); }) });
+  if (step().k === 'attack' && MESA.atacantes.size) L.push({ id: 'aAtacar', pri: true, clave: true, titulo: `Declarar ${MESA.atacantes.size} atacante${MESA.atacantes.size > 1 ? 's' : ''}`, fn: () => hacer(() => { actAttack([...MESA.atacantes], Object.fromEntries(MESA.atacaA)); MESA.atacantes.clear(); MESA.atacaA.clear(); }) });
   if (step().k === 'block' && MESA.bloqueos.length) L.push({ id: 'aBloquear', pri: true, clave: true, titulo: `Declarar ${MESA.bloqueos.length} bloqueo${MESA.bloqueos.length > 1 ? 's' : ''}`, fn: () => hacer(() => { actBlock(MESA.bloqueos.map(x => [x[0], x[1]])); MESA.bloqueos = []; }) });
   if (disparosAnalizables()) L.push({ id: 'aAnalizar', clave: true, titulo: 'Analizar el orden', corto: 'Ordenar', sub: 'Prueba todos los órdenes de los disparos y aplica el mejor', fn: () => abrirAnalisis() });
   if (gratisDisponibles('you').length) L.push({ id: 'aGratis', clave: true, titulo: `Lanzar gratis desde el exilio (${gratisDisponibles('you').length})`, corto: `Gratis (${gratisDisponibles('you').length})`, sub: 'Sin pagar su coste de maná, hasta el fin del turno (CR 118.9)', fn: () => abrirGratis('you') });
@@ -586,6 +589,8 @@ function abrirDecision(dec) {
   if (dec.tipo === 'objetivos') return abrirObjetivos(dec.o.id);
   const d = dec.d;
   if (dec.tipo === 'pagaOno') return abrirPagaOno(d.id);
+  if (dec.tipo === 'sacrificar') return abrirSacrificar(d.id);
+  if (dec.tipo === 'paridad') return abrirParidad(d.id);
   if (dec.tipo === 'adivinar') return abrirMirar(d.p, d.n, { como: 'adivinar', fijo: true, titulo: `${esc(d.fuente)}: adivinar ${d.n}`, listo: lista => cumplirAdivinar(d.id, lista) });
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
   if (dec.tipo === 'contadores') return abrirContadores(d.id);
@@ -631,6 +636,39 @@ function abrirPagaOno(id) {
       { id: 'pSi', grupo: `¿Quien controla ${esc(d.nombre)} pagó ${esc(d.coste)}?`, titulo: 'Sí, pagó', sub: 'El hechizo sigue en la pila', fn: () => cumplirPagaOno(id, true) },
       { id: 'pNo', titulo: 'No pagó', pri: true, sub: 'Se contrarresta y va al cementerio (CR 701.6a)', fn: () => cumplirPagaOno(id, false) },
     ], { arriba: `<p class="chica" style="margin:0 0 10px">Pagar es opcional y lo decide quien controla el hechizo ${reglaHTML('701.6a')}.</p>` });
+  }, { nueva: true });
+}
+
+/* ---------- combate: aniquilador y «par o impar» ---------- */
+/** El defensor elige qué sacrificar (CR 702.86a, 701.21a). */
+function abrirSacrificar(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  const elegidos = new Set();
+  abrirHoja(`${esc(d0.fuente)}: aniquilador ${d0.n}`, cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    const suyos = S.bf[d.p] || [], deben = Math.min(d.n, suyos.length);
+    const ops = suyos.map((q, i) => ({ id: 'sa' + q.id, grupo: i === 0 ? `${esc(pname(d.p))} elige ${deben}` : '',
+      titulo: `${elegidos.has(q.id) ? '✓ ' : ''}${esc(q.name)}${q.token ? ' <span class="muted">(ficha)</span>' : ''}`, cerrar: false,
+      fn: () => { if (elegidos.has(q.id)) elegidos.delete(q.id); else if (elegidos.size < deben) elegidos.add(q.id); return null; } }));
+    if (elegidos.size === deben) ops.unshift({ id: 'saOk', titulo: `Sacrificar ${deben === 1 ? 'esta' : `estas ${deben}`}`, pri: true, sub: [...elegidos].map(x => esc((buscarPerm(x) || {}).name || '')).join(', '), fn: () => cumplirSacrificar(id, [...elegidos]) });
+    pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">Elige quien sacrifica, entre sus propios permanentes ${reglaHTML('701.21a')}. Elegidos: ${elegidos.size} de ${deben}.</p>` });
+  }, { nueva: true });
+}
+/** Twins of Discord: par o impar. */
+function abrirParidad(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  abrirHoja(`${esc(d0.fuente)}: ¿par o impar?`, cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    const cuenta = par => (S.bf[OPP(d.p)] || []).filter(q => tipoVivo(q, 'creature') && ((q.card && q.card.cmc) || 0) % 2 === (par ? 0 : 1)).length;
+    pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, [
+      { id: 'pPar', grupo: 'Esas criaturas no pueden bloquear este turno', titulo: 'Par', pri: cuenta(true) >= cuenta(false), sub: `El 0 es par · ${cuenta(true)} criatura(s) del rival`, fn: () => cumplirParidad(id, true) },
+      { id: 'pImpar', titulo: 'Impar', pri: cuenta(false) > cuenta(true), sub: `${cuenta(false)} criatura(s) del rival`, fn: () => cumplirParidad(id, false) },
+    ], { arriba: `<p class="chica" style="margin:0 0 10px">Se mira el valor de maná de cada criatura ${reglaHTML('202.3')}.</p>` });
   }, { nueva: true });
 }
 
@@ -833,10 +871,14 @@ function abrirPermanente(ids) {
     // combate
     if (step().k === 'attack' && p === S.active && criatura) {
       const libres = vivos.filter(x => !MESA.atacantes.has(x.id));
-      if (libres.length) {
-        ops.push({ id: 'at1', titulo: n > 1 ? 'Atacar con una' : 'Atacar con esta', v: probar(() => actAttack([libres[0].id])), pri: true, fn: () => MESA.atacantes.add(libres[0].id), sub: 'Se declara con «Declarar atacantes» en la barra de abajo' });
-        if (libres.length > 1) ops.push({ id: 'atN', titulo: `Atacar con todas (${libres.length})`, v: probar(() => actAttack(libres.map(x => x.id))), fn: () => libres.forEach(x => MESA.atacantes.add(x.id)) });
-      } else ops.push({ id: 'noat', titulo: 'No atacar', fn: () => vivos.forEach(x => MESA.atacantes.delete(x.id)) });
+      const rivales = oponentesAtacables(p);
+      if (libres.length && rivales.length > 1) {
+        rivales.forEach((s, i) => ops.push({ id: 'at' + s, grupo: i === 0 ? '¿A quién ataca? (CR 506.2)' : '', titulo: `Atacar a ${esc(pname(s))}${n > 1 ? ' con una' : ''}`, pri: i === 0, v: probar(() => actAttack([libres[0].id], { [libres[0].id]: s }, { parcial: true })),
+          sub: `${S.life[s] ?? '?'} vidas · se declara con «Declarar atacantes»`, fn: () => { MESA.atacantes.add(libres[0].id); MESA.atacaA.set(libres[0].id, s); } }));
+      } else if (libres.length) {
+        ops.push({ id: 'at1', titulo: n > 1 ? 'Atacar con una' : 'Atacar con esta', v: probar(() => actAttack([libres[0].id], null, { parcial: true })), pri: true, fn: () => MESA.atacantes.add(libres[0].id), sub: 'Se declara con «Declarar atacantes» en la barra de abajo' });
+        if (libres.length > 1) ops.push({ id: 'atN', titulo: `Atacar con todas (${libres.length})`, v: probar(() => actAttack(libres.map(x => x.id), null, { parcial: true })), fn: () => libres.forEach(x => MESA.atacantes.add(x.id)) });
+      } else if (!libres.length) ops.push({ id: 'noat', titulo: 'No atacar', fn: () => vivos.forEach(x => { MESA.atacantes.delete(x.id); MESA.atacaA.delete(x.id); }) });
     }
     if (step().k === 'block' && p !== S.active && criatura) {
       const atacantes = S.bf[S.active].filter(x => x.attacking);

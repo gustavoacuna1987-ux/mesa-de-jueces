@@ -69,7 +69,8 @@ function momentoDe(cond) {
 }
 
 /* ---------- habilidades estáticas y palabras clave ---------- */
-const CLAVE_SI = ['devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash', 'equip', 'enchant'];
+const CLAVE_SI = ['devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash', 'equip', 'enchant',
+  'annihilator', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'indestructible'];   // paso 4: combate.js
 const CLAVE_AVISA = ['hexproof', 'shroud', 'ward', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
 const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];
@@ -81,6 +82,7 @@ function estaticaConocida(par) {
   if (RE_REBAJA.test(t) && !/\b(opponents?|that|this)\b/i.test((t.match(RE_REBAJA) || [])[1] || '')) return true;
   if (RE_REBAJA_CEMENTERIO.test(t) || RE_ENTRA_GIRADA.test(t) || RE_ELEGIR_TIPO.test(t)) return true;
   if (/triggers? an additional time/i.test(t) || /^you have no maximum hand size/i.test(t)) return true;
+  if (typeof RE_ATACA_SIEMPRE !== 'undefined' && RE_ATACA_SIEMPRE.test(t)) return true;   // combate.js (CR 508.1d)
   if (esEstaticaDeCapas(t) && !RE_ANIQUILA_X.test(t)) return true;
   if (RE_NO_SE_ENDEREZA.test(t)) return true;   // características vivas (caracteristicas.js); aniquilador espera al combate
   return false;

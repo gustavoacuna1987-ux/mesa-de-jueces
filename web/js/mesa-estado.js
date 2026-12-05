@@ -235,12 +235,13 @@ function restaurar(txt) {
   s.poolR = s.poolR || { you: [], opp: [] };
   s.gratis = s.gratis || [];
   s.hastaFin = s.hastaFin || [];
+  s.noBloquean = s.noBloquean || null;
   s.rebajaSig = s.rebajaSig || null;
   Object.assign(S, s);
   uid = Math.max(uid, d.uid || 1);
   if (d.MESA) MESA.decks = d.MESA.decks || MESA.decks;
 }
-const MESA = { deshacer: [], rehacer: [], decks: { you: null, opp: null }, atacantes: new Set(), bloqueos: [], preguntada: new Set() };
+const MESA = { deshacer: [], rehacer: [], decks: { you: null, opp: null }, atacantes: new Set(), atacaA: new Map(), bloqueos: [], preguntada: new Set() };
 /** Llamar ANTES de cada cambio que el usuario pueda querer deshacer. */
 function marcarDeshacer() {
   MESA.deshacer.push(serializar());
@@ -251,7 +252,7 @@ function deshacer() {
   if (!MESA.deshacer.length) return false;
   MESA.rehacer.push(serializar());
   restaurar(MESA.deshacer.pop());
-  MESA.atacantes.clear(); MESA.bloqueos = [];
+  MESA.atacantes.clear(); MESA.atacaA.clear(); MESA.bloqueos = [];
   return true;
 }
 function rehacer() {
@@ -269,7 +270,7 @@ function cargarMesaGuardada() {
 function mesaNueva() {
   Object.assign(S, {
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
-    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], lands: { you: 0, opp: 0 },
+    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
     stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null,
@@ -277,7 +278,7 @@ function mesaNueva() {
   applyFormat(S.fmt);
   S.log = [];
   resetTally();
-  MESA.atacantes.clear(); MESA.bloqueos = [];
+  MESA.atacantes.clear(); MESA.atacaA.clear(); MESA.bloqueos = [];
 }
 
 /* ---------- ejemplos ---------- */

@@ -90,7 +90,7 @@ function nuevaPartida({ yo, rival = null, empieza = 'you' }) {
     mulliganGratis() ? 'En multijugador el primer mulligan es gratis: no pones cartas al fondo (CR 103.5c).'
       : 'Mulligan de Londres: barajas la mano, robas 7 y, al quedarte, pones una carta al fondo por cada mulligan.'));
   resetTally();
-  MESA.atacantes.clear(); MESA.bloqueos = [];
+  MESA.atacantes.clear(); MESA.atacaA.clear(); MESA.bloqueos = [];
   return push(`Nueva partida con «${mz.nombre}»${rv ? ` contra «${rv.nombre}»` : ''} · empieza ${pname(empieza) === 'Tú' ? 'tú' : pname(empieza)}`, 'ok', f);
 }
 

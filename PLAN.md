@@ -217,9 +217,29 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    nunca (Matter Reshaper, Solemn Simulacrum: ahora miran hacia atrás, CR 603.10a) y que las búsquedas con «o»
    (Bloodstained Mire, Landscapes) no encontraban nada (publicado aparte el mismo día). Los modos de Eldrazi
    Confluence siguen a mano: falta elegir modos al lanzar un hechizo. Mazo de Ulalek: 176 de 231 solas (antes 156).
-4. **Combate completo.** Daño de combate (sin bloquear al jugador, bloqueadas a sus bloqueadores, arrolladora,
+4. [x] **Combate completo.** Daño de combate (sin bloquear al jugador, bloqueadas a sus bloqueadores, arrolladora,
    toque mortal, muertes por estado CR 704.5g), daño de comandante, Annihilator, «ataca cada combate si puede» y
    «solo la pueden bloquear tres o más».
+   Detalle (aprobado el 05-12-2026 al pedir «sigue»):
+   - Arreglo previo: al pasar de paso se borraban los atacantes, así que al llegar a bloqueadores ya no había nadie
+     atacando. Las criaturas quedan en combate hasta que termina el combate (CR 506.4).
+   - Atacar: en mesa de 3 o 4, cada atacante elige a qué oponente ataca (CR 506.2). «Ataca cada combate si puede»
+     (Ulamog's Crusher) es error si no se declara pudiendo (CR 508.1d).
+   - Aniquilador (Pathrazer, Artisan, Nulldrifter, Crusher, Conscription, Ulamog, the Defiler): al atacar se dispara
+     una vez por cada instancia (CR 702.86a-b); al resolverse el defensor elige qué sacrificar (Playmat pregunta).
+   - Twins of Discord: al atacar eliges par o impar; las criaturas con ese valor de maná no pueden bloquear este turno.
+   - Daño de combate, al empezar el paso de daño, como acción del turno (CR 510.1): las no bloqueadas al jugador;
+     las bloqueadas reparten entre sus bloqueadoras (letal a cada una antes de seguir, CR 510.1c); con arrolladora
+     el resto va al jugador (702.19b); toque mortal hace letal 1 punto (702.2c); vínculo vital da vidas (702.15b);
+     «daña primero» y «doble daño» hacen un paso de daño extra antes (510.4). Luego mueren las que tienen daño letal o
+     de toque mortal (704.5g-h), salvo las indestructibles. El daño marcado se borra en la limpieza (514.2).
+   - Daño de comandante: si el atacante es un comandante, se suma al contador de 21 (CR 903.10a).
+   - En la mesa: cada criatura muestra el daño marcado; la bitácora detalla el reparto, y Deshacer lo revierte.
+   - Queda para después: «bloodthirst» de Twins, daño a planeswalkers atacados, protección (solo avisa).
+   Hecho (`web/js/combate.js`, 05-12-2026): todo lo de arriba. Con «daña primero» los dos pasos de daño quedan en la
+   misma entrada de la bitácora (primero y segundo). En mesa de 3 o 4 la hoja de la criatura pregunta «¿A quién
+   ataca?». La arrolladora, el toque mortal, el vínculo vital, «daña primero», «doble daño», indestructible y el
+   aniquilador pasan a «lo hace solo» en el mapa. Mazo de Ulalek: 192 de 231 solas (antes 176).
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

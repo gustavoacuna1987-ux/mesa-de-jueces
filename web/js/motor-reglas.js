@@ -78,7 +78,7 @@ const S = {
   cmdTaken: { you: 0 },                    // daño de comandante que tú has recibido
   cmdCast: { you: 0, opp: 0 },             // veces lanzado desde la zona de mando
   commander: { you: '', opp: '' },
-  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [],
+  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null,
   lands: { you: 0, opp: 0 },
   bf: { you: [], opp: [] },
   hand: { you: [], opp: [] },
@@ -325,9 +325,11 @@ function actTrigger(p, text) {
   return push(`Se dispara: ${text || 'habilidad disparada'} (${pname(p)})`, 'note', f);
 }
 
-function actAttack(ids) {
+/** `parcial`: la vista previa de una sola criatura; «ataca cada combate si puede» se revisa al declarar todas. */
+function actAttack(ids, destinos, { parcial = false } = {}) {
   const f = [];
   const p = S.active;
+  if (!parcial && typeof faltaQueAtaquen === 'function') f.push(...faltaQueAtaquen(p, ids));   // combate.js (CR 508.1d)
   if (step().k !== 'attack') f.push(F('err', `Los atacantes solo se declaran en el paso "Declarar atacantes"; estás en "${step().n}"`, '508.1', 'Es una acción de cambio de turno, no un hechizo: no se puede hacer en otro momento.'));
   if (S.stack.length) f.push(F('err', 'No puedes declarar atacantes con objetos en la pila', '508.1', 'La declaración ocurre al inicio del paso, antes de que nadie reciba prioridad.'));
   for (const id of ids) {
@@ -339,14 +341,22 @@ function actAttack(ids) {
     if (q.sick && tieneClave(q, 'haste') && !has(q.card, 'haste')) f.push(F('ok', `${q.name} puede atacar con mareo: tiene Prisa por ${origenClave(q, 'haste')}`, '702.10b'));
     if (tieneClave(q, 'defender')) f.push(F('err', `${q.name} tiene Defensor y no puede atacar`, '702.3b'));
     if (/can't attack unless|attacks? only if|can't attack if/i.test(fullText(q.card) || '')) f.push(F('warn', `${q.name} tiene una restricción de ataque en su texto`, '506.4', 'Revisa la condición exacta antes de declararla.'));
-    if (worst(f) !== 'err' || true) { q.attacking = true; if (!tieneClave(q, 'vigilance')) q.tapped = true; }
+    if (worst(f) !== 'err' || true) {
+      q.attacking = true; if (!tieneClave(q, 'vigilance')) q.tapped = true;
+      if (destinos && destinos[q.id]) q.atacaA = destinos[q.id]; else delete q.atacaA;
+    }
   }
   if (!f.length) f.push(F('ok', 'Declaración de atacantes legal; se giran salvo que tengan Vigilancia', '508.1f', 'Girar por atacar no es un coste y no puede ser respondido.'));
   f.push(F('note', 'Tras la declaración se disparan los "cuando ataca" y luego los jugadores reciben prioridad', '508.2', 'Esa es tu ventana para trucos de combate antes de bloqueos.'));
-  if (S.seats > 2) f.push(F('note', 'En mesa multijugador debes declarar A QUIÉN ataca cada criatura', '506.2', 'Cada atacante elige jugador, planeswalker o batalla por separado.'));
   const attackers = ids.map(id => S.bf[p].find(x => x.id === +id)).filter(Boolean);
+  if (S.seats > 2 && attackers.length) {
+    const grupos = {};
+    for (const q of attackers) (grupos[defensorDe(q)] = grupos[defensorDe(q)] || []).push(q.name);
+    f.push(F('note', Object.entries(grupos).map(([s, ns]) => `a ${pname(s)}: ${ns.join(', ')}`).join(' · '), '506.2', 'En mesa de varios jugadores cada atacante elige a quién ataca.'));
+  }
   const entry = push(`${pname(p)} declara atacantes`, worst(f), f);
   if (attackers.length) fireTriggers({ type: 'attack', perms: attackers, ctrl: p }, null);
+  if (attackers.length && typeof dispararAniquilador === 'function') dispararAniquilador(attackers);   // combate.js (CR 702.86)
   return entry;
 }
 
@@ -359,6 +369,9 @@ function actBlock(pairs) {
     if (!b || !a) continue;
     if (b.tapped) f.push(F('err', `${b.name} está girada y no puede bloquear`, '509.1a', 'Girar una criatura antes de bloqueadores es la forma clásica de quitarla del bloqueo.'));
     if (!tipoVivo(b, 'creature')) { f.push(F('err', `${b.name} no es una criatura y no puede bloquear`, '509.1a')); continue; }
+    if (!a.attacking) f.push(F('err', `${a.name} no está atacando`, '509.1a'));
+    const prohibido = typeof noPuedeBloquear === 'function' && noPuedeBloquear(b);   // combate.js (Twins of Discord)
+    if (prohibido) f.push(F('err', `${b.name} no puede bloquear: ${prohibido}`, '509.1b'));
     const nBloq = pairs.filter(x => +x[1] === +aid).length;
     if (tieneClave(a, 'flying') && !tieneClave(b, 'flying') && !tieneClave(b, 'reach'))
       f.push(F('err', `${b.name} no puede bloquear a ${a.name}: tiene Volar y el bloqueador no tiene volar ni alcance`, '702.9b'));
@@ -371,7 +384,7 @@ function actBlock(pairs) {
       else if (nBloq < minimo) f.push(F('err', `${a.name} solo puede ser bloqueada por ${minimo} o más criaturas (hay ${nBloq})`, '509.1b'));
     }
     if (tieneClave(a, 'protection') || tieneClave(b, 'protection')) f.push(F('warn', 'Hay Protección involucrada: revisa la cualidad exacta (no puede ser bloqueada por eso)', '702.16b'));
-    b.blocking = aid;
+    b.blocking = aid; a.bloqueada = true;
   }
   if (!f.some(x => x.lvl === 'err')) f.push(F('ok', 'Bloqueos legales', '509.1a', 'Recuerda: una criatura bloqueada sigue bloqueada aunque el bloqueador desaparezca.'));
   f.push(F('note', 'El atacante ordena sus bloqueadores; el daño se asigna en ese orden', '509.2', 'Debe asignar daño letal al primero antes de pasar al siguiente.'));
@@ -400,7 +413,8 @@ function actPass(p) {
       ? `Mesa de ${S.seats} jugadores: TODOS deben pasar consecutivamente, no solo el de al lado.`
       : 'Un solo pase no resuelve nada.'));
   }
-  return push(txt, worst(f), f);
+  const e = push(txt, worst(f), f);
+  return (typeof trasAvanzar === 'function' && trasAvanzar()) || e;
 }
 
 const isPermanentSpell = card => card && !isType(card, 'instant') && !isType(card, 'sorcery') && /creature|artifact|enchantment|planeswalker|battle|land/i.test(fullTypes(card));
@@ -507,7 +521,8 @@ function actNoResponse() {
   }
   f.push(F('ok', `Con la pila vacía, esto termina el paso "${step().n}"`, '117.4'));
   advance(f);
-  return push(`Nadie responde — avanza el paso`, 'ok', f);
+  const e = push(`Nadie responde — avanza el paso`, 'ok', f);
+  return (typeof trasAvanzar === 'function' && trasAvanzar()) || e;
 }
 
 /** Resuelve toda la pila suponiendo que nadie responde en ningún momento. */
@@ -545,6 +560,7 @@ function actSBA() {
       if (tipoVivo(q, 'creature')) {
         const t = resistenciaDe(q);
         if (t !== null && t <= 0) f.push(F('err', `${q.name} tiene resistencia ${t}${ptCambiado(q) ? ` (impresa ${q.card.t})` : ''} y se pone en el cementerio`, '704.5f'));
+        else if (q.dano && t !== null && q.dano >= t && !tieneClave(q, 'indestructible')) f.push(F('err', `${q.name} tiene ${q.dano} de daño y resistencia ${t}: se destruye`, '704.5g'));
       }
       if (esAura(q) && q.adj && !buscarPerm(q.adj)) f.push(F('err', `${q.name} no está unida a nada y se pone en el cementerio`, '704.5m'));
       if (esAura(q) && q.adj && buscarPerm(q.adj) && faltaParaUnir(q, buscarPerm(q.adj))) f.push(F('err', `${q.name} ya no puede encantar a ${buscarPerm(q.adj).name} y se pone en el cementerio`, '704.5m'));
@@ -560,7 +576,6 @@ function actSBA() {
 }
 
 function advance(f) {
-  for (const q of [...S.bf.you, ...S.bf.opp]) { q.attacking = false; q.blocking = null; }
   if (S.step >= STEPS.length - 1) {
     S.step = 0; S.turn++; S.active = OPP(S.active); S.lands = { you: 0, opp: 0 };
     const quietos = S.bf[S.active].filter(q => q.tapped && typeof noSeEndereza === 'function' && noSeEndereza(q));
@@ -572,6 +587,7 @@ function advance(f) {
     if (!step().prio && f) f.push(F('note', `El paso "${step().n}" no otorga prioridad a ningún jugador`, step().r, 'Se salta salvo que haya disparos pendientes.'));
   }
   S.priority = S.active; S.passes = 0;
+  if (typeof alCambiarPasoCombate === 'function') alCambiarPasoCombate(f);   // combate.js: salir del combate, daño, limpieza
   if (typeof alEmpezarPaso === 'function') alEmpezarPaso(f);   // partida.js: vaciar maná, robar, limpieza
   const quien = S.active;
   const KEY = { upkeep: 'upkeep', draw: 'draw step', main1: 'precombat main phase', begin: 'combat', end: 'end step', main2: 'postcombat main phase' };
