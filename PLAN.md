@@ -157,6 +157,16 @@ dejaría usar −11 con 7 de lealtad, no dobla nada y no lee los modos («•»)
   - En la limpieza (514.2) termina el permiso: las que no lanzaste quedan en el exilio.
   - Si no hay partida en curso (sin biblioteca), avisa que se haga a mano.
 
+## Corrección: Garruk's Uprising y «con poder 4 o más» (informada por el dueño el 05-12-2026)
+
+Con Ulalek (2/5) y Solemn Simulacrum (2/2), Garruk's Uprising robaba al entrar: Playmat no leía «if you control a
+creature with power 4 or greater» (CR 603.4). Tampoco disparaba «Whenever a creature you control with power 4 or
+greater enters».
+
+- [x] Las condiciones «si controlas un/una … (con poder N o más)» se revisan al dispararse y al resolverse; si no se
+  cumplen, la bitácora dice «No se dispara» y por qué.
+- [x] Los disparos «cuando entra una criatura … con poder N o más» miran el poder de la que entra (con sus contadores).
+
 ## Corrección del ejemplo de Ulalek (aprobada el 05-12-2026)
 
 El dueño notó que el ejemplo no calzaba con la jugada real: con 5 Wastes, Fleshraker cuesta 3 y quedan {C}{C}, que

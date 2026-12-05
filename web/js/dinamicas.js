@@ -89,7 +89,7 @@ function efectosEspeciales(o) {
   const ef = o.effect || '';
   let m;
   if (cumpleSiIntermedio(o.ctrl, ef) === false)
-    return [F('note', 'Al resolverse ya no se cumple su condición «si controlas…»: no hace nada', '603.4')];
+    return [F('note', `Al resolverse ya no se cumple su condición (${faltaSiIntermedio(ef)}): no hace nada`, '603.4')];
   if (o.kind === 'ability' && RE_DOBLAR_PERM.test(ef)) return doblarContadores(o);
   if (o.kind === 'ability' && RE_DOBLAR_JUGADOR.test(ef)) return [F('note', 'Playmat no lleva los contadores de los jugadores (veneno, energía, experiencia): dóblalos a mano', '701.10e')];
   if (o.kind === 'ability' && o.lealtad) { const mana = manaDeLealtad(o); if (mana) return mana; }
@@ -573,10 +573,38 @@ function quitarManaCondicionado(p, i) {
 }
 
 /** Disparos con «if you control N or more X,» (cláusula «si» intermedia, CR 603.4): ¿se cumple ahora? */
+const RE_SI_CONTROLAS_UNA = /^if you control an? ([\w -]+?), /i;
+const VALOR_ES = { power: 'poder', toughness: 'resistencia', 'mana value': 'valor de maná' };
+const UNA_ES = { creature: 'una criatura', artifact: 'un artefacto', enchantment: 'un encantamiento', land: 'una tierra', planeswalker: 'un planeswalker' };
+/** «if you control a creature with power 4 or greater» → «no controlas una criatura con poder 4 o más». */
+function faltaSiIntermedio(efecto) {
+  const ef = String(efecto || '').trim();
+  let m = ef.match(RE_SI_CONTROLAS);
+  if (m) return `no controlas ${numeroEn(m[1])} o más ${TIPO_ES[tipoSingular(m[2])] || m[2]}`;
+  m = ef.match(RE_SI_CONTROLAS_UNA);
+  if (!m) return `no se cumple «${ef.split(',')[0]}»`;
+  const mv = m[1].match(RE_CON_VALOR), desc = (mv ? m[1].replace(mv[0], '') : m[1]).trim().toLowerCase();
+  return `no controlas ${UNA_ES[desc] || desc}${mv ? ` con ${VALOR_ES[mv[1]]} ${mv[2]} o ${mv[3] === 'greater' ? 'más' : 'menos'}` : ''}`;
+}
 function cumpleSiIntermedio(ctrl, efecto) {
-  const m = String(efecto || '').trim().match(RE_SI_CONTROLAS);
+  const ef = String(efecto || '').trim();
+  let m = ef.match(RE_SI_CONTROLAS);
+  if (m) return cuantosControla(ctrl, tipoSingular(m[2])) >= numeroEn(m[1]);
+  m = ef.match(RE_SI_CONTROLAS_UNA);   // «if you control a creature with power 4 or greater»
   if (!m) return null;
-  return cuantosControla(ctrl, tipoSingular(m[2])) >= numeroEn(m[1]);
+  let desc = m[1];
+  const mv = desc.match(RE_CON_VALOR);
+  if (mv) desc = desc.replace(mv[0], '').trim();
+  const words = desc.split(/\s+/).filter(Boolean);
+  if (!words.length || words.some(w => /^(or|and|with|that|without)$/.test(w))) return null;   // no lo entiendo: no bloquear
+  let dudoso = false;
+  for (const q of S.bf[ctrl] || []) {
+    if (!words.every(w => descriptorMatches(q.card, w))) continue;
+    const ok = mv ? cumpleValor(q, mv) : true;
+    if (ok) return true;
+    if (ok === null) dudoso = true;
+  }
+  return dudoso ? null : false;
 }
 /** Para la hoja de la carta: qué maná con condición usaría al lanzarla (o cuál no le sirve). */
 function textoManaCondicionado(p, card) {

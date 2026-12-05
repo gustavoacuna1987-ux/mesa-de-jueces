@@ -621,6 +621,36 @@ prueba('En la limpieza termina el permiso y las cartas quedan en el exilio (CR 5
   igual(lanzarGratis('you', 'Sol Ring').lvl, 'err');
 });
 
+/* ---------- «con poder 4 o más» en disparos y condiciones (Garruk's Uprising, CR 603.4) ---------- */
+prueba("Garruk's Uprising: con criaturas de poder 2 no roba al entrar; con una de poder 4 o más sí (CR 603.4)", () => {
+  mesaConBiblioteca(['Wastes', 'Swamp', 'Forest']);
+  agregarAlCampo('you', 'Ulalek, Fused Atrocity'); agregarAlCampo('you', 'Solemn Simulacrum');
+  const g = agregarAlCampo('you', "Garruk's Uprising");
+  igual(fireTriggers({ type: 'etb', perm: g, ctrl: 'you' }, null), 0, 'Ulalek 2/5 y Solemn 2/2 no tienen poder 4');
+  igual(S.stack.length, 0);
+  cierto(S.log.slice(-1)[0].findings.some(x => x.rule === '603.4'), 'avisa por qué no se dispara');
+  mesaConBiblioteca(['Wastes', 'Swamp', 'Forest']);
+  const k = agregarAlCampo('you', 'Kozilek, Butcher of Truth');
+  const g2 = agregarAlCampo('you', "Garruk's Uprising");
+  igual(fireTriggers({ type: 'etb', perm: g2, ctrl: 'you' }, null), 1, 'con Kozilek 12/12 sí');
+  moverPermanente(k.id, 'gy');
+  S.passes = passesNeeded(); actResolve();
+  igual(S.hand.you.length, 0, 'al resolverse Kozilek ya no está: no roba');
+});
+prueba("Garruk's Uprising: roba cuando entra una criatura tuya de poder 4 o más, no con poder 3 ni las del rival", () => {
+  mesaConBiblioteca(['Wastes', 'Swamp', 'Forest']);
+  agregarAlCampo('you', "Garruk's Uprising"); S.stack = [];
+  const k = agregarAlCampo('you', 'Kozilek, Butcher of Truth');
+  igual(fireTriggers({ type: 'etb', perm: k, ctrl: 'you' }, null), 1, 'Kozilek 12/12');
+  S.stack = [];
+  const m = agregarAlCampo('you', 'Matter Reshaper');
+  igual(fireTriggers({ type: 'etb', perm: m, ctrl: 'you' }, null), 0, 'Matter Reshaper 3/2');
+  const o = agregarAlCampo('opp', 'Ulamog, the Ceaseless Hunger');
+  igual(fireTriggers({ type: 'etb', perm: o, ctrl: 'opp' }, null), 0, 'la del rival no cuenta');
+  fijarContador(m, '+1/+1', 1);
+  igual(valorDePerm(m, 'power'), 4, 'los contadores +1/+1 suben el poder');
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

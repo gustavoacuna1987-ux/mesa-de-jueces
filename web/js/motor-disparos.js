@@ -51,6 +51,23 @@ function descriptorMatches(card, word) {
   if (CARDTYPES.includes(w) || w === 'legendary' || w === 'basic' || w === 'snow' || w === 'token') return tl.includes(w);
   return tl.includes(w);                       // subtipo: Eldrazi, Goblin, Dragon…
 }
+/** «with power 4 or greater», «with toughness 2 or less», «with mana value 3 or greater». */
+const RE_CON_VALOR = /\bwith (power|toughness|mana value) (\d+) or (greater|less)\b/;
+/** Poder, resistencia o valor de maná de un permanente, con sus contadores +1/+1 y −1/−1. null si no se sabe (p. ej. «*»). */
+function valorDePerm(q, que) {
+  if (!q || !q.card) return null;
+  if (que === 'mana value') return q.card.cmc || 0;
+  const base = parseInt(que === 'power' ? q.card.p : q.card.t, 10);
+  if (isNaN(base)) return null;
+  const ct = typeof contadoresDe === 'function' ? contadoresDe(q) : {};
+  return base + (ct['+1/+1'] || 0) - (ct['-1/-1'] || 0);
+}
+/** ¿El permanente cumple el «with power N or greater» ya leído? null si no se sabe. */
+function cumpleValor(q, m) {
+  const v = valorDePerm(q, m[1]);
+  if (v == null) return null;
+  return m[3] === 'greater' ? v >= +m[2] : v <= +m[2];
+}
 /** Evalúa "an Eldrazi spell", "a colorless creature spell", "an instant or sorcery spell". */
 function spellMatchesFilter(card, filter) {
   if (!card) return { ok: true, sure: false };
@@ -114,11 +131,19 @@ function condMatches(cond, ev, src) {
     subj = subj.replace(/\byou control\b/, '').replace(/\ban opponent controls\b/, '').trim();
     if (yours && ev.perm.ctrl !== src.ctrl) return null;
     if (/opponent controls/.test(m[1]) && ev.perm.ctrl === src.ctrl) return null;
+    let seguro = !/one or more/.test(c);
+    const mv = subj.match(RE_CON_VALOR);   // «a creature you control with power 4 or greater»
+    if (mv) {
+      subj = subj.replace(mv[0], '').trim();
+      const ok = cumpleValor(ev.perm, mv);
+      if (ok === false) return null;
+      if (ok === null) seguro = false;
+    }
     // TODAS las palabras del sujeto deben encajar: "colorless creature", "Eldrazi creature",
     // "artifact creature"… (antes solo se comprobaba la última y colaba cualquier color)
     const words = subj.split(/\s+/).filter(w => w && !['a', 'an', 'the', 'any', 'one', 'or', 'more'].includes(w));
-    if (!words.length) return { sure: true };
-    if (words.every(w => descriptorMatches(ev.perm.card, w))) return { sure: !/one or more/.test(c) };
+    if (!words.length) return { sure: seguro };
+    if (words.every(w => descriptorMatches(ev.perm.card, w))) return { sure: seguro };
     return null;
   }
   if (ev.type === 'attack') {
@@ -209,7 +234,11 @@ function collectTriggers(ev) {
 /** Pone los disparos en la pila y los registra en la bitácora. */
 function fireTriggers(ev, causeId) {
   if (!S.autoTriggers) return 0;
-  const trigs = collectTriggers(ev).filter(t => typeof cumpleSiIntermedio !== 'function' || cumpleSiIntermedio(t.ctrl, t.effect) !== false);   // CR 603.4
+  const todos = collectTriggers(ev);
+  const trigs = todos.filter(t => typeof cumpleSiIntermedio !== 'function' || cumpleSiIntermedio(t.ctrl, t.effect) !== false);   // CR 603.4
+  for (const t of todos) if (!trigs.includes(t) && !t.isExtra)
+    push(`${t.src.name}: no se dispara`, 'note', [F('note', `No se dispara: ${typeof faltaSiIntermedio === 'function' ? faltaSiIntermedio(t.effect) : t.effect.split(',')[0]}`, '603.4',
+      'Una habilidad que dice «cuando…, si…» solo se dispara si la condición se cumple en ese momento, y se vuelve a revisar al resolverse.')]);
   if (!trigs.length) return 0;
   if (S.audit) {                                   // auditoría para el desglose del simulador
     const base = trigs.filter(t => !t.isExtra), extra = trigs.filter(t => t.isExtra);
