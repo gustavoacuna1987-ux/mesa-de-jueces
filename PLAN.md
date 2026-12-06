@@ -255,6 +255,19 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    «Lanzar con kicker …» en la hoja de la carta (avisa si el maná no alcanza). Los modos de una carta ahora cuentan
    como una sola habilidad en el mapa (antes, la línea «Choose three» y cada viñeta por separado), así que el total
    bajó a 228. Mazo de Ulalek: 197 de 228 solas (antes 192 de 231).
+6. [x] **Mirar las de arriba y tomar una** (aprobado el 05-12-2026 al pedir «sigue»). Con partida en curso Playmat
+   conoce tu biblioteca, así que puede mostrarte las cartas y preguntarte:
+   - *Ancient Stirrings*: mira las 5 de arriba; puedes tomar una incolora (las tierras también son incoloras) y
+     las demás van al fondo (CR 401.4).
+   - *Herald's Horn*: en tu mantenimiento mira la de arriba; si es una criatura del tipo elegido, puedes ponerla
+     en tu mano; si no, queda arriba.
+   - *Matter Reshaper* (al morir): revela la de arriba; si es un permanente de valor 3 o menos puedes ponerla en el
+     campo, y si no la pones (o no puede ir), va a tu mano.
+   Se abre una hoja con las cartas vistas y solo las que cumplen se pueden tomar. Sin partida en curso, avisa que
+   se hace a mano. Queda para después: Devourer of Destiny (mano inicial), el +1 de Ugin, Sire of Stagnation
+   (biblioteca del rival).
+   Hecho (`web/js/mirar.js`, 06-12-2026): las tres cartas, con la hoja «las N de arriba». Mazo de Ulalek: 200 de 228
+   solas (antes 197; medido con el comandante cargado, que es lo que hace contar Command Tower y parecidas).
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

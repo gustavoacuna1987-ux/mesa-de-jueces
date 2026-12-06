@@ -687,11 +687,10 @@ prueba('Nunca en silencio: al resolver avisa lo que no sabe hacer, y al entrar l
   cierto(!entra.findings.some(x => /no aplica solo: «Trample»/.test(x.msg)), 'la arrolladora ya la aplica el combate: no avisa');
   const swift = agregarAlCampo('you', 'Monastery Swiftspear');
   cierto(alEntrar(swift).some(x => /no aplica solo: «Prowess»/.test(x.msg)), 'avisa al entrar lo que no aplica solo (Prowess)');
-  const m = agregarAlCampo('you', 'Matter Reshaper');
-  moverPermanente(m.id, 'gy');
+  S.stack.push({ id: uid++, kind: 'trigger', name: 'Sire of Stagnation — prueba', card: cardByName('Sire of Stagnation'), ctrl: 'you', targets: '', effect: 'that player exiles the top two cards of their library.' });
   S.passes = passesNeeded(); const r = actResolve();
   const w = r.findings.find(x => x.rule === '608.2');
-  cierto(w && w.lvl === 'warn' && /reveal the top card of your library/.test(w.msg), r.findings.map(x => x.msg).join(' | '));
+  cierto(w && w.lvl === 'warn' && /exiles the top two cards of their library/.test(w.msg), r.findings.map(x => x.msg).join(' | '));
   mesaConBiblioteca(['Wastes', 'Swamp']);
   agregarAlCampo('you', 'Kozilek, Butcher of Truth');
   const g = agregarAlCampo('you', "Garruk's Uprising"); fireTriggers({ type: 'etb', perm: g, ctrl: 'you' }, null);
@@ -1211,6 +1210,67 @@ prueba('Qué entiende: modos de Eldrazi Confluence y los disparos con kicker', (
   igual(estados('Eldrazi Confluence'), ['h:si'], 'una sola habilidad con sus tres modos');
   igual(estados('Wastescape Battlemage'), ['c:si', 'd:si', 'd:si']);
   igual(estados('Sowing Mycospawn'), ['c:si', 'c:si', 'd:si', 'd:si']);
+});
+
+/* ---------- mirar las de arriba y tomar una (paso 6: mirar.js) ---------- */
+const decisionTomar = () => (S.pend || []).find(x => x.tipo === 'tomarArriba');
+prueba('Ancient Stirrings: miras 5, puedes tomar una incolora (también tierras) y el resto va al fondo (CR 401.4)', () => {
+  mesaConBiblioteca(['Llanowar Elves', 'Matter Reshaper', "Garruk's Uprising", 'Wastes', 'Forest', 'Sol Ring']);
+  S.hand.you = ['Ancient Stirrings']; S.pool.you = 'G';
+  lanzarDesdeMano('you', 'Ancient Stirrings');
+  S.passes = passesNeeded(); actResolve();
+  const d = decisionTomar();
+  cierto(d, 'queda la decisión');
+  igual(d.cartas, ['Llanowar Elves', 'Matter Reshaper', "Garruk's Uprising", 'Wastes', 'Forest']);
+  igual(d.elegibles, [1, 3, 4], 'Matter Reshaper, Wastes y Forest son incoloras (las tierras no tienen color, CR 105.2c); las verdes no');
+  igual(cumplirTomarArriba(d.id, 0, 'hand').lvl, 'err', 'Llanowar Elves es verde');
+  cumplirTomarArriba(d.id, 1, 'hand');
+  cierto(S.hand.you.includes('Matter Reshaper'));
+  igual(S.lib.you[0], 'Sol Ring', 'la sexta queda arriba');
+  igual(S.lib.you.slice(-4), ['Llanowar Elves', "Garruk's Uprising", 'Wastes', 'Forest'], 'las otras cuatro al fondo');
+});
+prueba("Herald's Horn: en tu mantenimiento, si la de arriba es del tipo elegido puedes tomarla; si no, queda arriba", () => {
+  mesaConBiblioteca(['Matter Reshaper', 'Wastes']);
+  const h = agregarAlCampo('you', "Herald's Horn"); h.tipo = 'Eldrazi'; S.stack = []; S.pend = [];
+  fireTriggers({ type: 'step', step: 'upkeep', player: 'you' }, null);
+  igual(S.stack.length, 1, 'se dispara en el mantenimiento');
+  S.passes = passesNeeded(); actResolve();
+  const d = decisionTomar();
+  cierto(d && d.elegibles[0] === 0, 'Matter Reshaper es Eldrazi');
+  cumplirTomarArriba(d.id, 0, 'hand');
+  igual(S.hand.you.slice(-1), ['Matter Reshaper']); igual(S.lib.you, ['Wastes']);
+  mesaConBiblioteca(['Llanowar Elves', 'Wastes']);
+  const h2 = agregarAlCampo('you', "Herald's Horn"); h2.tipo = 'Eldrazi'; S.stack = []; S.pend = [];
+  fireTriggers({ type: 'step', step: 'upkeep', player: 'you' }, null);
+  S.passes = passesNeeded(); const r = actResolve();
+  cierto(!decisionTomar(), 'no es Eldrazi: no pregunta');
+  igual(S.lib.you[0], 'Llanowar Elves', 'queda arriba');
+  cierto(r.findings.some(x => /ninguna es criatura Eldrazi/.test(x.msg)), r.findings.map(x => x.msg).join(' | '));
+});
+prueba('Matter Reshaper al morir: un permanente de valor 3 o menos puede ir al campo; si no, va a la mano', () => {
+  mesaConBiblioteca(['Sol Ring', 'Wastes']);
+  const m = agregarAlCampo('you', 'Matter Reshaper'); S.stack = [];
+  moverPermanente(m.id, 'gy');
+  S.passes = passesNeeded(); actResolve();
+  const d = decisionTomar();
+  cierto(d && !d.puedes && d.destinos.includes('bf'), 'pregunta campo o mano');
+  igual(cumplirTomarArriba(d.id, null).lvl, 'err', 'no es opcional');
+  cumplirTomarArriba(d.id, 0, 'bf');
+  cierto(S.bf.you.some(q => q.name === 'Sol Ring'), 'Sol Ring entra al campo');
+  igual(S.lib.you, ['Wastes']);
+  for (const [arriba, motivo] of [["Ulamog's Crusher", 'vale 8'], ['Eldrazi Confluence', 'no es un permanente']]) {
+    mesaConBiblioteca([arriba, 'Wastes']);
+    const m2 = agregarAlCampo('you', 'Matter Reshaper'); S.stack = [];
+    moverPermanente(m2.id, 'gy');
+    S.passes = passesNeeded(); const r = actResolve();
+    cierto(!decisionTomar(), `${arriba}: no pregunta`);
+    cierto(S.hand.you.includes(arriba) && r.findings.some(x => x.msg.includes(motivo)), `${arriba} va a la mano: ` + r.findings.map(x => x.msg).join(' | '));
+  }
+});
+prueba('Qué entiende: mirar las de arriba (Ancient Stirrings, Herald\'s Horn, Matter Reshaper)', () => {
+  igual(estados('Ancient Stirrings'), ['h:si']);
+  igual(estados('Matter Reshaper'), ['d:si']);
+  igual(estados("Herald's Horn").slice(-1), ['d:si']);
 });
 
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */

@@ -63,6 +63,7 @@ function effectSource(obj) {
 
 function applyEffects(obj) {
   const falta = typeof avisoNoEntiende === 'function' ? avisoNoEntiende(obj) : [];   // nunca en silencio (cobertura.js)
+  if (typeof resolverMirar === 'function') { const fx = resolverMirar(obj); if (fx) return fx.concat(falta); }   // mirar las de arriba (mirar.js)
   if (typeof efectosEspeciales === 'function') { const fx = efectosEspeciales(obj); if (fx) return fx.concat(falta); }   // dinamicas.js
   const g = typeof resolverGramatica === 'function' ? resolverGramatica(obj) : null;   // verbos y objetivos (gramatica.js)
   const src = g ? oracionesEfecto(effectSource(obj)).filter(s => !leerOracion(s)).join(' ') : effectSource(obj);

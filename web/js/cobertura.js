@@ -39,6 +39,7 @@ function queNoEntiende(efecto, { kind = 'trigger', lealtad = false } = {}) {
     if (a.copy || a.copyAbil) return { faltan: [], parcial: false };   // copias: las maneja la pila (CR 707.10)
   }
   let parcial = false;
+  if (typeof RE_MIRAR_TODOS !== 'undefined') { resto = resto.replace(/[ \t]+/g, ' '); for (const re of RE_MIRAR_TODOS) resto = resto.replace(re, ' '); }   // mirar.js
   if (kind !== 'spell') for (const [re, nivel] of reglasEspeciales(kind, lealtad)) {
     const m = resto.match(re);
     if (!m) continue;

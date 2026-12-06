@@ -410,7 +410,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
-  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? `¿pagó ${esc(d.coste)}?` : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? `¿pagó ${esc(d.coste)}?` : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : d.tipo === 'tomarArriba' ? 'mirar las de arriba' : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -591,6 +591,7 @@ function abrirDecision(dec) {
   const d = dec.d;
   if (dec.tipo === 'pagaOno') return abrirPagaOno(d.id);
   if (dec.tipo === 'sacrificar') return abrirSacrificar(d.id);
+  if (dec.tipo === 'tomarArriba') return abrirTomarArriba(d.id);
   if (dec.tipo === 'paridad') return abrirParidad(d.id);
   if (dec.tipo === 'adivinar') return abrirMirar(d.p, d.n, { como: 'adivinar', fijo: true, titulo: `${esc(d.fuente)}: adivinar ${d.n}`, listo: lista => cumplirAdivinar(d.id, lista) });
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
@@ -679,6 +680,24 @@ function abrirSacrificar(id) {
     if (elegidos.size === deben) ops.unshift({ id: 'saOk', titulo: `Sacrificar ${deben === 1 ? 'esta' : `estas ${deben}`}`, pri: true, sub: [...elegidos].map(x => esc((buscarPerm(x) || {}).name || '')).join(', '), fn: () => cumplirSacrificar(id, [...elegidos]) });
     pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, ops, {
       arriba: `<p class="chica" style="margin:0 0 10px">Elige quien sacrifica, entre sus propios permanentes ${reglaHTML('701.21a')}. Elegidos: ${elegidos.size} de ${deben}.</p>` });
+  }, { nueva: true });
+}
+/** Mirar las de arriba y tomar una (mirar.js): Ancient Stirrings, Herald's Horn, Matter Reshaper. */
+function abrirTomarArriba(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  abrirHoja(`${esc(d0.fuente)}: ${d0.cartas.length === 1 ? 'la de arriba' : `las ${d0.cartas.length} de arriba`}`, cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    const ETQ = { hand: 'a tu mano', bf: 'al campo' };
+    const ops = [];
+    d.elegibles.forEach((k, j) => d.destinos.forEach((dst, i) => ops.push({ id: `ta${k}${dst}`, grupo: j === 0 && i === 0 ? (d.puedes ? `Puedes tomar ${d.motivo ? `una ${esc(d.motivo === 'colorless' ? 'incolora' : d.motivo)}` : 'una'}` : '¿Dónde va?') : '',
+      titulo: `${esc(d.cartas[k])} ${ETQ[dst]}`, pri: j === 0 && i === 0, sub: dst === 'bf' ? 'Es un permanente de valor 3 o menos (CR 701.20a)' : dst === 'hand' && d.resto === 'hand' ? 'Si no la pones en el campo, va a tu mano' : '',
+      fn: () => cumplirTomarArriba(id, k, dst) })));
+    if (d.puedes) ops.push({ id: 'taNo', grupo: 'Otra opción', titulo: 'No tomar ninguna', sub: d.resto === 'fondo' ? 'Todas van al fondo (CR 401.4)' : 'Queda arriba', fn: () => cumplirTomarArriba(id, null) });
+    const vistas = d.cartas.map((n, k) => `<span class="${d.elegibles.includes(k) ? '' : 'muted'}">${k + 1}. ${esc(n)}</span>`).join('<br>');
+    pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">${d.cartas.length === 1 ? 'La de arriba de tu biblioteca' : 'Las de arriba de tu biblioteca, en orden'}:<br>${vistas}${d.resto === 'fondo' ? `<br>Las que no tomes van al fondo ${reglaHTML('401.4')}.` : ''}</p>` });
   }, { nueva: true });
 }
 /** Twins of Discord: par o impar. */
