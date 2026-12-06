@@ -134,8 +134,10 @@ function renderAll() {
 function renderTurno() {
   const grupos = Object.fromEntries(GROUPS);
   const miTurno = S.partida && S.partida.fase === 'jugando' && S.active === 'you' && S.partida.turnos.you ? ` <span class="t-mio">· tu ${S.partida.turnos.you}.º</span>` : '';
-  $('#turno').innerHTML = `<span class="t-num">Turno ${S.turn}${miTurno}</span>
-    <button class="btn sec chico t-act" id="tActivo" title="Cambiar el jugador activo">Activo: ${esc(pname(S.active))} ⇄</button>
+  const cj = typeof controlaAhora === 'function' && controlaAhora();   // Emrakul (control.js)
+  const control = cj ? '' : S.controlJugador ? ` <span class="t-mio" title="Por ${esc(S.controlJugador.fuente)}">· controlas su próximo turno</span>` : '';
+  $('#turno').innerHTML = `<span class="t-num">Turno ${S.turn}${miTurno}${control}</span>
+    <button class="btn sec chico t-act" id="tActivo" title="${cj ? 'CR 722.1: este turno tú tomas sus decisiones · ' : ''}Cambiar el jugador activo">Activo: ${esc(pname(S.active))}${cj ? ' <span class="t-mio">· lo controlas tú</span>' : ''} ⇄</button>
     <div class="fases">${STEPS.map((s, i) => (grupos[i] && i ? '<span class="fase-sep"></span>' : '') +
       `<button class="fase ${i === S.step ? 'on' : ''} ${s.prio ? '' : 'sinprio'}" data-paso="${i}" title="${esc(s.n)} · CR ${s.r}${s.prio ? '' : ' · nadie recibe prioridad'}">${CORTO[s.k]}</button>`).join('')}</div>
     <span class="t-prio">Prioridad: <b>${esc(pname(S.priority))}</b> · pases ${S.passes}/${passesNeeded()}</span>`;
@@ -160,7 +162,7 @@ function gruposDeCampo(p) {
   const porClave = new Map();
   for (const q of S.bf[p]) {
     const k = [q.name, q.token ? 't' : '', q.tapped ? 'g' : '', q.sick ? 's' : '', q.attacking ? 'a' : '', q.blocking ? 'b' : '',
-      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : '', q.tipo || '', resumenContadores(q), q.adj || '', ptVivo(q) || '', [...caracteristicas(q).claves.keys()].join(','), q.dano || 0, q.atacaA || '', q.attacking ? 'a' : '', q.blocking || ''].join('|');
+      MESA.atacantes.has(q.id) ? 'x' : '', MESA.bloqueos.some(b => b[0] === q.id) ? 'y' : '', q.imprint || '', q.imprintPend ? 'p' : '', q.tipo || '', resumenContadores(q), q.adj || '', ptVivo(q) || '', [...caracteristicas(q).claves.keys()].join(','), q.dano || 0, q.atacaA || '', q.attacking ? 'a' : '', q.blocking || '', q.dueno || ''].join('|');
     const agrupar = S.grouped && (q.token || isType(q.card, 'land') || true);
     const kk = agrupar ? k : k + '|' + q.id;
     if (!porClave.has(kk)) { const g = []; porClave.set(kk, g); filas[CLAVE_ORDEN(q)].push(g); }
@@ -177,7 +179,9 @@ function permHTML(grupo) {
   if (q.attacking) b.push(`<span class="bd at"${q.atacaA && S.seats > 2 ? ` title="Ataca a ${esc(pname(q.atacaA))}"` : ''}>ataca${q.atacaA && S.seats > 2 && q.atacaA !== 'you' ? ` · O${{ opp: 1, opp2: 2, opp3: 3 }[q.atacaA]}` : ''}</span>`);
   else if (q.blocking) b.push('<span class="bd bl">bloquea</span>');
   else if (q.sick && criatura && !tieneClave(q, 'haste')) b.push('<span class="bd zz">mareo</span>');
-  if (q.token) b.push('<span class="bd fi">ficha</span>');
+  const prestada = q.dueno && q.dueno !== q.ctrl;
+  if (prestada) b.push(`<span class="bd pr" title="Es de ${esc(pname(q.dueno))}: si deja el campo va a sus zonas (CR 108.3)">${q.token ? 'ficha ' : ''}prestada</span>`);
+  else if (q.token) b.push('<span class="bd fi">ficha</span>');
   if (q.imprintPend) b.push('<span class="bd im pend">¿exiliar?</span>');
   else if (faltaTipo(q)) b.push('<span class="bd im pend">¿tipo?</span>');
   else if (q.tipo && pideTipo(q.card)) b.push(`<span class="bd im" title="Tipo elegido: ${esc(q.tipo)}">${esc(q.tipo)}</span>`);
@@ -636,7 +640,7 @@ function abrirObjetivos(stackId) {
     const ya = est.listas[k] || (est.listas[k] = []);
     const cands = candidatosObjetivo(o, sp).filter(c => !ya.some(x => x.zona === c.zona && (x.id ?? x.nombre) === (c.id ?? c.nombre)));
     const dueño = c => { const q = c.zona === 'bf' && buscarPerm(c.id); return q && q.ctrl !== o.ctrl ? ` <span class="muted">(de ${esc(pname(q.ctrl))})</span>` : c.zona === 'gy' ? ' <span class="muted">(cementerio)</span>' : c.zona === 'pila' ? ' <span class="muted">(en la pila)</span>' : ''; };
-    const ops = cands.map((c, i) => ({ id: 'ob' + i, grupo: i === 0 ? `Elige ${sp.hasta ? 'hasta ' : ''}${sp.n > 1 ? sp.n + ': ' : ''}${filtroAlEspanol(sp.filtro)}` : '',
+    const ops = cands.map((c, i) => ({ id: 'ob' + i, grupo: i === 0 ? `Elige ${sp.hasta ? `hasta ${sp.n}: ` : sp.n > 1 ? sp.n + ': ' : ''}${filtroAlEspanol(sp.filtro)}` : '',
       titulo: `${esc(c.nombre)}${dueño(c)}`, pri: i === 0, sub: c.aviso ? esc(c.aviso) : '', cerrar: false,
       fn: () => { ya.push(c); return ya.length >= sp.n ? avanzar() : null; } }));
     if (sp.hasta || ya.length) ops.push({ id: 'obNo', grupo: cands.length ? 'Otra opción' : '', titulo: ya.length ? 'Listo con estos' : 'Ninguno',
@@ -1009,8 +1013,8 @@ function abrirPermanente(ids) {
     if (fmt().cmd && S.commander[p] && norm(S.commander[p]) === norm(q1.name))
       ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
     ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); } });
-    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? 'con mareo' : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', q1.tipo ? `tipo ${q1.tipo}` : '', resumenContadores(q1),
-      q1.adj && buscarPerm(q1.adj) ? `unida a ${buscarPerm(q1.adj).name}` : '', `controla ${pname(p)}`].filter(Boolean).join(' · ');
+    const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? (tieneClave(q1, 'haste') ? 'con mareo, pero tiene prisa' : 'con mareo') : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', q1.tipo ? `tipo ${q1.tipo}` : '', resumenContadores(q1),
+      q1.adj && buscarPerm(q1.adj) ? `unida a ${buscarPerm(q1.adj).name}` : '', q1.dueno && q1.dueno !== p ? `${p === 'you' ? 'la controlas tú' : 'la controla ' + pname(p)}; es de ${q1.dueno === 'you' ? 'ti' : pname(q1.dueno)}` : `controla ${pname(p)}`].filter(Boolean).join(' · ');
     const vivas = textoCaracteristicas(q1);
     pintarConOpciones(cuerpo, c, q1.name, ops, { arriba: `<div class="chica muted" style="margin-bottom:8px">${esc(estado)}</div>${vivas ? `<div class="chica vivas" style="margin:-4px 0 8px">${esc(vivas)} ${reglaHTML('613.1')}</div>` : ''}` });
   }, { nueva: true });

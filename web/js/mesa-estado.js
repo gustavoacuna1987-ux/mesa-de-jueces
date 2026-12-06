@@ -30,16 +30,17 @@ function girar(id, valor) {
 function moverPermanente(id, destino) {
   const q = buscarPerm(id);
   if (!q) return null;
-  const p = q.ctrl;
+  const p = q.ctrl, own = q.dueno || p;   // a las zonas de su dueño (CR 400.3, 108.3)
   S.bf[p] = S.bf[p].filter(x => x !== q);
   const f = [];
+  if (own !== p) f.push(F('note', `${q.name} es de ${pname(own)}: va a sus zonas, no a las de quien la controlaba`, '400.3'));
   if (q.token) {
     f.push(F('note', `${q.name} es una ficha: al dejar el campo deja de existir`, '111.7', 'Puede llegar a otra zona un instante (y disparar «muere»), pero luego desaparece como acción basada en estado (CR 704.5d).'));
-  } else if (destino === 'hand') S.hand[p].push(q.name);
-  else if (destino === 'gy') S.gy[p].push(q.name);
-  else if (destino === 'ex') S.ex[p].push(q.name);
-  else if (destino === 'arriba') S.lib[p].unshift(q.name);
-  else if (destino === 'fondo') S.lib[p].push(q.name);
+  } else if (destino === 'hand') S.hand[own].push(q.name);
+  else if (destino === 'gy') S.gy[own].push(q.name);
+  else if (destino === 'ex') S.ex[own].push(q.name);
+  else if (destino === 'arriba') S.lib[own].unshift(q.name);
+  else if (destino === 'fondo') S.lib[own].push(q.name);
   if (destino === 'gy') f.unshift(F('ok', `${q.name} va al cementerio desde el campo: «muere» si es criatura`, '700.4', 'Los disparos de «cuando muere» miran hacia atrás: ven el permanente como era justo antes de irse (CR 603.10a).'));
   else f.unshift(F('ok', `${q.name} va a ${ZONAS[destino]}`, '400.7', 'Al cambiar de zona es un objeto nuevo, sin relación con el anterior.'));
   const verbo = destino === 'gy' ? 'muere / va al cementerio' : destino === 'hand' ? 'vuelve a la mano' : destino === 'ex' ? 'se exilia' : 'va a ' + ZONAS[destino];
@@ -236,6 +237,8 @@ function restaurar(txt) {
   s.gratis = s.gratis || [];
   s.hastaFin = s.hastaFin || [];
   s.noBloquean = s.noBloquean || null;
+  s.controlHastaFin = s.controlHastaFin || [];
+  s.controlJugador = s.controlJugador || null;
   s.rebajaSig = s.rebajaSig || null;
   Object.assign(S, s);
   uid = Math.max(uid, d.uid || 1);
@@ -270,7 +273,7 @@ function cargarMesaGuardada() {
 function mesaNueva() {
   Object.assign(S, {
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
-    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, lands: { you: 0, opp: 0 },
+    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
     stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null,

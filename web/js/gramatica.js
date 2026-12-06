@@ -90,6 +90,12 @@ const RE_G = {
   aniquilar: /^defending player sacrifices (a|an|one|two|three|four|five|six|\d+) permanents?(?: of their choice)?\.?$/i,
   paridad: /^(?:whenever you attack, )?choose odd or even\.?$/i,
   sinBloqueoParidad: /^creatures with mana value of (?:that|the chosen) quality can't block this turn\.?$/i,
+  controlarCada: /^for each opponent, gain control of up to one target (creature|artifact|permanent) that player controls( until end of turn)?\.?$/i,
+  controlar: new RegExp(`^${OBJ}gain control of (up to )?(?:(one|two) )?target (.+?)( until end of turn)?\\.?$`, 'i'),
+  enderezarEsos: /^untap (?:those creatures|that creature|them|those permanents)\.?$/i,
+  concederEsos: /^(?:they|it|that creature|those creatures) gains? (.+?) until end of turn\.?$/i,
+  controlarJugador: /^you gain control of target opponent during that player's next turn\.?$/i,
+  turnoExtra: /^after that turn, that player takes an extra turn\.?$/i,
 };
 /**
  * Lee una oración. Devuelve { verbo, objetivo?: spec, cada?: filtro, ... } o null si no la entiende.
@@ -114,6 +120,12 @@ function leerOracion(s) {
   if ((m = t.match(RE_G.sacrificarTodos))) return { verbo: 'sacrificarTodos', cada: leerFiltro(m[1] + (m[2] === 'one or more colors' ? " that's one or more colors" : m[2] ? ' colorless' : '')) };
   if ((m = t.match(RE_G.devolverCada))) return { verbo: 'devolverCada', cada: leerFiltro(m[1]) };
   if ((m = t.match(RE_G.aniquilar))) return { verbo: 'aniquilar', n: nEn(m[1]) };
+  if ((m = t.match(RE_G.controlarCada))) return { verbo: 'controlar', hastaFin: !!m[2], objetivo: specObjetivo('up to ', 'one', `${m[1]} an opponent controls`, { cadaRival: true }) };   // control.js
+  if ((m = t.match(RE_G.controlar))) return { verbo: 'controlar', hastaFin: !!m[4], objetivo: specObjetivo(m[1], m[2], m[3]) };
+  if (RE_G.enderezarEsos.test(t)) return { verbo: 'enderezarEsos' };
+  if ((m = t.match(RE_G.concederEsos)) && leerConcedido(m[1]).claves.length) return { verbo: 'concederEsos', claves: leerConcedido(m[1]).claves };
+  if (RE_G.controlarJugador.test(t)) return { verbo: 'controlarJugador' };
+  if (RE_G.turnoExtra.test(t)) return { verbo: 'nada' };   // lo hace controlarJugador
   if (RE_G.paridad.test(t)) return { verbo: 'paridad' };
   if (RE_G.sinBloqueoParidad.test(t)) return { verbo: 'nada' };   // lo aplica la elección de «par o impar»
   if ((m = t.match(RE_G.destruirCada)) && !/\btarget\b/i.test(t)) return { verbo: m[1].toLowerCase() === 'destroy' ? 'destruirCada' : 'exiliarCada', cada: leerFiltro(m[2]) };
@@ -216,7 +228,7 @@ function resolverGramatica(o) {
   if (specs.length && !o.objetivos) {
     f.push(F('warn', 'No se eligieron objetivos: Playmat no hace la parte con «target»', '601.2c', 'Elige el objetivo cuando el objeto llega a la pila (se abre solo), o hazlo a mano.'));
   }
-  let k = 0;
+  let k = 0, previos = [];   // «Untap those creatures.»: los de la oración con objetivo anterior
   for (const { s, g } of leidas) {
     if (!g) continue;
     let elegidos = [];
@@ -230,7 +242,22 @@ function resolverGramatica(o) {
       if (g.puedes && o.pay === false) { f.push(F('note', `Decidiste no hacerlo: «${s}»`, '603.5')); continue; }
     }
     const perms = elegidos.filter(x => x.zona === 'bf').map(x => buscarPerm(x.id)).filter(Boolean);
+    const esos = previos;
+    if (g.objetivo) previos = perms;
+    const fuenteG = o.card ? o.card.n : o.name.split(' — ')[0];
     switch (g.verbo) {
+      case 'controlar':
+        perms.forEach(q => f.push(...ganarControl(q, o.ctrl, { hastaFin: g.hastaFin, fuente: fuenteG })));
+        if (g.objetivo.cadaRival && S.seats > 2) f.push(F('note', 'De los otros oponentes también puedes tomar una: Playmat solo lleva el campo del Oponente 1, hazlo a mano', '613.1b'));
+        break;
+      case 'enderezarEsos': esos.forEach(q => { q.tapped = false; f.push(F('ok', `Se endereza ${q.name}`, '701.26b')); }); break;
+      case 'concederEsos':
+        esos.forEach(q => {
+          S.hastaFin = [...(S.hastaFin || []), { id: q.id, dp: 0, dt: 0, claves: g.claves.map(c => [c.nombre, c.valor]), fuente: fuenteG }];
+          f.push(F('ok', `${q.name} gana ${g.claves.map(c => `${CLAVE_ES[c.nombre] || c.nombre}${c.valor !== true ? ' ' + c.valor : ''}`).join(', ')} hasta el fin del turno`, '613.1f'));
+        });
+        break;
+      case 'controlarJugador': f.push(...controlarJugador(o)); break;
       case 'exiliar': perms.forEach(q => moverPorEfecto(q, 'ex', f, 'se exilia')); break;
       case 'parpadear':
         for (const q of perms) {

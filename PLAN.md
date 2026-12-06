@@ -268,6 +268,19 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    (biblioteca del rival).
    Hecho (`web/js/mirar.js`, 06-12-2026): las tres cartas, con la hoja «las N de arriba». Mazo de Ulalek: 200 de 228
    solas (antes 197; medido con el comandante cargado, que es lo que hace contar Command Tower y parecidas).
+7. [x] **Ganar el control** (aprobado el 06-12-2026 al pedir «sigue»).
+   - *Hideous Taskmaster* (al lanzarlo): eliges hasta una criatura del rival; pasa a tu lado de la mesa hasta el fin
+     del turno, se endereza y gana arrolladora, prisa y aniquilador 1 (CR 613.1b, capa 2 y capa 6). En la limpieza
+     vuelve a quien la controlaba (514.2). En mesa de 3 o 4 Playmat solo lleva el campo del Oponente 1: las de los
+     otros se hacen a mano. Sirve también para «gain control of target … (until end of turn)».
+   - Si una criatura prestada muere o vuelve a la mano, va al cementerio o la mano de su **dueño**, no del que la
+     controla (CR 400.3, 108.3).
+   - *Emrakul, the Promised End* (al lanzarla): controlas al rival durante su próximo turno (CR 722): Playmat lo
+     anuncia al empezar ese turno y lo marca en la barra del turno; tú decides por él. Al terminar ese turno, el
+     rival juega un turno extra (500.7): Playmat no le pasa el turno a nadie más.
+   - *Hecho el 06-12-2026* (`web/js/control.js`). La criatura prestada lleva la etiqueta «prestada» y su hoja dice
+     de quién es; la barra del turno dice «lo controlas tú» durante el turno de Emrakul. Mapa del mazo: 200 → 202
+     de 228. De paso: el título de objetivos «hasta uno» ahora dice «Elige hasta 1: …».
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

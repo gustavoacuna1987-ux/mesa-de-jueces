@@ -1273,6 +1273,59 @@ prueba('Qué entiende: mirar las de arriba (Ancient Stirrings, Herald\'s Horn, M
   igual(estados("Herald's Horn").slice(-1), ['d:si']);
 });
 
+/* ---------- ganar el control (paso 7: control.js, CR 613.1b, 722, 500.7) ---------- */
+prueba('Hideous Taskmaster: tomas una criatura del rival hasta el fin del turno, se endereza y gana arrolladora, prisa y aniquilador 1; en la limpieza vuelve', () => {
+  mesaConBiblioteca(['Wastes']);
+  const cr = agregarAlCampo('opp', "Ulamog's Crusher"); cr.tapped = true; S.stack = [];
+  S.hand.you = ['Hideous Taskmaster']; S.pool.you = 'CCCCCCCCCC';
+  lanzarDesdeMano('you', 'Hideous Taskmaster');
+  const t = S.stack.find(o => o.kind === 'trigger' && /al lanzarlo/.test(o.name));
+  cierto(t, 'se dispara al lanzarlo');
+  const sp = objetivosPedidos(t);
+  igual(sp.length, 1);
+  cierto(candidatosObjetivo(t, sp[0]).every(c => buscarPerm(c.id).ctrl === 'opp'), 'solo criaturas del rival');
+  elegirObjetivos(t.id, [[candidatosObjetivo(t, sp[0]).find(c => c.id === cr.id)]]);
+  S.stack = S.stack.filter(o => o === t); S.passes = passesNeeded(); const r = actResolve();
+  igual(cr.ctrl, 'you'); cierto(S.bf.you.includes(cr) && !S.bf.opp.includes(cr), 'cambió de lado');
+  igual(cr.dueno, 'opp'); cierto(!cr.tapped, 'se endereza');
+  cierto(tieneClave(cr, 'haste') && tieneClave(cr, 'trample'), 'prisa y arrolladora');
+  igual(caracteristicas(cr).claves.get('annihilator'), [2, 1], 'su aniquilador 2 y el 1 prestado');
+  cierto(r.findings.some(x => x.rule === '613.1b'));
+  S.step = PASO_DE('attack'); S.stack = [];
+  cierto(!actAttack([cr.id]).findings.some(x => x.lvl === 'err'), 'puede atacar: tiene prisa');
+  S.stack = []; S.step = PASO_DE('cleanup') - 1;
+  const e = actNoResponse();
+  igual(cr.ctrl, 'opp'); cierto(S.bf.opp.includes(cr) && !cr.dueno, 'vuelve al rival en la limpieza');
+  cierto(e.findings.some(x => x.rule === '514.2' && /vuelve/.test(x.msg)));
+});
+prueba('Una criatura prestada que muere va al cementerio de su dueño (CR 400.3, 108.3)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const q = agregarAlCampo('opp', 'Matter Reshaper'); S.stack = [];
+  ganarControl(q, 'you', { hastaFin: true, fuente: 'prueba' });
+  moverPermanente(q.id, 'gy');
+  cierto(S.gy.opp.includes('Matter Reshaper') && !S.gy.you.includes('Matter Reshaper'));
+});
+prueba('Emrakul, the Promised End: controlas el próximo turno del rival y después él juega un turno extra (CR 722.1, 500.7)', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.stack.push({ id: uid++, kind: 'trigger', name: 'Emrakul, the Promised End — al lanzarlo', card: cardByName('Emrakul, the Promised End'), ctrl: 'you', targets: '',
+    effect: "you gain control of target opponent during that player's next turn. After that turn, that player takes an extra turn." });
+  S.passes = passesNeeded(); const r = actResolve();
+  cierto(r.findings.some(x => x.rule === '722.1'), r.findings.map(x => x.msg).join(' | '));
+  igual(S.controlJugador.estado, 'esperando');
+  const fin = () => { S.stack = []; S.step = STEPS.length - 1; return actNoResponse(); };
+  const e1 = fin();
+  igual(S.active, 'opp'); igual(S.controlJugador.estado, 'activo');
+  cierto(e1.findings.some(x => x.rule === '722.1'), 'lo anuncia al empezar su turno');
+  const e2 = fin();
+  igual(S.active, 'opp', 'turno extra del rival'); igual(S.controlJugador, null);
+  cierto(e2.findings.some(x => x.rule === '500.7'));
+  fin(); igual(S.active, 'you', 'después vuelve a ti');
+});
+prueba('Qué entiende: Hideous Taskmaster y Emrakul ganan el control', () => {
+  igual(estados('Hideous Taskmaster').filter(e => e.startsWith('d')), ['d:si']);
+  igual(coberturaCarta(cardByName('Emrakul, the Promised End')).find(h => h.tipo === 'disparo').estado, 'si');
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

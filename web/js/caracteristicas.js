@@ -120,6 +120,10 @@ function calcularMesa() {
       }
     }
   }
+  for (const x of S.hastaFin || []) {   // habilidades «hasta el fin del turno» (Hideous Taskmaster, capa 6)
+    const q = x.claves && todos.find(y => y.id === x.id);
+    if (q) for (const [k, v] of x.claves) sumarClave(M.get(q.id), k, v, x.fuente + ', hasta el fin del turno');
+  }
   // capa 7: poder y resistencia
   for (const q of todos) {
     const C = M.get(q.id);
@@ -143,7 +147,7 @@ function calcularMesa() {
       } else if ((m = t.match(RE_UNIDA)) && m[3] && M.get(src.id).unidaA) mod(M.get(src.id).unidaA, +m[3], +m[4], src.name);
     }
   }
-  for (const x of S.hastaFin || []) { const q = todos.find(y => y.id === x.id); if (q) mod(q, x.dp, x.dt, x.fuente + ' (hasta el fin del turno)'); }
+  for (const x of S.hastaFin || []) { const q = todos.find(y => y.id === x.id); if (q && (x.dp || x.dt)) mod(q, x.dp || 0, x.dt || 0, x.fuente + ' (hasta el fin del turno)'); }
   for (const q of todos) {
     const ct = contadoresDe(q), mas = ct['+1/+1'] || 0, menos = ct['-1/-1'] || 0;
     if (mas || menos) mod(q, mas - menos, mas - menos, 'contadores');
@@ -219,7 +223,9 @@ function textoCaracteristicas(q) {
   if (gana.length) {
     const porTexto = new Map();
     for (const o of gana) { const t = /^«\{T\}: Add/.test(o.texto) ? 'girar para maná' : o.texto; porTexto.set(t, [...(porTexto.get(t) || []), o.fuente]); }
-    partes.push(`Gana: ${[...porTexto].map(([t, f]) => `${t} (${[...new Set(f)].join(', ')})`).join(', ')}`);
+    const porFuente = new Map();   // mismas fuentes juntas: «arrolladora, prisa (Hideous Taskmaster, hasta el fin del turno)»
+    for (const [t, f] of porTexto) { const k = [...new Set(f)].join('; '); porFuente.set(k, [...(porFuente.get(k) || []), t]); }
+    partes.push(`Gana: ${[...porFuente].map(([f, ts]) => `${ts.join(', ')} (${f})`).join(', ')}`);
   }
   return partes.join(' · ');
 }

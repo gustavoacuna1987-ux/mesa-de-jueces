@@ -204,6 +204,7 @@ main { min-height: 0; overflow: hidden; }
 .bd.pt { bottom: 4px; right: 4px; background: #0b1412e6; color: var(--tx); border: 1px solid var(--linea2); }
 .bd.zz { top: 4px; left: 4px; background: #0b1412e6; color: var(--info); font-size: 10.5px; }
 .bd.fi { bottom: 4px; left: 4px; background: #0b1412e6; color: var(--tx2); font-size: 10px; font-weight: 600; }
+.bd.pr { bottom: 4px; left: 4px; background: #0b1412e6; color: var(--oro); border: 1px solid var(--oro); font-size: 10px; font-weight: 700; }
 .bd.at { top: 4px; left: 4px; background: var(--err); color: #fff; font-size: 10.5px; }
 .bd.bl { top: 4px; left: 4px; background: var(--info); color: #08121f; font-size: 10.5px; }
 .bd.dn { top: 24px; left: 4px; background: #0b1412e6; color: #ff8a80; border: 1px solid var(--err); font-size: 10.5px; }
