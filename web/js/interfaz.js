@@ -693,15 +693,15 @@ function abrirTomarArriba(id) {
   abrirHoja(`${esc(d0.fuente)}: ${d0.cartas.length === 1 ? 'la de arriba' : `las ${d0.cartas.length} de arriba`}`, cuerpo => {
     const d = (S.pend || []).find(x => x.id === id);
     if (!d) return cerrarHoja();
-    const ETQ = { hand: 'a tu mano', bf: 'al campo' };
+    const ETQ = { hand: 'a tu mano', bf: 'al campo', arriba: 'queda arriba' };
     const ops = [];
-    d.elegibles.forEach((k, j) => d.destinos.forEach((dst, i) => ops.push({ id: `ta${k}${dst}`, grupo: j === 0 && i === 0 ? (d.puedes ? `Puedes tomar ${d.motivo ? `una ${esc(d.motivo === 'colorless' ? 'incolora' : d.motivo)}` : 'una'}` : '¿Dónde va?') : '',
-      titulo: `${esc(d.cartas[k])} ${ETQ[dst]}`, pri: j === 0 && i === 0, sub: dst === 'bf' ? 'Es un permanente de valor 3 o menos (CR 701.20a)' : dst === 'hand' && d.resto === 'hand' ? 'Si no la pones en el campo, va a tu mano' : '',
+    d.elegibles.forEach((k, j) => d.destinos.forEach((dst, i) => ops.push({ id: `ta${k}${dst}`, grupo: j === 0 && i === 0 ? (d.resto === 'ex' ? 'Puedes dejar una arriba de tu biblioteca' : d.puedes ? `Puedes tomar ${d.motivo ? `una ${esc(d.motivo === 'colorless' ? 'incolora' : d.motivo)}` : 'una'}` : '¿Dónde va?') : '',
+      titulo: `${esc(d.cartas[k])} ${ETQ[dst]}`, pri: j === 0 && i === 0 && d.resto !== 'ex', sub: dst === 'arriba' ? 'Las demás se exilian (CR 406.3)' : dst === 'bf' ? 'Es un permanente de valor 3 o menos (CR 701.20a)' : dst === 'hand' && d.resto === 'hand' ? 'Si no la pones en el campo, va a tu mano' : '',
       fn: () => cumplirTomarArriba(id, k, dst) })));
-    if (d.puedes) ops.push({ id: 'taNo', grupo: 'Otra opción', titulo: 'No tomar ninguna', sub: d.resto === 'fondo' ? 'Todas van al fondo (CR 401.4)' : 'Queda arriba', fn: () => cumplirTomarArriba(id, null) });
+    if (d.puedes) ops.push({ id: 'taNo', grupo: 'Otra opción', titulo: d.resto === 'ex' ? 'No dejar ninguna' : 'No tomar ninguna', sub: d.resto === 'fondo' ? 'Todas van al fondo (CR 401.4)' : d.resto === 'ex' ? 'Se exilian todas (CR 406.3)' : 'Queda arriba', fn: () => cumplirTomarArriba(id, null) });
     const vistas = d.cartas.map((n, k) => `<span class="${d.elegibles.includes(k) ? '' : 'muted'}">${k + 1}. ${esc(n)}</span>`).join('<br>');
     pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, ops, {
-      arriba: `<p class="chica" style="margin:0 0 10px">${d.cartas.length === 1 ? 'La de arriba de tu biblioteca' : 'Las de arriba de tu biblioteca, en orden'}:<br>${vistas}${d.resto === 'fondo' ? `<br>Las que no tomes van al fondo ${reglaHTML('401.4')}.` : ''}</p>` });
+      arriba: `<p class="chica" style="margin:0 0 10px">${d.cartas.length === 1 ? 'La de arriba de tu biblioteca' : 'Las de arriba de tu biblioteca, en orden'}:<br>${vistas}${d.resto === 'fondo' ? `<br>Las que no tomes van al fondo ${reglaHTML('401.4')}.` : d.resto === 'ex' ? `<br>Las que no dejes arriba se exilian ${reglaHTML('406.3')}.` : ''}</p>` });
   }, { nueva: true });
 }
 /** Twins of Discord: par o impar. */
@@ -1151,7 +1151,7 @@ function resumenMano(mano) {
   return [`${tierras} tierra${tierras === 1 ? '' : 's'}`, piedras ? `${piedras} fuente${piedras === 1 ? '' : 's'} de maná` : '', `${otros} hechizo${otros === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
 }
 function abrirMulligan() {
-  const sel = new Set();
+  const sel = new Set(), noRevelar = new Set();   // índices de la mano
   abrirHoja('Mano inicial', cuerpo => {
     if (!enMulligan()) { cerrarHoja(); return; }
     const k = cartasAlFondo('you'), mull = S.partida.mull.you, mano = S.hand.you;
@@ -1160,6 +1160,7 @@ function abrirMulligan() {
       <p class="sub">${mull ? `Mulligan n.º ${mull}. ` : ''}${k ? `Si te quedas, toca <b>${k}</b> carta${k > 1 ? 's' : ''} para ponerla${k > 1 ? 's' : ''} al fondo de la biblioteca.` : 'Si te quedas, juegas con estas 7.'} ${reglaHTML('103.5')}</p>
       <div class="mano-inicial">${mano.map((n, i) => cartaHTML(cardByName(n), { nombre: n, attrs: `data-mi="${i}"`, clases: sel.has(i) ? 'sel' : '', badges: sel.has(i) ? '<span class="bd fi">al fondo</span>' : '' })).join('')}</div>
       <div class="chica muted" style="margin:8px 0">${esc(resumenMano(mano))}</div>
+      ${mano.map((n, i) => (efectoRevelada(cardByName(n)) && !sel.has(i) ? `<label class="chica revelar"><input type="checkbox" data-rev="${i}" ${noRevelar.has(i) ? '' : 'checked'}><span>Revelar <b>${esc(n)}</b>: en tu primer mantenimiento miras las 4 de arriba, dejas una arriba y exilias el resto ${reglaHTML('103.6b')}</span></label>` : '')).join('')}
       <div class="fila">
         <button class="btn pri" id="miQuedar" ${sel.size === k ? '' : 'disabled'}>${!k ? 'Quedarme con esta mano' : sel.size === k ? `Quedarme y poner ${k} al fondo` : `Elige ${k - sel.size} más para el fondo`}</button>
         <button class="btn sec" id="miMull" ${puedeMulligan('you') ? '' : 'disabled'}>Mulligan${puedeMulligan('you') ? ` (quedarías con ${7 - proximo})` : ''}</button>
@@ -1172,8 +1173,10 @@ function abrirMulligan() {
       if (sel.has(i)) sel.delete(i); else if (sel.size < k) sel.add(i); else aviso(`Ya elegiste ${k}: toca una marcada para cambiarla`);
       repintarHoja();
     });
-    cuerpo.querySelector('#miQuedar').onclick = () => { hacer(() => quedarseConMano('you', [...sel])); if (!esMovil()) aviso('¡A jugar! Toca tus tierras para sacar maná'); };
-    cuerpo.querySelector('#miMull').onclick = () => { sel.clear(); hacer(() => tomarMulligan('you'), { cerrar: false }); repintarHoja(); };
+    cuerpo.querySelectorAll('[data-rev]').forEach(b => b.onchange = () => { const i = +b.dataset.rev; if (b.checked) noRevelar.delete(i); else noRevelar.add(i); });
+    const revelar = () => mano.filter((n, i) => efectoRevelada(cardByName(n)) && !sel.has(i) && !noRevelar.has(i));
+    cuerpo.querySelector('#miQuedar').onclick = () => { hacer(() => quedarseConMano('you', [...sel], { revelar: revelar() })); if (!esMovil()) aviso('¡A jugar! Toca tus tierras para sacar maná'); };
+    cuerpo.querySelector('#miMull').onclick = () => { sel.clear(); noRevelar.clear(); hacer(() => tomarMulligan('you'), { cerrar: false }); repintarHoja(); };
   }, { nueva: true });
 }
 

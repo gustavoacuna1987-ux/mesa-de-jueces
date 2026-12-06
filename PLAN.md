@@ -291,6 +291,15 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
      habilidades de la Chalice como «lo hace solo».
    - *Hecho el 06-12-2026* (`web/js/lanzar.js`). La hoja de la carta marca en dorado lo más que alcanza tu maná.
      Mapa del mazo: 202 → 205 de 228.
+9. [x] **Devourer of Destiny desde la mano inicial** (aprobado el 06-12-2026 al pedir «sigue»). Su disparo al
+   lanzarla (exiliar un permanente con color) ya lo hace Playmat; falta la habilidad de la mano inicial.
+   - En la hoja «Mano inicial», si la tienes, aparece «Revelar Devourer of Destiny» (marcado o no). Al quedarte con
+     la mano se revela (CR 103.6, 103.6b): sigue en tu mano (701.20b).
+   - Al empezar tu primer mantenimiento va a la pila un disparo: miras las 4 de arriba, puedes dejar una arriba y
+     el resto se exilia (406.3). Se elige en la misma hoja de «mirar las de arriba» del paso 6.
+   - El mapa del mazo cuenta esa habilidad como «lo hace solo».
+   - *Hecho el 06-12-2026* (`web/js/mirar.js`). La casilla «Revelar» viene marcada; si la mandas al fondo con el
+     mulligan, no se ofrece. Mapa del mazo: 205 → 206 de 228.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

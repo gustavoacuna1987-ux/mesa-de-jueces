@@ -560,3 +560,6 @@ td.calor.fuerte { color: var(--oro-tx); font-weight: 650; }
 .bd.pt.vivo { background: var(--oro); color: var(--oro-tx); border-color: var(--oro); }
 .bd.ct.alto { bottom: 26px; }
 .vivas { color: var(--oro2); }
+/* revelar desde la mano inicial (Devourer of Destiny) */
+.revelar { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; line-height: 1.35; }
+.revelar input { margin-top: 3px; width: 18px; height: 18px; flex: none; accent-color: var(--oro); }

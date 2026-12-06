@@ -108,7 +108,7 @@ function tomarMulligan(p = 'you') {
 }
 
 /** Se queda con la mano: las cartas elegidas (posiciones en la mano) van al fondo y empieza el turno 1. */
-function quedarseConMano(p = 'you', alFondo = []) {
+function quedarseConMano(p = 'you', alFondo = [], { revelar = [] } = {}) {
   if (!enMulligan()) return push('Quedarse con la mano', 'err', [F('err', 'La partida ya empezó', '103.5')]);
   const k = cartasAlFondo(p);
   const idx = [...new Set(alFondo)].filter(i => i >= 0 && i < S.hand[p].length);
@@ -117,7 +117,10 @@ function quedarseConMano(p = 'you', alFondo = []) {
   S.lib[p].push(...abajo);
   S.partida.fase = 'jugando';
   S.partida.turnos[S.active] = 1;
+  const fRev = [];
+  if (revelar.length && typeof revelarIniciales === 'function') revelarIniciales(p, revelar, fRev);   // Devourer of Destiny (mirar.js)
   const f = [F('ok', `${quien(p, 'Te quedas', 'se queda')} con ${S.hand[p].length} cartas${k ? ` y ${p === 'you' ? 'pones' : 'pone'} ${k} al fondo (${p === 'you' ? abajo.join(', ') : k})` : ''}`, '103.5')];
+  f.push(...fRev);
   S.step = 0;
   advance(f);                       // del «Enderezar» del turno 1 al mantenimiento
   f.push(F('note', `Empieza el turno 1 de ${pname(S.active)}`, '103.8',
@@ -139,6 +142,7 @@ function alEmpezarPaso(f) {
   if (k === 'cleanup' && typeof terminarGratis === 'function') { const x = terminarGratis(); if (x) g.push(x); }   // dinamicas.js
   if (k === 'cleanup' && (S.hastaFin || []).length) { S.hastaFin = []; g.push(F('note', 'Terminan los efectos «hasta el fin del turno»', '514.2')); }
   if (k === 'untap') S.partida.turnos[p] = (S.partida.turnos[p] || 0) + 1;
+  if (k === 'upkeep' && S.partida.turnos[p] === 1 && typeof dispararReveladas === 'function') dispararReveladas(p, g);   // mirar.js
   if (k === 'draw' && hayBiblioteca(p)) {
     if (S.turn === 1 && (S.seats === 2 || fmt().teams)) g.push(F('note', `${quien(p, 'Empezaste', 'empezó')} la partida: no se roba en el primer turno`, fmt().teams ? '103.8b' : '103.8a'));
     else g.push(F('ok', 'Robo del turno: es una acción del turno y no usa la pila', '504.1'), ...robarCartas(p, 1));

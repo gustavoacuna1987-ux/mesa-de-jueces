@@ -88,7 +88,8 @@ function estaticaConocida(par) {
   if (typeof RE_ATACA_SIEMPRE !== 'undefined' && RE_ATACA_SIEMPRE.test(t)) return true;   // combate.js (CR 508.1d)
   if (esEstaticaDeCapas(t) && !RE_ANIQUILA_X.test(t)) return true;
   if (RE_NO_SE_ENDEREZA.test(t)) return true;
-  if (typeof RE_ENTRA_POR_KICKER !== 'undefined' && RE_ENTRA_POR_KICKER.test(t)) return true;   // multikicker (lanzar.js)   // características vivas (caracteristicas.js); aniquilador espera al combate
+  if (typeof RE_ENTRA_POR_KICKER !== 'undefined' && RE_ENTRA_POR_KICKER.test(t)) return true;   // multikicker (lanzar.js)
+  if (typeof RE_REVELAR_INICIAL !== 'undefined' && RE_REVELAR_INICIAL.test(t) && RE_MIRAR_TODOS.some(re => re.test(t))) return true;   // mano inicial (mirar.js)   // características vivas (caracteristicas.js); aniquilador espera al combate
   return false;
 }
 const nombreClave = k => { const m = k.trim().match(PALABRAS_CLAVE); return m ? m[0].toLowerCase().replace(/ from$/, '') : /^enchant\b/i.test(k) ? 'enchant' : k.toLowerCase(); };

@@ -8,8 +8,10 @@ const N_MIRAR = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 }
 const RE_MIRAR_TOMAR = /look at the top (one|two|three|four|five|six|seven|\d+) cards? of your library\. you may reveal an? ([\w ,-]+?) card from among them and put (?:it|that card) into your hand\. (?:then )?put the rest on the bottom of your library in (?:any|a random) order\.?/i;
 const RE_MIRAR_TIPO = /look at the top card of your library\. if it's a creature card of the chosen type, you may reveal it and put it into your hand\.?/i;
 const RE_REVELAR_CAMPO = /reveal the top card of your library\. you may put that card onto the battlefield if it's a permanent card with mana value (\d+) or less\. otherwise, put that card into your hand\.?/i;
-/** Las tres frases que este archivo entiende (el mapa de cobertura las descuenta). */
-const RE_MIRAR_TODOS = [RE_MIRAR_TOMAR, RE_MIRAR_TIPO, RE_REVELAR_CAMPO];
+/** Devourer of Destiny (paso 9): mira 4, puedes dejar una arriba y el resto se exilia. */
+const RE_MIRAR_DEJAR = /look at the top (one|two|three|four|five|six|seven|\d+) cards of your library\. you may put one of those cards back on top of your library\. exile the rest\.?/i;
+/** Las frases que este archivo entiende (el mapa de cobertura las descuenta). */
+const RE_MIRAR_TODOS = [RE_MIRAR_TOMAR, RE_MIRAR_TIPO, RE_REVELAR_CAMPO, RE_MIRAR_DEJAR];
 
 const textoPlano = t => String(t || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
 const cumplePalabras = (c, filtro) => !!c && filtro.trim().split(/\s+/).every(w => descriptorMatches(c, w));
@@ -26,12 +28,14 @@ function resolverMirar(o) {
   if ((m = t.match(RE_MIRAR_TOMAR))) d = { n: N_MIRAR[m[1].toLowerCase()] || +m[1], elige: m[2].trim(), resto: 'fondo', destinos: ['hand'], puedes: true, regla: '401.4' };
   else if (RE_MIRAR_TIPO.test(t)) d = { n: 1, tipoElegido: true, resto: 'arriba', destinos: ['hand'], puedes: true, regla: '701.20a' };
   else if ((m = t.match(RE_REVELAR_CAMPO))) d = { n: 1, mvMax: +m[1], resto: 'hand', destinos: ['bf', 'hand'], puedes: false, regla: '701.20a' };
+  else if ((m = t.match(RE_MIRAR_DEJAR))) d = { n: N_MIRAR[m[1].toLowerCase()] || +m[1], todas: true, resto: 'ex', destinos: ['arriba'], puedes: true, regla: '401.4' };
   if (!d) return null;
   if (!hayBiblioteca(p) || !S.lib[p].length)
     return [F('note', `${fuente}: sin partida en curso Playmat no conoce tu biblioteca; mira las de arriba en la mesa`, d.regla)];
   const cartas = S.lib[p].slice(0, d.n);
   let elegibles, motivo = '';
-  if (d.elige) { elegibles = cartas.map((n, i) => (cumplePalabras(cardByName(n), d.elige) ? i : -1)).filter(i => i >= 0); motivo = d.elige; }
+  if (d.todas) elegibles = cartas.map((_, i) => i);
+  else if (d.elige) { elegibles = cartas.map((n, i) => (cumplePalabras(cardByName(n), d.elige) ? i : -1)).filter(i => i >= 0); motivo = d.elige; }
   else if (d.tipoElegido) {
     const src = o.srcPerm ? buscarPerm(o.srcPerm) : null, tipo = src && src.tipo;
     if (!tipo) return [F('warn', `${fuente}: no sé qué tipo elegiste; mira la de arriba en la mesa`, '607.2a')];
@@ -73,8 +77,10 @@ function cumplirTomarArriba(id, k, destino) {
   if (d.resto === 'arriba') S.lib[p].unshift(...vistas);
   else if (d.resto === 'fondo') { S.lib[p].push(...vistas); if (vistas.length) f.push(F('ok', `Al fondo de tu biblioteca: ${vistas.join(', ')}`, '401.4')); }
   else if (d.resto === 'hand') { S.hand[p].push(...vistas); vistas.forEach(n => f.push(F('ok', `${n} va a tu mano`, '701.20a'))); }
-  if (!tomada && d.puedes) f.push(F('ok', d.resto === 'fondo' ? 'No tomas ninguna' : 'No la tomas: queda arriba', '608.2'));
-  const e = push(`${d.fuente}: ${tomada ? (destino === 'bf' ? `${tomada} al campo` : `${tomada} a la mano`) : 'no tomas ninguna'}`, 'ok', f);
+  else if (d.resto === 'ex') { S.ex[p].push(...vistas); if (vistas.length) f.push(F('ok', `Se exilian: ${vistas.join(', ')}`, '406.3', 'Quedan boca arriba en el exilio.')); }
+  if (tomada && destino === 'arriba') { S.lib[p].unshift(tomada); f.push(F('ok', `Dejas ${tomada} arriba de tu biblioteca: la robas en tu próximo robo`, '401.4')); }
+  if (!tomada && d.puedes) f.push(F('ok', d.resto === 'fondo' ? 'No tomas ninguna' : d.resto === 'ex' ? 'No dejas ninguna arriba' : 'No la tomas: queda arriba', '608.2'));
+  const e = push(`${d.fuente}: ${tomada ? (destino === 'bf' ? `${tomada} al campo` : destino === 'arriba' ? `${tomada} queda arriba` : `${tomada} a la mano`) : d.resto === 'ex' ? 'se exilian todas' : 'no tomas ninguna'}`, 'ok', f);
   if (tomada && destino === 'bf') {
     const q = agregarAlCampo(p, tomada, { sick: true });
     f.push(F('ok', `${tomada} entra al campo`, '701.20a'));
@@ -82,4 +88,31 @@ function cumplirTomarArriba(id, k, destino) {
     fireTriggers({ type: 'etb', perm: q, ctrl: p }, null);
   }
   return e;
+}
+
+/* ---------- revelar desde la mano inicial (paso 9: Devourer of Destiny, CR 103.6b) ---------- */
+const RE_REVELAR_INICIAL = /^you may reveal this card from your opening hand\. if you do, at the beginning of your first upkeep, (.+)$/i;
+const efectoRevelada = card => { const par = card && paragraphs(card).find(t => RE_REVELAR_INICIAL.test(t.trim())); return par ? par.trim().match(RE_REVELAR_INICIAL)[1] : null; };
+/** Cartas de la mano que se pueden revelar al quedarse con ella (sin repetir nombre: cada copia se cuenta aparte). */
+const revelablesIniciales = p => (S.hand[p] || []).filter(n => efectoRevelada(cardByName(n)));
+/** Al quedarse con la mano: anota las reveladas (siguen en la mano, CR 701.20b). */
+function revelarIniciales(p, nombres, f) {
+  const quedan = [...S.hand[p]], ok = [];
+  for (const n of nombres) { const i = quedan.findIndex(x => norm(x) === norm(n)); if (i >= 0 && efectoRevelada(cardByName(n))) { quedan.splice(i, 1); ok.push(n); } }
+  if (!ok.length) return;
+  S.partida.revelados = [...(S.partida.revelados || []), ...ok.map(nombre => ({ p, nombre }))];
+  f.push(F('ok', `${quien(p, 'Revelas', 'revela')} ${ok.join(' y ')} de la mano inicial`, '103.6b', 'Sigue en la mano. Al empezar tu primer mantenimiento se dispara su habilidad.'));
+}
+/** Al empezar el primer mantenimiento de p: sus cartas reveladas disparan (CR 603.2). */
+function dispararReveladas(p, f) {
+  const lista = (S.partida && S.partida.revelados) || [];
+  const mias = lista.filter(x => x.p === p);
+  if (!mias.length) return;
+  S.partida.revelados = lista.filter(x => x.p !== p);
+  for (const x of mias) {
+    const card = cardByName(x.nombre);
+    S.stack.push({ id: uid++, kind: 'trigger', name: `${x.nombre} — revelada en la mano inicial`, card, ctrl: p, targets: '', effect: efectoRevelada(card) });
+    f.push(F('warn', `Se dispara ${x.nombre}: la revelaste en la mano inicial`, '603.2', 'Está en la pila: resuélvela para mirar las de arriba de tu biblioteca.'));
+  }
+  S.priority = p; S.passes = 0;
 }

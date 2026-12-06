@@ -1362,6 +1362,49 @@ prueba('Qué entiende: Everflowing Chalice (multikicker, contadores al entrar y 
   igual(estados('Everflowing Chalice'), ['c:si', 'e:si', 'a:si']);
 });
 
+/* ---------- revelar desde la mano inicial (paso 9: mirar.js, CR 103.6b) ---------- */
+function manoInicialCon(mano, lib, empieza = 'you') {
+  S.fmt = 'commander'; mesaNueva(); S.commander.you = 'Ulalek, Fused Atrocity';
+  S.partida = { mazo: { you: 'prueba' }, empieza, fase: 'mulligan', mull: { you: 0, opp: 0 }, turnos: { you: 0, opp: 0 }, vacia: { you: false, opp: false } };
+  S.active = S.priority = empieza; S.turn = 1; S.step = 0;
+  S.hand.you = mano.slice(); S.lib.you = lib.slice();
+}
+prueba('Devourer of Destiny revelada: en tu primer mantenimiento miras 4, dejas una arriba y el resto se exilia (CR 103.6b, 406.3)', () => {
+  manoInicialCon(['Devourer of Destiny', 'Wastes', 'Wastes', 'Wastes', 'Wastes', 'Wastes', 'Wastes'], ['Matter Reshaper', 'Ugin, Eye of the Storms', 'Ulamog\'s Crusher', 'Hideous Taskmaster', 'Swamp']);
+  igual(revelablesIniciales('you'), ['Devourer of Destiny']);
+  const e = quedarseConMano('you', [], { revelar: ['Devourer of Destiny'] });
+  cierto(e.findings.some(x => x.rule === '103.6b'), e.findings.map(x => x.msg).join(' | '));
+  igual(step().k, 'upkeep');
+  cierto(S.hand.you.includes('Devourer of Destiny'), 'sigue en la mano');
+  const t = S.stack.find(o => /revelada en la mano inicial/.test(o.name));
+  cierto(t, 'se disparó en el mantenimiento');
+  S.passes = passesNeeded(); actResolve();
+  const d = S.pend.find(x => x.tipo === 'tomarArriba');
+  igual(d.cartas.length, 4); igual(d.elegibles, [0, 1, 2, 3]); igual(d.destinos, ['arriba']);
+  cumplirTomarArriba(d.id, 1, 'arriba');
+  igual(S.lib.you, ['Ugin, Eye of the Storms', 'Swamp']);
+  igual(S.ex.you, ['Matter Reshaper', 'Ulamog\'s Crusher', 'Hideous Taskmaster']);
+});
+prueba('Devourer of Destiny sin revelar no dispara; si empieza el rival, se dispara en tu primer mantenimiento', () => {
+  manoInicialCon(['Devourer of Destiny', 'Wastes', 'Wastes', 'Wastes', 'Wastes', 'Wastes', 'Wastes'], ['Swamp', 'Swamp', 'Swamp', 'Swamp', 'Swamp']);
+  quedarseConMano('you', []);
+  igual(S.stack.length, 0, 'no la revelaste');
+  manoInicialCon(['Devourer of Destiny', 'Wastes', 'Wastes', 'Wastes', 'Wastes', 'Wastes', 'Wastes'], ['Swamp', 'Swamp', 'Swamp', 'Swamp', 'Swamp'], 'opp');
+  quedarseConMano('you', [], { revelar: ['Devourer of Destiny'] });
+  igual(S.stack.length, 0, 'en el mantenimiento del rival no');
+  S.step = STEPS.length - 1; S.stack = []; actNoResponse();
+  igual(S.active, 'you');
+  let n = 0; while (step().k !== 'upkeep' && n++ < 5) advance([]);
+  cierto(S.stack.some(o => /revelada/.test(o.name)), 'en tu primer mantenimiento sí');
+  S.passes = passesNeeded(); actResolve();
+  const d = S.pend.find(x => x.tipo === 'tomarArriba');
+  cumplirTomarArriba(d.id, null);
+  igual(S.ex.you.length, 4, 'sin dejar ninguna, se exilian las 4');
+});
+prueba('Qué entiende: Devourer of Destiny (mano inicial y al lanzarla)', () => {
+  igual(estados('Devourer of Destiny'), ['e:si', 'd:si']);
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {
