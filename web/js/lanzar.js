@@ -71,3 +71,42 @@ function condicionKicker(efecto) {
 const kickerPagado = (pagados, coste) => (coste ? (pagados || []).some(c => norm(c) === norm(coste)) : (pagados || []).length > 0);
 /** Texto corto para la hoja: «con kicker {G}», «con los dos kickers». */
 const textoKicker = ks => (ks.length > 1 ? 'con los dos kickers' : `con kicker ${ks[0]}`);
+
+/* ---------- multikicker (paso 8: Everflowing Chalice, CR 702.33c) ---------- */
+/** «Multikicker {2}» → '{2}' (o null). */
+function costeMultikicker(card) {
+  const m = card && fullText(card).match(/^Multikicker ((?:\{[^}]+\})+)/im);
+  return m ? m[1] : null;
+}
+/** Cuántas veces alcanza la reserva para pagar el multikicker además de `base` (0 si no sabe: reserva vacía). */
+function vecesMultikickerPosibles(p, card, base) {
+  const mk = costeMultikicker(card), pool = S.pool[p] || '';
+  if (!mk || !pool.trim()) return 0;
+  let n = 0;
+  while (n < 20 && canPay(base + mk.repeat(n + 1), pool) === true) n++;
+  return n;
+}
+const vecesEnTexto = n => (n === 1 ? 'una vez' : n === 2 ? 'dos veces' : n === 3 ? 'tres veces' : `${n} veces`);
+/** Nombres de contadores en inglés → los de la mesa (los mismos de la hoja «Contadores»). */
+const CONTADOR_EN = { charge: 'carga', time: 'tiempo', shield: 'escudo', loyalty: 'lealtad', '+1/+1': '+1/+1', '-1/-1': '-1/-1' };
+const contadorDe = en => CONTADOR_EN[String(en).toLowerCase()] || String(en).toLowerCase();
+/** «This artifact enters with a charge counter on it for each time it was kicked.» (CR 614.1c, 702.33d) */
+const RE_ENTRA_POR_KICKER = /^(?:this \w+|[\w ,'-]+?) enters with an? ([\w+/-]+) counter on it for each time it was kicked\.?$/i;
+/** Al entrar: un contador por cada vez que se pagó el kicker. q.pateado lo pone la pila al resolverse. */
+function contadoresPorKicker(q) {
+  const par = q && paragraphs(q.card).find(t => RE_ENTRA_POR_KICKER.test(t.trim()));
+  if (!par) return [];
+  const tipo = contadorDe(par.trim().match(RE_ENTRA_POR_KICKER)[1]), n = q.pateado || 0;
+  if (n) {
+    fijarContador(q, tipo, (contadoresDe(q)[tipo] || 0) + n);
+    return [F('ok', `${q.name} entra con ${n} contador${n === 1 ? '' : 'es'} de ${tipo}: pagaste el multikicker ${vecesEnTexto(n)}`, '614.1c', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después (CR 122.6).')];
+  }
+  return [F('warn', `${q.name} entra sin contadores de ${tipo}: ${q.pateado == null ? 'no se lanzó' : 'no pagaste el multikicker'}`, '702.33d', 'Cuenta las veces que se pagó al lanzarla; sin contadores, lo que dependa de ellos no hace nada.')];
+}
+/** «Add {C} for each charge counter on this artifact.» → 'CC' según sus contadores ('' si no tiene). null si no es esa frase. */
+const RE_MANA_POR_CONTADOR = /^add \{([WUBRGC])\} for each ([\w+/-]+) counter on (?:this \w+|it)\.?$/i;
+function manaPorContadores(q, efecto) {
+  const m = String(efecto || '').trim().match(RE_MANA_POR_CONTADOR);
+  if (!m) return null;
+  return m[1].toUpperCase().repeat(q ? contadoresDe(q)[contadorDe(m[2])] || 0 : 0);
+}

@@ -229,6 +229,7 @@ function alEntrar(q) {
   if (q && entraGirada(q.card)) { q.tapped = true; f.push(F('ok', `${q.name} entra girada`, '614.1c', 'Es un efecto de reemplazo: entra así, no se gira después.')); }
   if (q && pideTipo(q.card)) f.push(F('warn', `Al entrar eliges un tipo de criatura para ${q.name}`, '614.12', 'Se elige mientras entra: no usa la pila y nadie puede responder antes.'));
   f.push(...contadoresIniciales(q));
+  if (typeof contadoresPorKicker === 'function') f.push(...contadoresPorKicker(q));   // multikicker (lanzar.js)
   if (q && esAura(q) && !q.adj) f.push(F('warn', `Al entrar eliges a qué se une ${q.name}`, '303.4a', 'Un aura siempre está unida a algo; si no hay nada que pueda encantar, va al cementerio (CR 704.5m).'));
   if (typeof avisoAlEntrar === 'function') f.push(...avisoAlEntrar(q));   // lo que no aplica solo (cobertura.js)
   return f;

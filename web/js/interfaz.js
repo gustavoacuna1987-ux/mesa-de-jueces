@@ -885,6 +885,16 @@ function abrirCartaMano(p, i) {
       combos.forEach((kk, j) => ops.push({ id: 'kick' + j, grupo: j === 0 ? 'Kicker (coste adicional)' : '', titulo: `Lanzar ${textoKicker(kk)}${quien}`.replace(/(\{[^}]+\})+/g, m => manaHTML(m)),
         v: probar(() => actCast(p, n, { kicker: kk })), sub: `Además de su coste pagas ${manaHTML(kk.join(''))} (CR 702.33a)`,
         fn: () => lanzarDesdeMano(p, n, { kicker: kk }) }));
+      const mk = costeMultikicker(c);   // multikicker (lanzar.js, CR 702.33c): cuántas veces
+      if (mk) {
+        const alcanza = vecesMultikickerPosibles(p, c, c.mc || ''), hasta = Math.min(8, Math.max(3, alcanza));
+        const sinPagar = ops.find(o => o.id === 'lanzar');
+        if (sinPagar) { sinPagar.titulo = 'Lanzar sin pagar el multikicker' + quien; if (alcanza) sinPagar.pri = false; }
+        for (let k = 1; k <= hasta; k++) ops.push({ id: 'mk' + k, grupo: k === 1 ? 'Multikicker (coste adicional: eliges cuántas veces)' : '',
+          titulo: `Lanzar pagando ${manaHTML(mk)} ${vecesEnTexto(k)}${quien}`, pri: k === alcanza && !!alcanza,
+          v: probar(() => actCast(p, n, { multikicker: k })), sub: `Coste total ${manaHTML((c.mc && c.mc !== '{0}' ? c.mc : '') + mk.repeat(k))}${k === alcanza ? ' · lo más que alcanza tu maná' : ''} (CR 702.33c)`,
+          fn: () => lanzarDesdeMano(p, n, { multikicker: k }) });
+      }
     }
     ops.push({ id: 'campo', grupo: 'Ajustes del tablero', titulo: 'Ponerla en el campo sin lanzarla', sub: 'Para efectos que la ponen en juego directamente', fn: () => moverDeMano(p, n, 'bf') });
     ops.push({ id: 'desc', titulo: 'Descartar', sub: 'Va al cementerio', fn: () => moverDeMano(p, n, 'gy') });
@@ -989,10 +999,11 @@ function abrirPermanente(ids) {
       const subLealtad = nL != null && lAhora != null ? `Lealtad ${lAhora} → ${lAhora + nL}${/^add\b/i.test(h.efecto) ? ' · usa la pila y gasta la habilidad de lealtad del turno (CR 605.1a)' : ''}` : '';
       ops.push({ id: 'h' + k, grupo, titulo: `${h.tipo === 'mana' ? 'Maná: ' : h.tipo === 'loyalty' ? 'Lealtad: ' : 'Activar: '}${corto}`,
         v, fn: () => activarHabilidad(p, libreDe().id, h),
-        sub: conImp ? `Con ${esc(libreDe().imprint)} exiliada agrega ${manaHTML('{' + conImp.split('').join('}{') + '}')} (CR 607.2a)` : subLealtad || subCond || (h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '') });
+        sub: conImp ? `Con ${esc(libreDe().imprint)} exiliada agrega ${manaHTML('{' + conImp.split('').join('}{') + '}')} (CR 607.2a)` :
+          h.tipo === 'mana' && manaPorContadores(libreDe(), h.efecto) != null ? (manaPorContadores(libreDe(), h.efecto) ? `Agrega ${manaHTML('{' + manaPorContadores(libreDe(), h.efecto).split('').join('}{') + '}')}: uno por cada contador` : 'Sin contadores: no agrega nada') : subLealtad || subCond || (h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '') });
       const enderezados = vivos.filter(x => !x.tapped);
-      if (h.tipo === 'mana' && h.gira && enderezados.length > 1 && (manaQueAgrega(h.efecto) || opsMana.length === 1) && !manaDelCoste(h.coste))
-        ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${enderezados.map(x => manaConImpronta(x, h.efecto) || manaQueAgrega(h.efecto) || opsMana[0]).join('')} a la reserva`,
+      if (h.tipo === 'mana' && h.gira && enderezados.length > 1 && (manaQueAgrega(h.efecto) || opsMana.length === 1 || RE_MANA_POR_CONTADOR.test(h.efecto.trim())) && !manaDelCoste(h.coste))
+        ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${enderezados.map(x => manaConImpronta(x, h.efecto) || manaQueAgrega(h.efecto) || manaPorContadores(x, h.efecto) || opsMana[0] || '').join('') || 'nada'} a la reserva`,
           fn: () => enderezados.forEach(x => activarHabilidad(p, x.id, h)) });
     });
     // estado
@@ -1014,7 +1025,7 @@ function abrirPermanente(ids) {
       ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
     ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); } });
     const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? (tieneClave(q1, 'haste') ? 'con mareo, pero tiene prisa' : 'con mareo') : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', q1.tipo ? `tipo ${q1.tipo}` : '', resumenContadores(q1),
-      q1.adj && buscarPerm(q1.adj) ? `unida a ${buscarPerm(q1.adj).name}` : '', q1.dueno && q1.dueno !== p ? `${p === 'you' ? 'la controlas tú' : 'la controla ' + pname(p)}; es de ${q1.dueno === 'you' ? 'ti' : pname(q1.dueno)}` : `controla ${pname(p)}`].filter(Boolean).join(' · ');
+      q1.adj && buscarPerm(q1.adj) ? `unida a ${buscarPerm(q1.adj).name}` : '', q1.dueno && q1.dueno !== p ? `${p === 'you' ? 'la controlas tú' : 'la controla ' + pname(p)}; es de ${q1.dueno === 'you' ? 'ti' : pname(q1.dueno)}` : p === 'you' ? 'la controlas tú' : `controla ${pname(p)}`].filter(Boolean).join(' · ');
     const vivas = textoCaracteristicas(q1);
     pintarConOpciones(cuerpo, c, q1.name, ops, { arriba: `<div class="chica muted" style="margin-bottom:8px">${esc(estado)}</div>${vivas ? `<div class="chica vivas" style="margin:-4px 0 8px">${esc(vivas)} ${reglaHTML('613.1')}</div>` : ''}` });
   }, { nueva: true });
@@ -1036,6 +1047,7 @@ function abrirObjeto(id) {
     if (i > 0) ops.push({ id: 'baja', titulo: 'Bajar una posición', cerrar: false, fn: () => moverEnPila(id, -1) });
     if (ob.kind === 'spell' && modosDeHechizo(ob.card) && !ob.modos) ops.push({ id: 'mods', titulo: 'Elegir los modos', pri: true, sub: 'Se eligen al lanzar, antes que los objetivos (CR 601.2b)', fn: () => { delete ob.modosMano; setTimeout(() => abrirModos(id), 0); } });
     if (ob.kicker) ops.push({ id: 'kick', titulo: `Pagaste el kicker ${ob.kicker.join(' y ')}`, sub: 'CR 702.33a', fn: () => {} });
+    if (ob.multikicker) ops.push({ id: 'mkick', titulo: `Pagaste el multikicker ${vecesEnTexto(ob.multikicker)}`, sub: 'CR 702.33c', fn: () => {} });
     if (objetivosPedidos(ob).length) ops.push({ id: 'objs', titulo: ob.objetivos ? `Objetivo: ${esc(ob.targets || 'ninguno')}` : 'Elegir objetivo', pri: !ob.objetivos, cerrar: false,
       sub: ob.objetivos ? 'Toca para corregirlo si te equivocaste al elegir (CR 601.2c)' : 'Se elige al ponerlo en la pila (CR 601.2c, 603.3d)', fn: () => { delete ob.objetivos; delete ob.sinObjetivos; abrirObjetivos(id); } });
     ops.push({ id: 'cont', titulo: ob.kind === 'spell' ? 'Contrarrestar' : 'Contrarrestar la habilidad', fn: () => quitarDeLaPila(id) });

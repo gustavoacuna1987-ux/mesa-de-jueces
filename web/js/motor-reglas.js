@@ -220,7 +220,10 @@ function actCast(p, name, opts = {}) {
     infoRebaja = !opts.gratis && typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0) : null;   // dinamicas.js
     const rebaja = infoRebaja ? infoRebaja.efectiva : 0;
     const kicker = (opts.kicker || []).filter(Boolean);   // lanzar.js (CR 702.33a): coste adicional
-    const coste = (rebaja ? costeRebajado(card.mc, rebaja) : card.mc) + kicker.join('');
+    const veces = Math.max(0, opts.multikicker || 0), mk = veces && typeof costeMultikicker === 'function' ? costeMultikicker(card) : null;   // lanzar.js (CR 702.33c)
+    const coste = ((rebaja ? costeRebajado(card.mc, rebaja) : card.mc) + kicker.join('') + (mk ? mk.repeat(veces) : '')).replace(/^\{0\}(?=\{)/, '');   // «{0}{2}{2}» → «{2}{2}»
+    if (veces) f.push(!mk ? F('err', `${card.n} no tiene multikicker`, '702.33c')
+      : F('ok', `Pagas el multikicker ${mk} ${vecesEnTexto(veces)}: el coste total es ${coste}`, '702.33c', 'Es un coste adicional opcional: eliges cuántas veces al lanzar y se paga todo junto (CR 601.2b, 601.2f).'));
     if (kicker.length) {
       const validos = typeof costesKicker === 'function' ? costesKicker(card) : [];
       const malos = kicker.filter(k => !validos.some(v => norm(v) === norm(k)));
@@ -251,7 +254,7 @@ function actCast(p, name, opts = {}) {
   if (lvl !== 'err') {
     spellId = uid++;
     S.stack.push({ id: spellId, kind: 'spell', name: card ? card.n : name, card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd,
-      rebajas: infoRebaja && infoRebaja.rebajas.length ? infoRebaja.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined });
+      rebajas: infoRebaja && infoRebaja.rebajas.length ? infoRebaja.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined, multikicker: opts.multikicker || undefined });
     if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
     { const z = opts.desde === 'ex' ? S.ex[p] : S.hand[p], i = z.findIndex(x => norm(x) === norm(name)); if (i >= 0) z.splice(i, 1); }   // solo una copia
     S.priority = p; S.passes = 0;
@@ -486,6 +489,7 @@ function actResolve() {
   let entered = null;
   if (o.kind === 'spell' && isPermanentSpell(o.card)) {
     entered = { id: uid++, name: o.isCopy ? o.card.n + ' (ficha)' : o.name, card: o.card, ctrl: o.ctrl, tapped: false, sick: true, token: !!o.isCopy };
+    entered.pateado = (o.multikicker || 0) + (o.kicker || []).length;   // veces que se pagó el kicker (CR 702.33d)
     S.bf[o.ctrl].push(entered);
     if (o.isCopy) S.tally.tokens++;
     if (o.isCopy) f.push(F('ok', `Entra al campo una FICHA copia de ${o.card.n}`, '111.13', 'La ficha tiene las características del hechizo copiado. Si deja el campo, deja de existir (CR 111.7).'));

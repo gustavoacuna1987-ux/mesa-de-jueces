@@ -72,7 +72,8 @@ function momentoDe(cond) {
 /* ---------- habilidades estáticas y palabras clave ---------- */
 const CLAVE_SI = ['devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash', 'equip', 'enchant',
   'annihilator', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'indestructible',   // paso 4: combate.js
-  'kicker'];   // paso 5: lanzar.js
+  'kicker',   // paso 5: lanzar.js
+  'multikicker'];   // paso 8: lanzar.js
 const CLAVE_AVISA = ['hexproof', 'shroud', 'ward', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
 const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];
@@ -86,7 +87,8 @@ function estaticaConocida(par) {
   if (/triggers? an additional time/i.test(t) || /^you have no maximum hand size/i.test(t)) return true;
   if (typeof RE_ATACA_SIEMPRE !== 'undefined' && RE_ATACA_SIEMPRE.test(t)) return true;   // combate.js (CR 508.1d)
   if (esEstaticaDeCapas(t) && !RE_ANIQUILA_X.test(t)) return true;
-  if (RE_NO_SE_ENDEREZA.test(t)) return true;   // características vivas (caracteristicas.js); aniquilador espera al combate
+  if (RE_NO_SE_ENDEREZA.test(t)) return true;
+  if (typeof RE_ENTRA_POR_KICKER !== 'undefined' && RE_ENTRA_POR_KICKER.test(t)) return true;   // multikicker (lanzar.js)   // características vivas (caracteristicas.js); aniquilador espera al combate
   return false;
 }
 const nombreClave = k => { const m = k.trim().match(PALABRAS_CLAVE); return m ? m[0].toLowerCase().replace(/ from$/, '') : /^enchant\b/i.test(k) ? 'enchant' : k.toLowerCase(); };
@@ -124,7 +126,7 @@ function coberturaCarta(card) {
     const h = habs.find(x => par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, '') === x.texto || par.endsWith(x.texto));
     if (h) {
       if (h.tipo === 'mana') {
-        const ok = (typeof opcionesDeMana === 'function' && opcionesDeMana(h.efecto, 'you').length) || manaQueAgrega(h.efecto) || RE_MANA_IMPRONTA.test(h.efecto);
+        const ok = (typeof opcionesDeMana === 'function' && opcionesDeMana(h.efecto, 'you').length) || manaQueAgrega(h.efecto) || RE_MANA_IMPRONTA.test(h.efecto) || RE_MANA_POR_CONTADOR.test(h.efecto.trim());
         out.push({ tipo: 'activada', texto: par, estado: ok ? 'si' : 'no', motivo: ok ? '' : 'No sabe cuánto maná agrega: anótalo en la reserva' });
       } else {
         const efectos = h.modos ? h.modos : [h.efecto];

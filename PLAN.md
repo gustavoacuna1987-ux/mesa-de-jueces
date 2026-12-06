@@ -281,6 +281,16 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    - *Hecho el 06-12-2026* (`web/js/control.js`). La criatura prestada lleva la etiqueta «prestada» y su hoja dice
      de quién es; la barra del turno dice «lo controlas tú» durante el turno de Emrakul. Mapa del mazo: 200 → 202
      de 228. De paso: el título de objetivos «hasta uno» ahora dice «Elige hasta 1: …».
+8. [x] **Multikicker** (aprobado el 06-12-2026 al pedir «sigue»). En tu mazo solo lo tiene *Everflowing Chalice*.
+   - Al lanzarla, la hoja ofrece «Pagar {2} una vez / dos veces / …» además de lanzarla sin pagar: se elige al
+     lanzar y es un coste adicional (CR 702.33c, 601.2b); el coste total es su coste + {2} por cada vez.
+   - Entra con un contador de carga por cada vez que pagaste (efecto de reemplazo, CR 614.1c, 122.6). Sin pagar
+     ninguna vez entra con 0 y Playmat avisa que así no da maná.
+   - «{T}: Add {C} for each charge counter»: al girarla agrega un {C} por cada contador de carga (CR 106.4).
+   - En general: «for each time it was kicked» usa las veces pagadas (CR 702.33d). El mapa del mazo cuenta las tres
+     habilidades de la Chalice como «lo hace solo».
+   - *Hecho el 06-12-2026* (`web/js/lanzar.js`). La hoja de la carta marca en dorado lo más que alcanza tu maná.
+     Mapa del mazo: 202 → 205 de 228.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

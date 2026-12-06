@@ -158,7 +158,9 @@ function activarHabilidad(p, id, h, eleccion = null) {
     if (q) q.tapped = yaGirado || h.gira;
     const ops = typeof opcionesDeMana === 'function' ? opcionesDeMana(h.efecto, p) : [];
     const conImpronta = typeof manaConImpronta === 'function' ? manaConImpronta(q, h.efecto) : null;   // dinamicas.js
-    let mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || (ops.length === 1 ? ops[0] : null);
+    const porContadores = typeof manaPorContadores === 'function' ? manaPorContadores(q, h.efecto) : null;   // Everflowing Chalice (lanzar.js)
+    let mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || porContadores || (ops.length === 1 ? ops[0] : null);
+    if (porContadores === '') e.findings.push(F('warn', `${q ? q.name : 'Este permanente'} no tiene contadores: no agrega maná`, '106.4'));
     if (conImpronta) e.findings.push(F('ok', `Con ${q.imprint} exiliada, ${q.name} agrega ${conImpronta} en vez de lo normal`, '607.2a'));
     const extra = mana && /C/.test(mana) && h.gira ? (S.bf[p] || []).filter(x => !caracteristicas(x).anula && paragraphs(x.card).some(t => /^whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(t.trim()))) : [];
     if (extra.length) { S.pool[p] = (S.pool[p] || '') + 'C'.repeat(extra.length);   /* aparte: sin la condición de gasto del maná original */ e.findings.push(F('ok', `${extra.map(x => x.name).join(', ')}: agrega {C} adicional`, '605.1b', 'Es una habilidad disparada de maná: no usa la pila y se resuelve al instante.')); }

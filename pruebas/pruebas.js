@@ -1326,6 +1326,42 @@ prueba('Qué entiende: Hideous Taskmaster y Emrakul ganan el control', () => {
   igual(coberturaCarta(cardByName('Emrakul, the Promised End')).find(h => h.tipo === 'disparo').estado, 'si');
 });
 
+/* ---------- multikicker (paso 8: lanzar.js, CR 702.33c, 614.1c) ---------- */
+prueba('Everflowing Chalice con multikicker ×2: paga {4}, entra con 2 contadores de carga y al girarla agrega {C}{C}', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Everflowing Chalice']; S.pool.you = 'CCCCC';
+  igual(vecesMultikickerPosibles('you', cardByName('Everflowing Chalice'), '{0}'), 2, 'con 5 alcanza para dos veces');
+  const e = lanzarDesdeMano('you', 'Everflowing Chalice', { multikicker: 2 });
+  cierto(e.findings.some(x => x.rule === '702.33c' && x.lvl === 'ok'), e.findings.map(x => x.msg).join(' | '));
+  igual(S.pool.you, 'C', 'pagó {2}{2}');
+  igual(S.stack[S.stack.length - 1].multikicker, 2);
+  S.passes = passesNeeded(); const r = actResolve();
+  const q = S.bf.you.find(x => x.name === 'Everflowing Chalice');
+  igual(contadoresDe(q).carga, 2);
+  cierto(r.findings.some(x => x.rule === '614.1c' && /2 contadores de carga/.test(x.msg)));
+  S.pool.you = ''; q.sick = true;
+  activarHabilidad('you', q.id, habilidadesActivadas(q.card).find(h => h.tipo === 'mana'));
+  igual(S.pool.you, 'CC'); cierto(q.tapped);
+});
+prueba('Everflowing Chalice sin pagar el multikicker: entra sin contadores y avisa que no agrega maná', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Everflowing Chalice'];
+  lanzarDesdeMano('you', 'Everflowing Chalice');
+  S.passes = passesNeeded(); const r = actResolve();
+  const q = S.bf.you.find(x => x.name === 'Everflowing Chalice');
+  cierto(!contadoresDe(q).carga && r.findings.some(x => x.rule === '702.33d' && x.lvl === 'warn'));
+  const e = activarHabilidad('you', q.id, habilidadesActivadas(q.card).find(h => h.tipo === 'mana'));
+  igual(S.pool.you || '', ''); cierto(e.findings.some(x => /no agrega maná/.test(x.msg)));
+});
+prueba('Multikicker en una carta que no lo tiene: el juez dice que no', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Matter Reshaper']; S.pool.you = 'CCCCCCC';
+  igual(actCast('you', 'Matter Reshaper', { multikicker: 1 }).lvl, 'err');
+});
+prueba('Qué entiende: Everflowing Chalice (multikicker, contadores al entrar y maná por contador)', () => {
+  igual(estados('Everflowing Chalice'), ['c:si', 'e:si', 'a:si']);
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {
