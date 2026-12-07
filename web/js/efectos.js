@@ -39,7 +39,7 @@ function parseEffects(text) {
 /** Construye la carta que representa a la ficha, usando la base si existe. */
 function tokenCard(a) {
   const real = cardByName(a.name);
-  if (real && /token/i.test(real.tl || '')) return real;
+  if (real && /token/i.test(real.tl || '') && (!a.pt || `${real.p}/${real.t}` === a.pt) && (!a.colorless || !real.c)) return real;   // si no coincide (Espíritu 1/1 blanco), se arma la ficha pedida
   const [p, tt] = (a.pt || '').split('/');
   return { n: a.name, o: '', i: '', tl: `Token Creature — ${a.name}`, cmc: 0, ot: '', p, t: tt, c: a.colorless ? '' : '' };
 }
@@ -62,6 +62,9 @@ function effectSource(obj) {
 }
 
 function applyEffects(obj) {
+  if (obj.cascadaMV != null && typeof resolverCascada === 'function') return resolverCascada(obj);   // cascada.js
+  if (obj.devolverExiliada && typeof resolverDevolverExiliada === 'function') return resolverDevolverExiliada(obj);
+  if (typeof resolverExilioBocaAbajo === 'function') { const fx = resolverExilioBocaAbajo(obj); if (fx) return fx; }   // +1 de Ugin, the Ineffable
   const falta = typeof avisoNoEntiende === 'function' ? avisoNoEntiende(obj) : [];   // nunca en silencio (cobertura.js)
   if (typeof resolverMirar === 'function') { const fx = resolverMirar(obj); if (fx) return fx.concat(falta); }   // mirar las de arriba (mirar.js)
   if (typeof efectosEspeciales === 'function') { const fx = efectosEspeciales(obj); if (fx) return fx.concat(falta); }   // dinamicas.js

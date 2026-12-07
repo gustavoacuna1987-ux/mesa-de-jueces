@@ -300,6 +300,25 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    - El mapa del mazo cuenta esa habilidad como «lo hace solo».
    - *Hecho el 06-12-2026* (`web/js/mirar.js`). La casilla «Revelar» viene marcada; si la mandas al fondo con el
      mulligan, no se ofrece. Mapa del mazo: 205 → 206 de 228.
+10. [x] **+1 de Ugin, the Ineffable y Cascada** (aprobado el 06-12-2026: «sigue, y considera la Cascada»).
+   - *Ugin, the Ineffable* +1: exilias la de arriba de tu biblioteca boca abajo y la miras (406.3: solo tú la ves);
+     se crea una ficha Espíritu 2/2 incolora. Cuando esa ficha deja el campo (muere, se exilia, vuelve a la mano…),
+     la carta exiliada va a tu mano. En el exilio se marca «boca abajo · vuelve con la ficha».
+   - *Cascada* (Ingenuity Engine): al lanzarla se dispara (702.85a) y va encima. Al resolverse, con partida en
+     curso, exilia desde arriba hasta la primera carta que no es tierra con valor de maná menor que el del hechizo
+     (7). Cuenta el valor de maná, no lo que pagaste: la rebaja de Ugin, the Ineffable no la cambia (202.3).
+     La hoja ofrece «Lanzar X gratis» o «No lanzarla»; las demás exiliadas (y esa, si no la lanzas) van al fondo en
+     orden al azar.
+   - La carta se lanza durante la resolución: no importan los tiempos (una criatura también, 608.2g) y su X vale 0
+     (107.3b). Como se lanza, dispara lo de «cuando lanzas»: Ulalek si es Eldrazi (y su copia de «todos tus
+     hechizos» también copia la Engine que sigue en la pila: entra como ficha, 707.10, 111.13) y Ugin, Eye of the
+     Storms si es incolora. Las copias no se lanzan: no hacen Cascada.
+   - Si Ulalek copia la Cascada mientras está en la pila, la copia usa el valor de maná del hechizo original.
+   - Sin partida en curso, avisa que se hace en la mesa.
+   - El mapa del mazo cuenta Cascada y el +1 de Ugin como «lo hace solo».
+   - *Hecho el 06-12-2026* (`web/js/cascada.js`). De paso: una ficha pedida (Espíritu 2/2 incoloro) ya no se
+     confunde con otra ficha de la base con el mismo nombre (Espíritu 1/1 blanco), y al lanzar algo durante una
+     resolución ya no dice «conservas la prioridad». Mapa del mazo: 206 → 208 de 228.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

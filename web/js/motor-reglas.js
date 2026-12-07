@@ -78,7 +78,7 @@ const S = {
   cmdTaken: { you: 0 },                    // daño de comandante que tú has recibido
   cmdCast: { you: 0, opp: 0 },             // veces lanzado desde la zona de mando
   commander: { you: '', opp: '' },
-  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null,
+  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [],
   lands: { you: 0, opp: 0 },
   bf: { you: [], opp: [] },
   hand: { you: [], opp: [] },
@@ -207,7 +207,8 @@ function actCast(p, name, opts = {}) {
 
   if (card && isType(card, 'land')) return actLand(p, name);
 
-  if (fast) {
+  if (opts.alResolver) f.push(F('ok', 'Se lanza mientras se resuelve otra habilidad: no importan los tiempos', '608.2g', 'Nadie recibe prioridad hasta que termine de resolverse; queda arriba de la pila.'));   // cascada.js
+  else if (fast) {
     if (S.priority !== p) f.push(F('warn', `${pname(p)} no tiene la prioridad`, '117.1b', 'Solo se puede lanzar un hechizo cuando tienes la prioridad.'));
     else f.push(F('ok', 'Velocidad de instantáneo: legal siempre que tengas prioridad', '117.1a', card && has(card, 'flash') ? 'La carta tiene Destello (Flash).' : 'Los instantáneos pueden lanzarse en cualquier ventana de prioridad.'));
     if (!step().prio) f.push(F('err', `El paso "${step().n}" no otorga prioridad a nadie`, step().r, 'En Enderezar y Limpieza no hay prioridad, así que no puede lanzarse nada (salvo disparos en limpieza).'));
@@ -258,12 +259,13 @@ function actCast(p, name, opts = {}) {
     if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
     { const z = opts.desde === 'ex' ? S.ex[p] : S.hand[p], i = z.findIndex(x => norm(x) === norm(name)); if (i >= 0) z.splice(i, 1); }   // solo una copia
     S.priority = p; S.passes = 0;
-    f.push(F('note', `${pname(p)} conserva la prioridad tras lanzar`, '117.3c', 'Quien lanza un hechizo recibe de nuevo la prioridad y puede encadenar otra acción.'));
+    if (!opts.alResolver) f.push(F('note', `${p === 'you' ? 'Conservas' : pname(p) + ' conserva'} la prioridad tras lanzar`, '117.3c', 'Quien lanza un hechizo recibe de nuevo la prioridad y puede encadenar otra acción.'));
   }
   const entry = push(`${pname(p)} lanza ${name}`, lvl, f);
   entry.spellId = spellId;
   if (spellId && card) fireTriggers({ type: 'cast', card, ctrl: p }, spellId);
   if (spellId && card && typeof dispararAlLanzar === 'function') dispararAlLanzar(p, card, spellId);   // «When you cast this spell»
+  if (spellId && card && typeof dispararCascada === 'function') dispararCascada(p, card, spellId);   // Cascada (cascada.js)
   return entry;
 }
 

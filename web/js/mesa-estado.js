@@ -48,6 +48,7 @@ function moverPermanente(id, destino) {
   if (q.adj) q.adj = null;
   const e = push(`${q.name} ${verbo}`, 'ok', f);
   if (destino === 'gy') fireTriggers({ type: 'dies', perm: q, ctrl: p }, null);
+  if (q.vuelveCon && typeof alDejarElCampo === 'function') alDejarElCampo(q);   // ficha del +1 de Ugin (cascada.js)
   return e;
 }
 /** Saca una carta de la mano a otra zona (descartar, exiliar) o al campo sin lanzarla. */
@@ -240,6 +241,7 @@ function restaurar(txt) {
   s.hastaFin = s.hastaFin || [];
   s.noBloquean = s.noBloquean || null;
   s.controlHastaFin = s.controlHastaFin || [];
+  s.bocaAbajo = s.bocaAbajo || [];
   s.controlJugador = s.controlJugador || null;
   s.rebajaSig = s.rebajaSig || null;
   Object.assign(S, s);
@@ -275,7 +277,7 @@ function cargarMesaGuardada() {
 function mesaNueva() {
   Object.assign(S, {
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
-    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, lands: { you: 0, opp: 0 },
+    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
     stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null,

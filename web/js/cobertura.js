@@ -40,6 +40,7 @@ function queNoEntiende(efecto, { kind = 'trigger', lealtad = false } = {}) {
   }
   let parcial = false;
   if (typeof RE_MIRAR_TODOS !== 'undefined') { resto = resto.replace(/[ \t]+/g, ' '); for (const re of RE_MIRAR_TODOS) resto = resto.replace(re, ' '); }   // mirar.js
+  if (typeof RE_UGIN_MAS !== 'undefined' && RE_UGIN_MAS.test(resto.trim())) resto = ' ';   // +1 de Ugin (cascada.js)
   if (kind !== 'spell') for (const [re, nivel] of reglasEspeciales(kind, lealtad)) {
     const m = resto.match(re);
     if (!m) continue;
@@ -73,7 +74,8 @@ function momentoDe(cond) {
 const CLAVE_SI = ['devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash', 'equip', 'enchant',
   'annihilator', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'indestructible',   // paso 4: combate.js
   'kicker',   // paso 5: lanzar.js
-  'multikicker'];   // paso 8: lanzar.js
+  'multikicker',   // paso 8: lanzar.js
+  'cascade'];   // paso 10: cascada.js
 const CLAVE_AVISA = ['hexproof', 'shroud', 'ward', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
 const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];

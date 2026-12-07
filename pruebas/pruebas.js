@@ -1405,6 +1405,80 @@ prueba('Qué entiende: Devourer of Destiny (mano inicial y al lanzarla)', () => 
   igual(estados('Devourer of Destiny'), ['e:si', 'd:si']);
 });
 
+/* ---------- cascada y +1 de Ugin, the Ineffable (paso 10: cascada.js, CR 702.85, 608.2g, 406.3) ---------- */
+const lanzarEngine = lib => {
+  mesaConBiblioteca(lib);
+  S.hand.you = ['Ingenuity Engine']; S.pool.you = 'CCCCCCC';
+  return lanzarDesdeMano('you', 'Ingenuity Engine');
+};
+prueba('Cascada (Ingenuity Engine): exilia hasta una que no sea tierra de valor menor que 7 y la lanzas gratis aunque sea criatura; el resto va al fondo', () => {
+  lanzarEngine(['Swamp', 'Ugin, Eye of the Storms', 'Matter Reshaper', 'Wastes']);
+  const t = S.stack[S.stack.length - 1];
+  igual(t.cascadaMV, 7); cierto(/cascada/.test(t.name));
+  S.passes = passesNeeded(); actResolve();
+  const d = S.pend.find(x => x.tipo === 'cascada');
+  igual(d.carta, 'Matter Reshaper', 'Ugin vale 7: no es menor, sigue exiliando');
+  igual(d.exiliadas, ['Swamp', 'Ugin, Eye of the Storms', 'Matter Reshaper']);
+  const e = cumplirCascada(d.id, true);
+  cierto(e.lvl !== 'err', e.findings.map(x => x.msg).join(' | '));
+  cierto(e.findings.some(x => x.rule === '608.2g'), 'no importan los tiempos');
+  igual(S.stack.filter(o => o.kind === 'spell').map(o => o.name), ['Ingenuity Engine', 'Matter Reshaper'], 'queda arriba del Engine');
+  igual(S.lib.you[0], 'Wastes'); igual(S.lib.you.slice(1).sort(), ['Swamp', 'Ugin, Eye of the Storms']);
+  igual(S.ex.you, [], 'nada queda en el exilio');
+});
+prueba('Cascada con Ulalek: la carta gratis es Eldrazi, dispara a Ulalek y su copia también copia el Engine (que entra como ficha)', () => {
+  lanzarEngine(['Matter Reshaper', 'Wastes']);
+  agregarAlCampo('you', 'Ulalek, Fused Atrocity');
+  S.passes = passesNeeded(); actResolve();
+  cumplirCascada(S.pend[0].id, true);
+  const u = S.stack[S.stack.length - 1];
+  cierto(u.kind === 'trigger' && u.copy, 'Ulalek se dispara: la carta se lanzó');
+  S.pool.you = 'CC'; S.passes = passesNeeded(); actResolve();
+  const copias = S.stack.filter(o => o.isCopy).map(o => o.name);
+  cierto(copias.includes('Ingenuity Engine (copia)') && copias.includes('Matter Reshaper (copia)'), copias.join(', '));
+  cierto(!S.stack.some(o => o.cascadaMV != null), 'las copias no se lanzan: no hacen Cascada');
+});
+prueba('Si Ulalek copia la Cascada en la pila, la copia busca con el mismo valor (7)', () => {
+  lanzarEngine(['Swamp', 'Hideous Taskmaster', 'Wastes', 'Matter Reshaper']);
+  S.stack.push({ id: uid++, kind: 'trigger', name: 'Ulalek — prueba', card: cardByName('Ulalek, Fused Atrocity'), ctrl: 'you', targets: '', effect: 'copy all spells you control, then copy all other activated and triggered abilities you control.', copy: 'allYourSpells', copyAbil: true });
+  S.passes = passesNeeded(); actResolve();
+  const c = S.stack.find(o => o.isCopy && o.cascadaMV != null);
+  cierto(c, 'hay una copia de la Cascada'); igual(c.cascadaMV, 7);
+  S.stack = S.stack.filter(o => o === c); S.passes = passesNeeded(); actResolve();
+  igual(S.pend[0].carta, 'Matter Reshaper', 'Hideous Taskmaster vale 7: no es menor que 7');
+  cierto(S.pend[0].exiliadas.includes('Hideous Taskmaster'));
+});
+prueba('Cascada sin ninguna carta que sirva: todas al fondo; sin partida, avisa que se hace en la mesa', () => {
+  lanzarEngine(['Swamp', 'Wastes']);
+  S.passes = passesNeeded(); const r = actResolve();
+  igual((S.pend || []).length, 0); igual(S.lib.you.slice().sort(), ['Swamp', 'Wastes']);
+  cierto(r.findings.some(x => /No apareció ninguna/.test(x.msg)));
+  mesaNueva(); S.step = 3;
+  S.stack.push({ id: uid++, kind: 'trigger', name: 'Ingenuity Engine — cascada', card: cardByName('Ingenuity Engine'), ctrl: 'you', targets: '', effect: 'Cascade.', cascadaMV: 7 });
+  S.passes = passesNeeded();
+  cierto(actResolve().findings.some(x => /en la mesa/.test(x.msg)));
+});
+prueba('Ugin, the Ineffable +1: exilia la de arriba boca abajo y crea un Espíritu 2/2; cuando la ficha deja el campo, la carta va a tu mano', () => {
+  mesaConBiblioteca(['Matter Reshaper', 'Wastes']);
+  const u = agregarAlCampo('you', 'Ugin, the Ineffable'); S.stack = [];
+  activarHabilidad('you', u.id, habilidadesActivadas(u.card).find(h => h.tipo === 'loyalty' && /^\+1/.test(h.coste)));
+  S.passes = passesNeeded(); const r = actResolve();
+  cierto(r.findings.some(x => x.rule === '406.3'), r.findings.map(x => x.msg).join(' | '));
+  igual(S.ex.you, ['Matter Reshaper']); igual(S.lib.you, ['Wastes']);
+  const ficha = S.bf.you.find(q => q.token && q.name === 'Spirit');
+  cierto(ficha && ptVivo(ficha) === '2/2', 'Espíritu 2/2');
+  cierto(estaBocaAbajo('you', 'Matter Reshaper'));
+  moverPermanente(ficha.id, 'gy');
+  const t = S.stack[S.stack.length - 1];
+  cierto(t && t.devolverExiliada, 'se dispara al dejar el campo');
+  S.passes = passesNeeded(); actResolve();
+  cierto(S.hand.you.includes('Matter Reshaper') && !S.ex.you.length, 'vuelve a la mano');
+});
+prueba('Qué entiende: Ingenuity Engine (Cascada) y Ugin, the Ineffable (+1)', () => {
+  igual(estados('Ingenuity Engine'), ['c:si', 'a:si']);
+  igual(estados('Ugin, the Ineffable'), ['e:si', 'a:si', 'a:si']);
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

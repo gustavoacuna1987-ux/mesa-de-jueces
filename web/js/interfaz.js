@@ -414,7 +414,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
-  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? `¿pagó ${esc(d.coste)}?` : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : d.tipo === 'tomarArriba' ? 'mirar las de arriba' : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? `¿pagó ${esc(d.coste)}?` : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : d.tipo === 'tomarArriba' ? 'mirar las de arriba' : d.tipo === 'cascada' ? `¿lanzas ${esc(d.carta)}?` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -596,6 +596,7 @@ function abrirDecision(dec) {
   if (dec.tipo === 'pagaOno') return abrirPagaOno(d.id);
   if (dec.tipo === 'sacrificar') return abrirSacrificar(d.id);
   if (dec.tipo === 'tomarArriba') return abrirTomarArriba(d.id);
+  if (dec.tipo === 'cascada') return abrirCascada(d.id);
   if (dec.tipo === 'paridad') return abrirParidad(d.id);
   if (dec.tipo === 'adivinar') return abrirMirar(d.p, d.n, { como: 'adivinar', fijo: true, titulo: `${esc(d.fuente)}: adivinar ${d.n}`, listo: lista => cumplirAdivinar(d.id, lista) });
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
@@ -702,6 +703,21 @@ function abrirTomarArriba(id) {
     const vistas = d.cartas.map((n, k) => `<span class="${d.elegibles.includes(k) ? '' : 'muted'}">${k + 1}. ${esc(n)}</span>`).join('<br>');
     pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, ops, {
       arriba: `<p class="chica" style="margin:0 0 10px">${d.cartas.length === 1 ? 'La de arriba de tu biblioteca' : 'Las de arriba de tu biblioteca, en orden'}:<br>${vistas}${d.resto === 'fondo' ? `<br>Las que no tomes van al fondo ${reglaHTML('401.4')}.` : d.resto === 'ex' ? `<br>Las que no dejes arriba se exilian ${reglaHTML('406.3')}.` : ''}</p>` });
+  }, { nueva: true });
+}
+/** Cascada: lanzar gratis la carta o no (cascada.js). */
+function abrirCascada(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  abrirHoja(`${esc(d0.fuente)}: Cascada`, cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    const c = cardByName(d.carta), otras = d.exiliadas.filter((n, i) => i !== d.exiliadas.lastIndexOf(d.carta));
+    pintarConOpciones(cuerpo, c, d.carta, [
+      { id: 'cLanzar', grupo: `Valor de maná ${c ? c.cmc || 0 : '?'}: menor que ${d.mv}`, titulo: `Lanzar ${esc(d.carta)} gratis`, pri: true,
+        sub: `Sin pagar su coste${c && /\{X\}/.test(c.mc || '') ? ' (su X vale 0)' : ''}; se lanza ahora aunque no sea tu momento (CR 608.2g)`, fn: () => cumplirCascada(id, true) },
+      { id: 'cNo', titulo: 'No lanzarla', sub: 'Va al fondo con las demás, en orden al azar (CR 702.85a)', fn: () => cumplirCascada(id, false) },
+    ], { arriba: `<p class="chica" style="margin:0 0 10px">Se exiliaron desde arriba: ${d.exiliadas.map(esc).join(', ')}.${otras.length ? ` ${otras.length === 1 ? 'La otra va' : 'Las otras van'} al fondo en orden al azar.` : ''} ${reglaHTML('702.85a')}</p>` });
   }, { nueva: true });
 }
 /** Twins of Discord: par o impar. */
@@ -1066,7 +1082,7 @@ function abrirZona(p, zona) {
     const esGratis = n => { const i = gr.findIndex(x => norm(x) === norm(n)); if (i < 0) return false; gr.splice(i, 1); return true; };
     cuerpo.innerHTML = `${gr.length ? `<p class="chica" style="margin:0 0 6px">Las marcadas «gratis» las puedes lanzar sin pagar su coste de maná hasta el fin del turno ${reglaHTML('118.9')}.</p>` : ''}
       <div class="busca-res">${lista.map((n, i) => { const g = esGratis(n); return `<div class="it ${g ? 'elegida' : ''}">${cartaHTML(cardByName(n), { nombre: n, attrs: `data-carta-nombre="${esc(n)}"` })}
-      <div class="nm">${esc(n)}${g ? ' · <b class="oro">gratis</b>' : ''}</div>${g ? `<div class="bt"><button class="btn pri" data-gratis="${esc(n)}">Lanzar gratis</button></div>` : ''}<div class="bt"><button class="btn sec" data-a="hand" data-i="${i}">A la mano</button><button class="btn sec" data-a="bf" data-i="${i}">Al campo</button></div></div>`; }).join('')}</div>`;
+      <div class="nm">${esc(n)}${g ? ' · <b class="oro">gratis</b>' : ''}${zona === 'ex' && estaBocaAbajo(p, n) ? ' · <span class="muted">boca abajo: vuelve a tu mano cuando la ficha deje el campo</span>' : ''}</div>${g ? `<div class="bt"><button class="btn pri" data-gratis="${esc(n)}">Lanzar gratis</button></div>` : ''}<div class="bt"><button class="btn sec" data-a="hand" data-i="${i}">A la mano</button><button class="btn sec" data-a="bf" data-i="${i}">Al campo</button></div></div>`; }).join('')}</div>`;
     cuerpo.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { hacer(() => moverDeZona(p, zona, +b.dataset.i, b.dataset.a), { cerrar: false }); repintarHoja(); });
     cuerpo.querySelectorAll('[data-gratis]').forEach(b => b.onclick = () => hacer(() => lanzarGratis(p, b.dataset.gratis)));
   }, { nueva: true });
