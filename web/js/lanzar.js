@@ -110,3 +110,39 @@ function manaPorContadores(q, efecto) {
   if (!m) return null;
   return m[1].toUpperCase().repeat(q ? contadoresDe(q)[contadorDe(m[2])] || 0 : 0);
 }
+
+/* ---------- ciclo desde la mano (paso 11: Ash Barrens y los Landscapes, CR 702.29) ---------- */
+/** «Cycling {G}{W}{U}» / «Basic landcycling {1}» → [{ clave, coste, efecto, tipo }] (tipo: '' o 'basic land', 'swamp'…). */
+function ciclosDe(card) {
+  if (!card) return [];
+  return paragraphs(card).map(t => t.trim().match(/^((?:([\w ]+?))?cycling) ((?:\{[^}]+\})+)(?:\s*\((.*)\))?/i)).filter(Boolean).map(m => {
+    const tipo = (m[2] || '').trim().toLowerCase();
+    const recordatorio = m[4] && m[4].match(/:\s*(.+?)\.?$/);
+    const efecto = recordatorio ? recordatorio[1] + '.' : tipo ? `Search your library for a ${tipo} card, reveal it, put it into your hand, then shuffle.` : 'Draw a card.';
+    return { clave: m[1].toLowerCase(), coste: m[3], efecto, tipo };
+  });
+}
+const textoCiclo = c => (c.tipo ? `ciclo de ${c.tipo === 'basic land' ? 'tierra básica' : c.tipo}` : 'ciclo');
+/** Activa el ciclo k de una carta de la mano: paga, la descarta (coste) y pone la habilidad en la pila. */
+function actCiclo(p, nombre, k = 0) {
+  const card = cardByName(nombre), c = ciclosDe(card)[k];
+  const titulo = `${pname(p)} activa el ${c ? textoCiclo(c) : 'ciclo'} de ${nombre}`;
+  if (!c) return push(titulo, 'err', [F('err', `${nombre} no tiene ciclo`, '702.29a')]);
+  const i = S.hand[p].findIndex(x => norm(x) === norm(nombre));
+  if (i < 0) return push(titulo, 'err', [F('err', `${nombre} no está en tu mano: el ciclo solo se activa desde la mano`, '702.29a')]);
+  const f = [];
+  if (!step().prio) f.push(F('err', `En "${step().n}" nadie recibe prioridad: no se puede activar`, step().r));
+  else if (S.priority !== p) f.push(F('warn', `${pname(p)} no tiene la prioridad`, '117.1b'));
+  const pay = canPay(c.coste, S.pool[p] || '');
+  if (pay === false) f.push(F('warn', `El maná declarado (${S.pool[p]}) no alcanza para ${c.coste}`, '602.2b'));
+  if (f.some(x => x.lvl === 'err')) return push(titulo, 'err', f);
+  S.hand[p].splice(i, 1);
+  S.gy[p].push(nombre);
+  f.push(F('ok', `Pagas ${c.coste} y descartas ${nombre}: es parte del coste, así que va al cementerio ahora`, c.tipo ? '702.29e' : '702.29a', 'Si contrarrestan la habilidad, la carta igual quedó descartada.'));
+  S.stack.push({ id: uid++, kind: 'ability', name: `${nombre} — ${textoCiclo(c)}`, card, ctrl: p, targets: '', effect: c.efecto });
+  f.push(F('note', c.tipo ? `Al resolverse buscas una carta ${c.tipo === 'basic land' ? 'de tierra básica' : c.tipo} y va a tu mano` : 'Al resolverse robas una carta', '602.2', 'Usa la pila: se puede responder.'));
+  S.priority = p; S.passes = 0;
+  const e = push(titulo, worst(f), f);
+  if (typeof pagarYAnotar === 'function') pagarYAnotar(p, c.coste, 0, e, card, 'habilidad');   // partida.js
+  return e;
+}

@@ -319,6 +319,16 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    - *Hecho el 06-12-2026* (`web/js/cascada.js`). De paso: una ficha pedida (Espíritu 2/2 incoloro) ya no se
      confunde con otra ficha de la base con el mismo nombre (Espíritu 1/1 blanco), y al lanzar algo durante una
      resolución ya no dice «conservas la prioridad». Mapa del mazo: 206 → 208 de 228.
+11. [x] **Ciclo** (aprobado el 23-12-2026 al decir «sí»). En tu mazo: Ash Barrens (ciclo de tierra básica {1}),
+   Tranquil Landscape (ciclo {G}{W}{U}) y Twisted Landscape (ciclo {B}{R}{G}).
+   - En la hoja de la carta en tu mano aparece «Ciclo …» además de «Jugar la tierra». Se puede en cualquier momento
+     en que tengas prioridad (es una habilidad activada, CR 702.29a); en Enderezar y Limpieza no.
+   - El coste es el maná y descartar la carta: se cobra de la reserva y la carta va al cementerio al activarlo,
+     no al resolverse (602.2b). La habilidad va a la pila y se puede responder.
+   - Al resolverse: ciclo → robas una carta; ciclo de tierra básica → buscas una tierra básica, la revelas, va a tu
+     mano y se baraja (702.29e), con la misma hoja de «buscar» que ya existe.
+   - El mapa del mazo cuenta Ciclo y sus variantes como «lo hace solo».
+   - *Hecho el 23-12-2026* (`web/js/lanzar.js`). Mapa del mazo: 208 → 211 de 228.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

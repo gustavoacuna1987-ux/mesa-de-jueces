@@ -1479,6 +1479,43 @@ prueba('Qué entiende: Ingenuity Engine (Cascada) y Ugin, the Ineffable (+1)', (
   igual(estados('Ugin, the Ineffable'), ['e:si', 'a:si', 'a:si']);
 });
 
+/* ---------- ciclo desde la mano (paso 11: lanzar.js, CR 702.29) ---------- */
+prueba('Ciclo (Tranquil Landscape): pagas {G}{W}{U}, la descartas al activarlo y al resolverse robas una', () => {
+  mesaConBiblioteca(['Wastes', 'Swamp']);
+  S.hand.you = ['Tranquil Landscape']; S.pool.you = 'GWU';
+  const e = actCiclo('you', 'Tranquil Landscape');
+  cierto(e.lvl !== 'err' && e.findings.some(x => x.rule === '702.29a'), e.findings.map(x => x.msg).join(' | '));
+  igual(S.hand.you, []); igual(S.gy.you, ['Tranquil Landscape']); igual(S.pool.you, '');
+  igual(S.stack[S.stack.length - 1].effect, 'Draw a card.');
+  S.passes = passesNeeded(); actResolve();
+  igual(S.hand.you, ['Wastes']);
+});
+prueba('Ciclo de tierra básica (Ash Barrens): buscas una tierra básica para tu mano (CR 702.29e)', () => {
+  mesaConBiblioteca(['Matter Reshaper', 'Swamp', 'Wastes']);
+  S.hand.you = ['Ash Barrens']; S.pool.you = 'C';
+  actCiclo('you', 'Ash Barrens');
+  igual(S.gy.you, ['Ash Barrens']);
+  S.passes = passesNeeded(); actResolve();
+  const d = S.pend.find(x => x.tipo === 'buscar');
+  cierto(d && d.destino === 'hand', JSON.stringify(S.pend));
+  igual(cumplirBusqueda(d.id, 'Matter Reshaper').lvl, 'err', 'no es tierra básica');
+  cumplirBusqueda(d.id, 'Swamp');
+  cierto(S.hand.you.includes('Swamp') && !S.lib.you.includes('Swamp'));
+});
+prueba('Ciclo: solo desde la mano y con prioridad (en Enderezar no)', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Twisted Landscape']; S.pool.you = 'BRG';
+  S.step = 0;
+  igual(actCiclo('you', 'Twisted Landscape').lvl, 'err');
+  igual(S.hand.you, ['Twisted Landscape'], 'no se descartó');
+  S.step = 3; S.hand.you = [];
+  igual(actCiclo('you', 'Twisted Landscape').lvl, 'err', 'no está en la mano');
+});
+prueba('Qué entiende: Ciclo y ciclo de tierra básica', () => {
+  igual(estados('Ash Barrens'), ['a:si', 'c:si']);
+  igual(estados('Tranquil Landscape'), ['a:si', 'a:si', 'c:si']);
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

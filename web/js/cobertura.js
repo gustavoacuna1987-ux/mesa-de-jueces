@@ -158,7 +158,8 @@ function coberturaCarta(card) {
       const piezas = /^enchant\b/i.test(par) ? [par.replace(/\.$/, '')] : par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/);
       for (const k of piezas) {
         const nk = nombreClave(k);
-        const estado = CLAVE_SI.includes(nk) ? 'si' : CLAVE_AVISA.includes(nk) ? 'parcial' : 'no';
+        const estado = CLAVE_SI.includes(nk) || /cycling$/.test(nk) ? 'si' :   // ciclo y sus variantes: lanzar.js (paso 11)
+           CLAVE_AVISA.includes(nk) ? 'parcial' : 'no';
         out.push({ tipo: 'clave', texto: k.trim(), estado, motivo: estado === 'parcial' ? 'Solo avisa al elegir objetivos' : estado === 'no' ? 'No la aplica solo' : '', enCampo: !CLAVE_FUERA_DEL_CAMPO.includes(nk) });
       }
       continue;

@@ -912,6 +912,9 @@ function abrirCartaMano(p, i) {
           fn: () => lanzarDesdeMano(p, n, { multikicker: k }) });
       }
     }
+    ciclosDe(c).forEach((cc, j) => ops.push({ id: 'ciclo' + j, grupo: j === 0 ? 'Desde la mano' : '', titulo: `${textoCiclo(cc).replace(/^c/, 'C')} ${manaHTML(cc.coste)}${quien}`,
+      sub: `Descartas la carta y ${cc.tipo ? `buscas una ${cc.tipo === 'basic land' ? 'tierra básica' : esc(cc.tipo)} para tu mano` : 'robas una'} (CR ${cc.tipo ? '702.29e' : '702.29a'})`,
+      v: probar(() => actCiclo(p, n, j)), fn: () => actCiclo(p, n, j) }));
     ops.push({ id: 'campo', grupo: 'Ajustes del tablero', titulo: 'Ponerla en el campo sin lanzarla', sub: 'Para efectos que la ponen en juego directamente', fn: () => moverDeMano(p, n, 'bf') });
     ops.push({ id: 'desc', titulo: 'Descartar', sub: 'Va al cementerio', fn: () => moverDeMano(p, n, 'gy') });
     ops.push({ id: 'exil', titulo: 'Exiliar', fn: () => moverDeMano(p, n, 'ex') });
