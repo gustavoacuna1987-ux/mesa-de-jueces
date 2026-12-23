@@ -484,7 +484,7 @@ function actResolve() {
       }
       if (abils.length) {
         f.push(F('ok', `Se copian ${abils.length} habilidad(es) tuya(s) que seguían en la pila`, '707.10', 'La copia de una habilidad tiene la misma fuente que la original (CR 707.10b).'));
-        const opt = abils.filter(a => a.optional).length;
+        const opt = abils.filter(a => a.optional && a.cost).length;   // «you may search…» sin coste no pide pagar nada
         if (opt) f.push(F('note', `${opt} de esas copias vuelven a ofrecer su coste opcional: se pagan al resolverse si te queda maná en la reserva`, '603.5', 'Cada copia es una habilidad independiente y pide su decisión por separado. Si no quieres pagar alguna, tócala en la pila y elige «No pagar».'));
       } else f.push(F('note', 'No quedaban otras habilidades tuyas en la pila que copiar', '707.10'));
     }

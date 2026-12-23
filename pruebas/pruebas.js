@@ -1828,6 +1828,50 @@ prueba('Aetheric Amplifier: dobla los contadores de los jugadores; con 10 de ven
   mesaNueva(); igual(contJug('you'), {}, 'mesa nueva: sin contadores');
 });
 
+/* ---------- Conduit of Ruin copiado por Ulalek: solo una carta queda arriba (CR 701.24a) ---------- */
+prueba('Conduit of Ruin + Ulalek: la copia deja su carta arriba; la búsqueda original baraja, la mezcla y lo avisa', () => {
+  mesaConBiblioteca(['Wastes', 'Island', 'Ulamog, the Ceaseless Hunger', 'Forest', 'Kozilek, Butcher of Truth', 'Plains']);
+  agregarAlCampo('you', 'Ulalek, Fused Atrocity');
+  S.hand.you = ['Conduit of Ruin']; S.pool.you = 'CCCCCCCCC';
+  lanzarDesdeMano('you', 'Conduit of Ruin');
+  const ul = S.stack.find(o => /Ulalek/.test(o.name));
+  moverEnPila(ul.id, 1);   // Ulalek arriba: copia el hechizo y el disparo de Conduit
+  S.passes = passesNeeded(); const r1 = actResolve();
+  cierto(!r1.findings.some(x => /coste opcional/.test(x.msg)), 'el disparo de Conduit no tiene coste que pagar');
+  S.passes = passesNeeded(); actResolve();   // la copia del disparo
+  cumplirBusqueda(S.pend.find(d => d.tipo === 'buscar').id, 'Ulamog, the Ceaseless Hunger');
+  igual(S.lib.you[0], 'Ulamog, the Ceaseless Hunger'); igual(arribaConocida('you'), 'Ulamog, the Ceaseless Hunger');
+  S.passes = passesNeeded(); actResolve();   // la copia del hechizo
+  S.passes = passesNeeded(); actResolve();   // el disparo original
+  const e = cumplirBusqueda(S.pend.find(d => d.tipo === 'buscar').id, 'Kozilek, Butcher of Truth');
+  igual(S.lib.you[0], 'Kozilek, Butcher of Truth');
+  cierto(e.findings.some(x => x.rule === '701.24a' && /Ulamog/.test(x.msg)), e.findings.map(x => x.msg).join(' | '));
+});
+prueba('Conduit of Ruin + Ulalek: si la segunda vez no buscas, la primera carta se queda arriba (CR 603.5)', () => {
+  mesaConBiblioteca(['Wastes', 'Ulamog, the Ceaseless Hunger', 'Kozilek, Butcher of Truth', 'Plains']);
+  agregarAlCampo('you', 'Ulalek, Fused Atrocity');
+  S.hand.you = ['Conduit of Ruin']; S.pool.you = 'CCCCCCCCC';
+  lanzarDesdeMano('you', 'Conduit of Ruin');
+  moverEnPila(S.stack.find(o => /Ulalek/.test(o.name)).id, 1);
+  S.passes = passesNeeded(); actResolve();
+  S.passes = passesNeeded(); actResolve();
+  cumplirBusqueda(S.pend.find(d => d.tipo === 'buscar').id, 'Ulamog, the Ceaseless Hunger');
+  S.passes = passesNeeded(); actResolve(); S.passes = passesNeeded(); actResolve();
+  cumplirBusqueda(S.pend.find(d => d.tipo === 'buscar').id, null);
+  igual(S.lib.you[0], 'Ulamog, the Ceaseless Hunger');
+});
+prueba("Ugin's Labyrinth sin carta de 7+ en la mano: el disparo no exilia nada y da {C}", () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ["Ugin's Labyrinth", 'Matter Reshaper'];
+  lanzarDesdeMano('you', "Ugin's Labyrinth");
+  igual(S.stack.length, 1, 'el disparo de impronta va a la pila');
+  S.passes = passesNeeded(); const r = actResolve();
+  cierto(r.findings.some(x => /no se exilia nada/.test(x.msg)), r.findings.map(x => x.msg).join(' | '));
+  const q = S.bf.you.find(x => x.name === "Ugin's Labyrinth");
+  activarHabilidad('you', q.id, habilidadesDePerm(q)[0]);
+  igual(S.pool.you, 'C'); igual(S.hand.you, ['Matter Reshaper']);
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

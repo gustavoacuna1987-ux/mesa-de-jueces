@@ -386,6 +386,10 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
      jugador pierde (CR 704.5c).
    - *Hecho el 23-12-2026*. De paso se corrigió que el texto de ayuda de la protección («can't be blocked… by anything
      black») hacía que la criatura pareciera imbloqueable. Mapa del mazo: 224 → 228 de 228.
+   - *Revisión del 23-12-2026, tras jugar*: Conduit of Ruin copiado por Ulalek funcionaba según las reglas (la última
+     búsqueda baraja y se pierde la carta que dejó la primera, CR 701.24a), pero no lo avisaba. Ahora la hoja de la
+     segunda búsqueda lo dice y ofrece «No buscar» para conservarla. Ugin's Labyrinth sin carta de 7+ también estaba
+     bien; su opción de maná ahora dice que sin carta exiliada da {C}.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

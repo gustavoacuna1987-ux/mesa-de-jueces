@@ -196,11 +196,20 @@ function decidirArriba(p, lista, como = 'mirar') {
   return push(titulo, 'ok', f);
 }
 /** Busca una carta (posición en la biblioteca), la lleva a destino y baraja el resto (CR 701.23a, 701.24b). */
+/** La carta que una búsqueda dejó arriba de la biblioteca de p, si sigue ahí (Conduit of Ruin y sus copias). */
+const arribaConocida = p => { const a = S.arribaConocida && S.arribaConocida[p]; return a && S.lib[p] && S.lib[p][0] === a ? a : null; };
+/** Aviso: al barajar se pierde la carta que se había dejado arriba (CR 701.24a). */
+function avisoArribaSeMezcla(p, salvo = null) {
+  const a = arribaConocida(p);
+  if (S.arribaConocida) delete S.arribaConocida[p];
+  return a && a !== salvo ? [F('note', `${a}, que habías dejado arriba, se mezcla con el resto al barajar`, '701.24a', 'Barajar deja todas las cartas en un orden al azar, también la que estaba arriba.')] : [];
+}
 function buscarEnBiblioteca(p, idx, destino = 'hand', { barajar = true } = {}) {
   const nombre = S.lib[p][idx];
   if (nombre == null) return push('Buscar en la biblioteca', 'err', [F('err', 'Esa carta ya no está en la biblioteca', '701.23a')]);
+  const mezcla = barajar ? avisoArribaSeMezcla(p, idx === 0 ? nombre : null) : [];
   S.lib[p].splice(idx, 1);
-  const f = [F('ok', `${quien(p, 'Buscas', 'busca')} ${nombre}`, '701.23a', 'Al buscar se miran todas las cartas de la biblioteca.')];
+  const f = [F('ok', `${quien(p, 'Buscas', 'busca')} ${nombre}`, '701.23a', 'Al buscar se miran todas las cartas de la biblioteca.'), ...mezcla];
   let q = null;
   if (destino === 'bf' || destino === 'bfg') {
     q = agregarAlCampo(p, nombre, { sick: true });
@@ -208,14 +217,15 @@ function buscarEnBiblioteca(p, idx, destino = 'hand', { barajar = true } = {}) {
     f.push(F('ok', `${nombre} entra al campo${destino === 'bfg' ? ' girada' : ''}`, '400.7'));
   } else if (destino !== 'arriba') S[destino][p].push(nombre);
   if (barajar) { barajarLista(S.lib[p]); f.push(F('ok', 'Barajas el resto de la biblioteca', '701.24b', 'La carta encontrada no entra en el barajado.')); }
-  if (destino === 'arriba') { S.lib[p].unshift(nombre); f.push(F('ok', `${nombre} queda arriba de la biblioteca`, '701.24b')); }
+  if (destino === 'arriba') { S.lib[p].unshift(nombre); (S.arribaConocida = S.arribaConocida || {})[p] = nombre; f.push(F('ok', `${nombre} queda arriba de la biblioteca`, '701.24b')); }
   const e = push(`${quien(p, 'Buscas', 'busca')} ${nombre} → ${{ hand: 'mano', bf: 'campo', bfg: 'campo (girada)', gy: 'cementerio', ex: 'exilio', arriba: 'arriba' }[destino]}`, 'ok', f);
   if (q) fireTriggers({ type: 'etb', perm: q, ctrl: p }, null);
   return e;
 }
 function barajarBiblioteca(p) {
+  const mezcla = avisoArribaSeMezcla(p);
   barajarLista(S.lib[p]);
-  return push(`${quien(p, 'Barajas', 'baraja')} la biblioteca`, 'ok', [F('ok', 'Las cartas quedan en un orden al azar', '701.24a')]);
+  return push(`${quien(p, 'Barajas', 'baraja')} la biblioteca`, 'ok', [F('ok', 'Las cartas quedan en un orden al azar', '701.24a'), ...mezcla]);
 }
 /** Pone las N de arriba directamente en una zona (moler, exiliar desde arriba, revelar y poner en la mano). */
 function arribaA(p, n, destino) {

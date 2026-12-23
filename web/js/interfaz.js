@@ -980,9 +980,10 @@ function abrirBusquedaPend(id) {
     const ops = candidatosBusqueda(d).map((x, j) => ({ id: 'bs' + j, grupo: j === 0 ? `Cartas ${esc(filtroEnEspanol(d.filtro))}${d.min ? ` de valor ${d.min}+` : ''} de tu biblioteca` : '', titulo: `${esc(x.n)}${x.k > 1 ? ` <span class="muted">×${x.k}</span>` : ''}`, pri: j === 0,
       sub: d.destino === 'arriba' ? 'Se baraja la biblioteca y esta queda arriba' : `Va ${destino} y se baraja el resto`, fn: () => cumplirBusqueda(id, x.n) }));
     ops.push({ id: 'bsNo', grupo: ops.length ? '' : 'No hay ninguna en la biblioteca', titulo: 'No encontré nada', sub: 'Se baraja igual (CR 701.23b)', fn: () => cumplirBusqueda(id, '') });
-    if (d.puedes) ops.push({ id: 'bsSin', titulo: 'No buscar', sub: 'Es un «puedes» (CR 603.5): sin buscar tampoco se baraja', fn: () => cumplirBusqueda(id, null) });
+    const yaArriba = arribaConocida(d.p);   // partida.js
+    if (d.puedes) ops.push({ id: 'bsSin', titulo: yaArriba ? `No buscar: ${esc(yaArriba)} se queda arriba` : 'No buscar', sub: 'Es un «puedes» (CR 603.5): sin buscar tampoco se baraja', pri: !!yaArriba && !ops.length, fn: () => cumplirBusqueda(id, null) });
     pintarConOpciones(cuerpo, fuente, d.fuente, ops, {
-      arriba: `<p class="chica" style="margin:0 0 10px">Se resolvió su habilidad: buscas una carta ${esc(filtroEnEspanol(d.filtro))} y va ${destino} ${reglaHTML('701.23a')}.</p>`,
+      arriba: `<p class="chica" style="margin:0 0 10px">Se resolvió su habilidad: buscas una carta ${esc(filtroEnEspanol(d.filtro))} y va ${destino} ${reglaHTML('701.23a')}.</p>${yaArriba ? `<p class="aviso-borde chica" style="margin:0 0 10px"><b>Ojo:</b> arriba de tu biblioteca está ${esc(yaArriba)}, que dejó una búsqueda anterior. Si buscas, se baraja y ${esc(yaArriba)} se mezcla con el resto ${reglaHTML('701.24a')}. Solo una de las dos puede quedar arriba: la de la última búsqueda.${d.puedes ? ' Para conservarla, elige «No buscar».' : ''}</p>` : ''}`,
     });
   }, { nueva: true });
 }
@@ -1134,6 +1135,7 @@ function abrirPermanente(ids) {
       ops.push({ id: 'h' + k, grupo, titulo: `${h.tipo === 'mana' ? 'Maná: ' : h.tipo === 'loyalty' ? 'Lealtad: ' : 'Activar: '}${corto}`,
         v, fn: () => activarHabilidad(p, libreDe().id, h),
         sub: conImp ? `Con ${esc(libreDe().imprint)} exiliada agrega ${manaHTML('{' + conImp.split('').join('}{') + '}')} (CR 607.2a)` :
+          h.tipo === 'mana' && RE_MANA_IMPRONTA.test(h.efecto) ? `Sin carta exiliada agrega ${manaHTML('{C}')}. Solo exilia una al entrar (CR 607.2a)` :
           h.tipo === 'mana' && manaPorContadores(libreDe(), h.efecto) != null ? (manaPorContadores(libreDe(), h.efecto) ? `Agrega ${manaHTML('{' + manaPorContadores(libreDe(), h.efecto).split('').join('}{') + '}')}: uno por cada contador` : 'Sin contadores: no agrega nada') : subLealtad || subCond || (h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '') });
       const enderezados = vivos.filter(x => !x.tapped);
       if (h.tipo === 'mana' && h.gira && enderezados.length > 1 && (manaQueAgrega(h.efecto) || opsMana.length === 1 || RE_MANA_POR_CONTADOR.test(h.efecto.trim())) && !manaDelCoste(h.coste))
