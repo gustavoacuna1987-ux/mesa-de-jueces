@@ -72,12 +72,12 @@ function momentoDe(cond) {
 }
 
 /* ---------- habilidades estáticas y palabras clave ---------- */
-const CLAVE_SI = ['evoke', 'devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash', 'equip', 'enchant',
+const CLAVE_SI = ['ward', 'evoke', 'devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash', 'equip', 'enchant',
   'annihilator', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'indestructible',   // paso 4: combate.js
   'kicker',   // paso 5: lanzar.js
   'multikicker',   // paso 8: lanzar.js
   'cascade'];   // paso 10: cascada.js
-const CLAVE_AVISA = ['hexproof', 'shroud', 'ward', 'protection'];
+const CLAVE_AVISA = ['hexproof', 'shroud', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
 const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];
 /* PALABRAS_CLAVE y esLineaClave viven en caracteristicas.js (se cargan antes). */

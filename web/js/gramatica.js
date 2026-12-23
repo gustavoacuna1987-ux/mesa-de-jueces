@@ -160,7 +160,7 @@ function candidatosObjetivo(o, spec) {
   if (F0.zona === 'pila') return S.stack.filter(x => x !== o && x.kind === 'spell' && x.card && (!F0.quien || (F0.quien === 'rival') === (x.ctrl !== ctrl))
     && cumpleFiltroCarta(x.card, { ...F0, alternativas: F0.alternativas.map(ws => ws.filter(w => w !== 'spell')) })).map(x => ({ zona: 'pila', id: x.id, nombre: x.name }));
   return [...S.bf.you, ...S.bf.opp].filter(q => q.id !== o.srcPerm || !/\bother\b/i.test(F0.texto)).filter(q => cumpleFiltroPerm(q, F0, ctrl) && !noSePuedeApuntar(q, ctrl))
-    .map(q => ({ zona: 'bf', id: q.id, nombre: q.name, aviso: tieneClave(q, 'ward') ? 'tiene custodia (ward): paga su coste o se contrarresta' : tieneClave(q, 'protection') ? 'tiene protección: revisa de qué' : '' }));
+    .map(q => ({ zona: 'bf', id: q.id, nombre: q.name, aviso: tieneClave(q, 'ward') && q.ctrl !== ctrl ? 'tiene custodia: se dispara y pide pagar su coste' : tieneClave(q, 'protection') ? 'tiene protección: revisa de qué' : '' }));
 }
 /** ¿Sigue siendo legal el objetivo elegido? (CR 608.2b) */
 function objetivoSigueLegal(o, spec, x) {
@@ -185,10 +185,11 @@ function elegirObjetivos(stackId, porSpec) {
       return push(`${o.name}: objetivos`, 'err', [F('err', `Para «${sp.texto}» hay que elegir ${sp.hasta ? 'hasta ' : ''}${sp.n}`, '601.2c')]);
     for (const x of elegidos) if (!objetivoSigueLegal(o, sp, x)) return push(`${o.name}: objetivos`, 'err', [F('err', `${x.nombre} no es un objetivo legal`, '115.4')]);
     f.push(F('ok', elegidos.length ? `Objetivo: ${elegidos.map(x => x.nombre).join(' y ')}` : `Sin objetivo para «${sp.texto}» (dice «hasta»)`, REGLA_OBJETIVO[o.kind] || '601.2c'));
-    elegidos.filter(x => candidatosObjetivo(o, sp).find(c => c.id === x.id && c.aviso)).forEach(x => f.push(F('warn', `${x.nombre} ${candidatosObjetivo(o, sp).find(c => c.id === x.id).aviso}`, '702.21a')));
+    elegidos.filter(x => candidatosObjetivo(o, sp).find(c => c.id === x.id && c.aviso && !/custodia/.test(c.aviso))).forEach(x => f.push(F('warn', `${x.nombre} ${candidatosObjetivo(o, sp).find(c => c.id === x.id).aviso}`, '702.21a')));
   }
   o.objetivos = porSpec.map(l => (l || []).map(x => ({ ...x })));
   o.targets = o.objetivos.flat().map(x => x.nombre).join(', ');
+  if (typeof dispararCustodia === 'function') f.push(...dispararCustodia(o, o.objetivos.flat().filter(x => x.zona === 'bf').map(x => x.id)));   // custodia.js (CR 702.21a)
   f.push(F('note', 'Los objetivos se eligen al poner el objeto en la pila y se revisan al resolverse', '608.2b', 'Si un objetivo deja de ser legal antes, esa parte no hace nada.'));
   return push(`${o.name.split(' — ')[0]}: objetivos elegidos`, 'ok', f);
 }
@@ -346,6 +347,7 @@ function cumplirPagaOno(id, pago) {
   const d = (S.pend || []).find(x => x.id === id);
   if (!d) return push('Contrarrestar', 'err', [F('err', 'Esa decisión ya se resolvió', '701.6a')]);
   quitarPend(id);
+  if (pago && d.custodia && typeof pagarCustodia === 'function') return pagarCustodia(d);   // custodia.js
   if (pago) return push(`${d.nombre}: su controlador paga ${d.coste}`, 'ok', [F('ok', 'Pagó: el hechizo no se contrarresta', '701.6a', 'Anota el maná que gastó en su reserva.')]);
   return quitarDeLaPila(d.stackId) || push(`${d.nombre} ya no está en la pila`, 'note', [F('note', 'No hay nada que contrarrestar', '608.2b')]);
 }

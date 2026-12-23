@@ -1614,9 +1614,79 @@ prueba('Si el que exilia eres tú, sale de verdad de tu biblioteca', () => {
   igual(S.ex.you, ['Wastes', 'Swamp', 'Forest']); igual(S.lib.you, ['Island', 'Mountain']);
   cierto(f[0].rule === '107.1a');
 });
-prueba('Qué entiende: los dos Ulamog (Custodia sigue a medias)', () => {
-  igual(estados('Ulamog, the Defiler'), ['d:si', 'c:parcial', 'e:si', 'e:si']);
+prueba('Qué entiende: los dos Ulamog', () => {
+  igual(estados('Ulamog, the Defiler'), ['d:si', 'c:si', 'e:si', 'e:si']);   // la custodia, desde el paso 14
   igual(estados('Ulamog, the Ceaseless Hunger'), ['d:si', 'c:si', 'd:si']);
+});
+
+/* ---------- paso 14: Custodia (Ward, custodia.js, CR 702.21a) ---------- */
+/** Un jugador lanza Swords to Plowshares apuntando a q; devuelve el hechizo en la pila. */
+function apuntarCon(p, q) {
+  S.hand[p] = ['Swords to Plowshares']; S.priority = p;
+  actCast(p, 'Swords to Plowshares');   // actCast no cobra: la reserva queda como estaba
+  const sp = S.stack.find(o => o.name === 'Swords to Plowshares');
+  elegirObjetivos(sp.id, [[candidatosObjetivo(sp, objetivosPedidos(sp)[0]).find(c => c.id === q.id)]]);
+  return sp;
+}
+prueba('Custodia (Sire of Seven Deaths): un rival la apunta, se dispara encima; si paga 7 vidas sigue, si no se contrarresta', () => {
+  mesaConBiblioteca(['Wastes']);
+  const sire = agregarAlCampo('you', 'Sire of Seven Deaths');
+  const sp = apuntarCon('opp', sire);
+  const top = S.stack[S.stack.length - 1];
+  cierto(top.custodia && top.ctrl === 'you', S.stack.map(o => o.name).join());
+  S.passes = passesNeeded(); actResolve();
+  const d = S.pend.find(x => x.tipo === 'pagaOno' && x.custodia);
+  cierto(d && d.quien === 'opp' && d.stackId === sp.id);
+  cumplirPagaOno(d.id, true);
+  igual(S.life.opp, 33); cierto(S.stack.some(o => o.id === sp.id), 'sigue en la pila');
+  mesaConBiblioteca(['Wastes']);
+  const s2 = agregarAlCampo('you', 'Sire of Seven Deaths'), sp2 = apuntarCon('opp', s2);
+  S.passes = passesNeeded(); actResolve();
+  cumplirPagaOno(S.pend[0].id, false);
+  cierto(!S.stack.some(o => o.id === sp2.id) && S.gy.opp.includes('Swords to Plowshares'), 'contrarrestado');
+});
+prueba('Custodia {2} (Roaming Throne): pagar descuenta el maná de su reserva', () => {
+  mesaConBiblioteca(['Wastes']);
+  const rt = agregarAlCampo('you', 'Roaming Throne');
+  S.pool.opp = 'CC';
+  apuntarCon('opp', rt);
+  S.passes = passesNeeded(); actResolve();
+  cumplirPagaOno(S.pend[0].id, true);
+  igual(S.pool.opp, '');
+});
+prueba('Custodia de Ulamog, the Defiler: sacrificar dos; con un solo permanente no puede pagar (CR 118.3)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const u = agregarAlCampo('you', 'Ulamog, the Defiler');
+  agregarAlCampo('opp', 'Wastes');
+  const sp = apuntarCon('opp', u);
+  S.passes = passesNeeded(); actResolve();
+  const e = cumplirPagaOno(S.pend[0].id, true);
+  cierto(e.findings.some(x => x.rule === '118.3') && !S.stack.some(o => o.id === sp.id), e.findings.map(x => x.msg).join(' | '));
+  mesaConBiblioteca(['Wastes']);
+  const u2 = agregarAlCampo('you', 'Ulamog, the Defiler');
+  ['Wastes', 'Island', 'Swamp'].forEach(n => agregarAlCampo('opp', n));
+  const sp2 = apuntarCon('opp', u2);
+  S.passes = passesNeeded(); actResolve();
+  cumplirPagaOno(S.pend[0].id, true);
+  const d = S.pend.find(x => x.tipo === 'sacrificar');
+  cierto(d && d.motivo === 'custodia' && d.p === 'opp' && d.n === 2);
+  cumplirSacrificar(d.id, S.bf.opp.slice(0, 2).map(q => q.id));
+  igual(S.bf.opp.map(q => q.name), ['Swamp']); cierto(S.stack.some(o => o.id === sp2.id));
+});
+prueba('Custodia: no se dispara si la apunta su propio controlador; sí si tú apuntas a la de un rival', () => {
+  mesaConBiblioteca(['Wastes']);
+  const sire = agregarAlCampo('you', 'Sire of Seven Deaths');
+  apuntarCon('you', sire);
+  cierto(!S.stack.some(o => o.custodia), 'la tuya, apuntada por ti');
+  mesaConBiblioteca(['Wastes']);
+  const suya = agregarAlCampo('opp', 'Sire of Seven Deaths');
+  apuntarCon('you', suya);
+  const top = S.stack[S.stack.length - 1];
+  cierto(top.custodia && top.ctrl === 'opp' && top.custodia.de === 'you');
+});
+prueba('Qué entiende: Custodia en las tres cartas', () => {
+  for (const n of ['Sire of Seven Deaths', 'Roaming Throne', 'Ulamog, the Defiler'])
+    cierto(estados(n).every(x => x.endsWith(':si')), n + ': ' + estados(n).join(' '));
 });
 
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */

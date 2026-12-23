@@ -64,6 +64,7 @@ function effectSource(obj) {
 function applyEffects(obj) {
   if (obj.cascadaMV != null && typeof resolverCascada === 'function') return resolverCascada(obj);   // cascada.js
   if (obj.devolverExiliada && typeof resolverDevolverExiliada === 'function') return resolverDevolverExiliada(obj);
+  if (obj.custodia && typeof resolverCustodia === 'function') return resolverCustodia(obj);   // custodia.js (CR 702.21a)
   if (obj.evocar && typeof resolverEvocar === 'function') return resolverEvocar(obj);   // lanzar.js (CR 702.74a)
   if (typeof resolverExilioBocaAbajo === 'function') { const fx = resolverExilioBocaAbajo(obj); if (fx) return fx; }   // +1 de Ugin, the Ineffable
   if (typeof resolverExilioRival === 'function') { const fx = resolverExilioRival(obj); if (fx) return fx; }   // los dos Ulamog (cascada.js)

@@ -351,6 +351,16 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    - Custodia (Ward) sigue a medias: es otro paso (también la tienen Roaming Throne y Sire of Seven Deaths).
    - *Hecho el 23-12-2026* (`web/js/cascada.js`). De paso: los disparos reconocen el nombre corto de una carta
      («Whenever Ulamog attacks», CR 201.5c); antes el de Ulamog, the Ceaseless Hunger no se disparaba. Mapa: 215 → 219 de 228.
+14. [x] **Custodia (Ward)** (aprobado el 23-12-2026: «sí, sigue con Ward»). En tu mazo: Ulamog, the Defiler
+   (sacrificar dos permanentes), Roaming Throne ({2}) y Sire of Seven Deaths (pagar 7 vidas).
+   - Cuando un hechizo o habilidad de un oponente elige como objetivo un permanente con custodia, se dispara la
+     custodia encima en la pila (CR 702.21a). Sirve en los dos sentidos: también si tú apuntas a algo de un rival.
+   - Al resolverse, una hoja pregunta si quien controla eso pagó. Si no pagó, se contrarresta (701.6a/b). Si pagó,
+     Playmat cobra lo que pueda: el maná de su reserva, las vidas, o abre la hoja para elegir los permanentes a
+     sacrificar. Si no tiene permanentes suficientes, no puede pagar y se contrarresta (118.3).
+   - Solo cuenta cuando el objetivo se elige con la hoja de objetivos de Playmat (o al activar una habilidad con
+     objetivo); si el objetivo se escribe a mano, sigue siendo un aviso.
+   - *Hecho el 23-12-2026* (archivo nuevo `web/js/custodia.js`). Mapa del mazo: 219 → 222 de 228.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

@@ -91,7 +91,7 @@ function cumplirSacrificar(id, ids) {
   const deben = Math.min(d.n, S.bf[d.p].length);
   if (elegidos.length !== deben) return push('Sacrificar', 'err', [F('err', `Hay que elegir ${deben}`, '701.21a')]);
   quitarPend(id);
-  const e = push(`${pname(d.p)} sacrifica ${elegidos.map(q => q.name).join(', ')}`, 'ok', [F('ok', `Por el aniquilador de ${d.fuente}`, '702.86a')]);
+  const e = push(`${pname(d.p)} sacrifica ${elegidos.map(q => q.name).join(', ')}`, 'ok', [d.motivo === 'custodia' ? F('ok', `Para pagar la custodia de ${d.fuente}`, '702.21a') : F('ok', `Por el aniquilador de ${d.fuente}`, '702.86a')]);
   elegidos.forEach(q => moverPermanente(q.id, 'gy'));
   return e;
 }

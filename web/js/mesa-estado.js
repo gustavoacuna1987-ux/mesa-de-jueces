@@ -183,7 +183,7 @@ function activarHabilidad(p, id, h, eleccion = null) {
   const top = S.stack[S.stack.length - 1];
   if (top && top.kind === 'ability') { top.effect = typeof efectoSinCondiciones === 'function' ? efectoSinCondiciones(h.efecto) : h.efecto;
     if (h.tipo === 'loyalty') top.lealtad = true;
-    if (h.objetivoId) { top.objetivoId = h.objetivoId; const t = buscarPerm(h.objetivoId); if (t) top.targets = t.name; } top.card = top.card || (q && q.card); if (q) top.srcPerm = q.id; }
+    if (h.objetivoId) { top.objetivoId = h.objetivoId; const t = buscarPerm(h.objetivoId); if (t) top.targets = t.name; if (typeof dispararCustodia === 'function') e.findings.push(...dispararCustodia(top, [h.objetivoId])); } top.card = top.card || (q && q.card); if (q) top.srcPerm = q.id; }
   return e;
 }
 

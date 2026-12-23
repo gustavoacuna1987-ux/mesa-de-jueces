@@ -245,7 +245,6 @@ function actCast(p, name, opts = {}) {
       for (const q of S.bf[OPP(p)]) {
         if (tieneClave(q, 'hexproof')) shields.push([q.name, 'Antimaleficio', '702.11b']);
         else if (tieneClave(q, 'shroud')) shields.push([q.name, 'Manto', '702.18b']);
-        else if (tieneClave(q, 'ward')) shields.push([q.name, 'Custodia (Ward)', '702.21b']);
         else if (tieneClave(q, 'protection')) shields.push([q.name, 'Protección', '702.16b']);
       }
       for (const [n, k, r] of shields) f.push(F('warn', `${n} tiene ${k}: revisa si es un objetivo legal`, r, 'Un hechizo con todos sus objetivos ilegales no se resuelve (CR 608.2b).'));

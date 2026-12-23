@@ -414,7 +414,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
-  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? `¿pagó ${esc(d.coste)}?` : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : d.tipo === 'tomarArriba' ? 'mirar las de arriba' : d.tipo === 'cascada' ? `¿lanzas ${esc(d.carta)}?` : d.tipo === 'exilioRival' ? `${esc(pname(d.def))} exilia de su biblioteca` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? (d.custodia ? `custodia: ¿${esc(pname(d.quien))} paga?` : `¿pagó ${esc(d.coste)}?`) : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : d.tipo === 'tomarArriba' ? 'mirar las de arriba' : d.tipo === 'cascada' ? `¿lanzas ${esc(d.carta)}?` : d.tipo === 'exilioRival' ? `${esc(pname(d.def))} exilia de su biblioteca` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -660,9 +660,18 @@ function abrirObjetivos(stackId) {
 function abrirPagaOno(id) {
   const d0 = (S.pend || []).find(x => x.id === id);
   if (!d0) return;
-  abrirHoja(`${esc(d0.fuente)}: ¿pagó ${esc(d0.coste)}?`, cuerpo => {
+  abrirHoja(d0.custodia ? `${esc(d0.fuente)}: custodia` : `${esc(d0.fuente)}: ¿pagó ${esc(d0.coste)}?`, cuerpo => {
     const d = (S.pend || []).find(x => x.id === id);
     if (!d) return cerrarHoja();
+    if (d.custodia) {   // custodia.js (CR 702.21a)
+      const cobra = /^pay \d+ life$/i.test(d.costeEn || '') ? 'Playmat le descuenta las vidas' : /^sacrifice/i.test(d.costeEn || '') ? 'Luego eliges qué sacrifica' : /^(\{[^}]+\})+$/.test(d.costeEn || '') ? 'Se descuenta de su reserva de maná' : 'Cóbralo en la mesa';
+      const esHechizo = (S.stack.find(x => x.id === d.stackId) || {}).kind === 'spell';
+      pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, [
+        { id: 'pSi', grupo: `¿${esc(pname(d.quien))} paga para que ${esc(d.nombre)} no se contrarreste?`, titulo: esc(botonPagaCustodia(d.costeEn)).replace(/(\{[^}]+\})+/g, m => manaHTML(m)), sub: `${cobra}; ${esHechizo ? 'el hechizo' : 'la habilidad'} sigue en la pila`, fn: () => cumplirPagaOno(id, true) },
+        { id: 'pNo', titulo: 'No paga', pri: true, sub: `Se contrarresta${esHechizo ? ' y va al cementerio' : ''} (CR 702.21a)`, fn: () => cumplirPagaOno(id, false) },
+      ], { arriba: `<p class="chica" style="margin:0 0 10px">${esc(d.fuente)} tiene custodia: lo que la apunta se contrarresta salvo que su controlador pague ${reglaHTML('702.21a')}.</p>` });
+      return;
+    }
     pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, [
       { id: 'pSi', grupo: `¿Quien controla ${esc(d.nombre)} pagó ${esc(d.coste)}?`, titulo: 'Sí, pagó', sub: 'El hechizo sigue en la pila', fn: () => cumplirPagaOno(id, true) },
       { id: 'pNo', titulo: 'No pagó', pri: true, sub: 'Se contrarresta y va al cementerio (CR 701.6a)', fn: () => cumplirPagaOno(id, false) },
@@ -676,7 +685,7 @@ function abrirSacrificar(id) {
   const d0 = (S.pend || []).find(x => x.id === id);
   if (!d0) return;
   const elegidos = new Set();
-  abrirHoja(`${esc(d0.fuente)}: aniquilador ${d0.n}`, cuerpo => {
+  abrirHoja(d0.motivo === 'custodia' ? `${esc(d0.fuente)}: sacrifica ${d0.n} por la custodia` : `${esc(d0.fuente)}: aniquilador ${d0.n}`, cuerpo => {
     const d = (S.pend || []).find(x => x.id === id);
     if (!d) return cerrarHoja();
     const suyos = S.bf[d.p] || [], deben = Math.min(d.n, suyos.length);
