@@ -371,6 +371,21 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
      y devuelve a la mano de su dueño cada permanente que no sea tierra y que no controles. Cada copia en el
      cementerio se dispara por separado.
    - *Hecho el 23-12-2026* (archivo nuevo `web/js/cementerio.js`). Mapa del mazo: 222 → 224 de 228.
+16. [x] **Las cuatro últimas** (aprobado el 23-12-2026: «sí, sigue»).
+   - Cascading Cataracts: «{5}, {T}: agrega cinco manás en cualquier combinación de colores». Al activarla se abre
+     una hoja con los cinco colores (− y +); se agrega cuando suman cinco. El incoloro no es un color (CR 106.1a).
+   - Twins of Discord: tus otras criaturas incoloras tienen sed de sangre 2. Playmat anota el daño que recibe cada
+     jugador en el turno (combate, efectos, tierras que hacen daño). Si un rival recibió daño, la criatura entra con
+     dos contadores +1/+1 por cada copia de Twins (CR 702.54a y c). Si no hay daño anotado, lo dice, por si el daño
+     se anotó a mano. Sirve también para cartas con «Bloodthirst N» impreso.
+   - Emrakul, the Promised End: la protección se lee completa («protection from instants», de colores, de tipos o
+     de todo). No puede ser objetivo de hechizos ni habilidades con esa cualidad (no aparece en la lista), no puede
+     ser bloqueada por criaturas con esa cualidad y se previene el daño de combate de esas fuentes (CR 702.16).
+   - Aetheric Amplifier: Playmat lleva los contadores de los jugadores (veneno, energía, experiencia). Se ven junto al
+     nombre del jugador y se cambian tocando el nombre. El segundo modo los dobla (CR 701.10e). Con 10 de veneno, ese
+     jugador pierde (CR 704.5c).
+   - *Hecho el 23-12-2026*. De paso se corrigió que el texto de ayuda de la protección («can't be blocked… by anything
+     black») hacía que la criatura pareciera imbloqueable. Mapa del mazo: 224 → 228 de 228.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

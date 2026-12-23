@@ -233,6 +233,9 @@ const identidadCmd = p => { const c = cardByName(S.commander[p]); return c && c.
  * Opciones de maná de una habilidad «Add …» (solo la primera oración). Cada opción es un texto como «W» o «CC».
  * [] si no se entiende (la reserva se escribe a mano).
  */
+/** «Add five mana in any combination of colors.» → 5 (0 si no es así). Cascading Cataracts. */
+const RE_MANA_COMBINACION = /^add (one|two|three|four|five|\d+) mana in any combination of colors\.?$/i;
+const manaCombinacion = ef => { const m = String(ef || '').trim().match(RE_MANA_COMBINACION); return m ? (/^\d+$/.test(m[1]) ? +m[1] : numOf(m[1])) : 0; };
 function opcionesDeMana(efecto, p) {
   const s = String(efecto || '').split(/\.\s/)[0].replace(/\.$/, '').trim();
   let m;

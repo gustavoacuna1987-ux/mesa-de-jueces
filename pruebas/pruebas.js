@@ -668,7 +668,7 @@ prueba('Qué entiende: palabras clave separadas, momentos que no detecta y resto
   igual(tw.estado, 'si', 'desde el paso 4 pregunta par o impar y lo aplica al bloquear');
   igual(estados('Mutated Cultist'), ['c:si', 'd:si', 'c:si'], 'sin el resto «this way.»; el toque mortal lo aplica el combate');
   igual(estados('Awakening Zone'), ['d:si'], 'lo que tiene la ficha no es una instrucción');
-  igual(coberturaCarta(cardByName('Emrakul, the Promised End')).find(h => /protection/.test(h.texto)).estado, 'parcial');
+  igual(coberturaCarta(cardByName('Emrakul, the Promised End')).find(h => /protection/.test(h.texto)).estado, 'si', 'desde el paso 16 la protección se aplica entera');
 });
 prueba('Qué entiende: una muestra fija de cartas no baja de lo que hoy hace solo', () => {
   const muestra = ["Titans' Vanguard", "Garruk's Uprising", 'Sol Ring', 'Ugin, Eye of the Storms', 'Mutated Cultist', 'Sire of Seven Deaths', 'Twins of Discord',
@@ -1744,6 +1744,88 @@ prueba("Ugin's Binding: si no la exilias, se queda y no pasa nada", () => {
 });
 prueba("Qué entiende: World Breaker y Ugin's Binding", () => {
   for (const n of ['World Breaker', "Ugin's Binding"]) cierto(estados(n).every(x => x.endsWith(':si')), n + ': ' + estados(n).join(' '));
+});
+
+/* ---------- paso 16: las cuatro últimas ---------- */
+prueba('Cascading Cataracts: cinco manás en cualquier combinación de colores; sin elegir o con incoloro, error (CR 106.1a)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const q = agregarAlCampo('you', 'Cascading Cataracts');
+  const h = habilidadesActivadas(q.card).find(x => /combination/.test(x.efecto));
+  S.pool.you = 'CCCCC';
+  igual(activarHabilidad('you', q.id, h).lvl, 'err');
+  igual(activarHabilidad('you', q.id, h, 'WUBCC').lvl, 'err', 'el incoloro no es un color');
+  igual(activarHabilidad('you', q.id, h, 'WWUU').lvl, 'err', 'tienen que ser cinco');
+  const e = activarHabilidad('you', q.id, h, 'WWUBG');
+  cierto(e.lvl !== 'err', e.findings.map(x => x.msg).join(' | '));
+  igual(S.pool.you, 'WWUBG'); cierto(q.tapped);
+});
+prueba('Twins of Discord: tus otras incoloras entran con 2 contadores si un rival recibió daño este turno (CR 702.54a)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const tw = agregarAlCampo('you', 'Twins of Discord');
+  const sin = agregarAlCampo('you', 'Matter Reshaper');
+  igual(contadoresDe(sin)['+1/+1'] || 0, 0, 'sin daño, nada');
+  anotarDano('opp', 2);
+  const con = agregarAlCampo('you', 'Matter Reshaper'), elfo = agregarAlCampo('you', 'Llanowar Elves');
+  igual(contadoresDe(con)['+1/+1'], 2); igual(contadoresDe(elfo)['+1/+1'] || 0, 0, 'no es incolora');
+  igual(contadoresDe(tw)['+1/+1'] || 0, 0, '«each other»: ella no');
+  agregarAlCampo('you', 'Twins of Discord');
+  igual(contadoresDe(agregarAlCampo('you', 'Matter Reshaper'))['+1/+1'], 4, 'dos copias: cada sed de sangre por separado (CR 702.54c)');
+  S.turn++;
+  igual(contadoresDe(agregarAlCampo('you', 'Matter Reshaper'))['+1/+1'] || 0, 0, 'el daño era del turno anterior');
+});
+prueba('Twins of Discord: el daño de combate cuenta para la sed de sangre al lanzar', () => {
+  mesaConBiblioteca(['Wastes']);
+  agregarAlCampo('you', 'Twins of Discord');
+  const a = agregarAlCampo('you', 'Llanowar Elves'); a.attacking = true;
+  S.step = STEPS.findIndex(x => x.k === 'damage'); danoDeCombate();
+  igual(danoEsteTurno('opp'), 1);
+  S.step = 3; S.stack = []; S.hand.you = ['Matter Reshaper']; S.pool.you = 'CCC';
+  lanzarDesdeMano('you', 'Matter Reshaper'); S.passes = passesNeeded(); const r = actResolve();
+  const q = S.bf.you.find(x => x.name === 'Matter Reshaper');
+  igual(contadoresDe(q)['+1/+1'], 2); cierto(r.findings.some(x => x.rule === '702.54a'), r.findings.map(x => x.msg).join(' | '));
+});
+prueba('Emrakul, the Promised End: protección contra instantáneos: no es objetivo de instantáneos, sí de conjuros (CR 702.16b)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const em = agregarAlCampo('opp', 'Emrakul, the Promised End'); agregarAlCampo('opp', 'Matter Reshaper');
+  igual(calidadesProteccion(em), ['instants']);
+  const spec = leerOracion('Destroy target creature.').objetivo;
+  igual(candidatosObjetivo({ ctrl: 'you', kind: 'spell', card: cardByName('Path to Exile') }, spec).map(c => c.nombre), ['Matter Reshaper']);
+  igual(candidatosObjetivo({ ctrl: 'you', kind: 'spell', card: cardByName('Damnation') }, spec).map(c => c.nombre), ['Emrakul, the Promised End', 'Matter Reshaper']);
+  igual(estados('Emrakul, the Promised End').filter(x => !x.endsWith(':si')), []);
+});
+prueba('Protección de colores: no la bloquean ni la dañan criaturas de ese color (CR 702.16e y f)', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.active = 'opp'; S.step = STEPS.findIndex(x => x.k === 'block');
+  const pr = agregarAlCampo('opp', 'White Knight'); pr.attacking = true;
+  const negra = agregarAlCampo('you', 'Vampire Nighthawk');
+  igual(calidadesProteccion(pr), ['black']);
+  const b1 = actBlock([[negra.id, pr.id]]).findings;
+  cierto(b1.some(x => x.lvl === 'err' && x.rule === '702.16f'));
+  cierto(!b1.some(x => x.rule === '509.1b'), 'el texto de ayuda de la protección no la vuelve imbloqueable');
+  negra.blocking = null;
+  const verde = agregarAlCampo('you', 'Llanowar Elves');
+  cierto(!actBlock([[verde.id, pr.id]]).findings.some(x => x.lvl === 'err'));
+  // daño: la criatura negra que la bloquea no le hace daño
+  mesaConBiblioteca(['Wastes']);
+  const ata = agregarAlCampo('you', 'Vampire Nighthawk'), cab = agregarAlCampo('opp', 'White Knight');
+  ata.attacking = true; ata.bloqueada = true; cab.blocking = ata.id;
+  S.step = STEPS.findIndex(x => x.k === 'damage');
+  const r = danoDeCombate();
+  cierto(r.findings.some(x => x.rule === '702.16e'), r.findings.map(x => x.msg).join(' | ')); igual(cab.dano || 0, 0);
+  cierto((ata.dano || 0) >= 2 || !S.bf.you.includes(ata), 'el caballero sí le hace daño');
+});
+prueba('Aetheric Amplifier: dobla los contadores de los jugadores; con 10 de veneno se pierde (CR 701.10e, 704.5c)', () => {
+  mesaConBiblioteca(['Wastes']);
+  cambiarContJug('you', 'energy', 3); cambiarContJug('you', 'poison', 5);
+  const q = agregarAlCampo('you', 'Aetheric Amplifier');
+  const h = habilidadesActivadas(q.card).find(x => x.modos);
+  S.pool.you = 'CCCC';
+  activarHabilidad('you', q.id, { ...h, efecto: h.modos[1], texto: `${h.coste}: ${h.modos[1]}`, modos: undefined });
+  S.passes = passesNeeded(); const r = actResolve();
+  igual(contJug('you'), { energy: 6, poison: 10 });
+  cierto(r.findings.some(x => x.rule === '704.5c'), r.findings.map(x => x.msg).join(' | '));
+  igual(estados('Aetheric Amplifier').filter(x => !x.endsWith(':si')), []);
+  mesaNueva(); igual(contJug('you'), {}, 'mesa nueva: sin contadores');
 });
 
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */

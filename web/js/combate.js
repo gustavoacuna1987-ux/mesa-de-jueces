@@ -171,13 +171,15 @@ function danoDeCombate() {
     // todo el daño se hace a la vez (CR 510.2)
     for (const d of dano) {
       yaGolpeo.add(d.src.id);
+      const prot = d.a ? protegidaDe(d.a, d.src) : null;   // caracteristicas.js
+      if (prot) { f.push(F('ok', `Se previene el daño de ${d.src.name} a ${d.a.name}: tiene protección contra ${calidadES(prot)}`, '702.16e')); continue; }
       const toque = tieneClave(d.src, 'deathtouch');
       if (d.a) {
         d.a.dano = (d.a.dano || 0) + d.n;
         if (toque) d.a.danoMortal = true;
         f.push(F('ok', `${d.src.name} hace ${d.n} de daño a ${d.a.name}${toque ? ' (toque mortal)' : ''}`, d.src.attacking ? '510.1c' : '510.1d'));
       } else {
-        S.life[d.jugador] -= d.n;
+        S.life[d.jugador] -= d.n; anotarDano(d.jugador, d.n);
         if (d.src.ctrl === 'you' && d.jugador !== 'you') S.tally.dmg[d.jugador] = (S.tally.dmg[d.jugador] || 0) + d.n;
         const cmd = fmt().cmd && S.commander[d.src.ctrl] && norm(S.commander[d.src.ctrl]) === norm(d.src.name);
         if (cmd && d.src.ctrl === 'you') S.cmdDmg[d.jugador] = (S.cmdDmg[d.jugador] || 0) + d.n;

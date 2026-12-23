@@ -214,7 +214,7 @@ function renderJugador(p) {
   // La mano del rival va en su misma línea de encabezado, en chico: así su lado deja más alto al campo.
   const manoRival = tu ? '' : `<span class="mano mano-rival" title="Mano del oponente · ${S.hand[p].length}"><span class="mano-et">Mano ${S.hand[p].length}</span>${S.hand[p].map((n, i) => cartaHTML(cardByName(n), { nombre: n, attrs: `data-mano="${p}" data-i="${i}"`, tam: 'small' })).join('')}<button class="agregar" data-agregar="${p}" aria-label="Agregar carta al oponente"><b>+</b></button></span>`;
   const cab = `<div class="j-cab">
-      <span class="j-nombre">${tu ? 'Tú' : esc(pname('opp'))}</span>
+      <button class="j-nombre" data-contj="${p}" title="Contadores de ${tu ? 'ti' : 'este jugador'} (veneno, energía, experiencia)">${tu ? 'Tú' : esc(pname('opp'))}</button>${Object.entries(contJug(p)).filter(([, n]) => n > 0).map(([t, n]) => `<button class="chip cj ${t === 'poison' && n >= 7 ? 'baja' : ''}" data-contj="${p}">${esc(nombreContJug(t))} <b>${n}</b></button>`).join('')}
       <span class="vida ${vidaBaja ? 'baja' : ''}" title="Vidas"><button data-vida="${p}" data-d="-1" aria-label="Restar una vida">−</button><input type="number" inputmode="numeric" value="${S.life[p]}" data-vida-in="${p}" aria-label="Vidas ${tu ? "tuyas" : "del oponente"}"><button data-vida="${p}" data-d="1" aria-label="Sumar una vida">+</button></span>
       <label class="mana ${S.pool[p] || condR.length ? '' : 'vacia'}" title="Maná disponible en tu reserva">Maná <input data-pool="${p}" value="${esc(S.pool[p])}" placeholder="ej. 2CC" autocomplete="off" spellcheck="false"></label>
       ${condR.map((r, i) => `<button class="mana-cond" data-mcond="${i}" title="${esc(`${r.m} de ${r.fuente}: solo para ${condicionLarga(r)} (CR 106.6). Toca para quitarlo.`)}">${manaHTML('{' + r.m.split('').join('}{') + '}')} <span>solo ${esc(condicionCorta(r))}</span></button>`).join('')}
@@ -258,6 +258,7 @@ function renderJugador(p) {
   el.querySelectorAll('[data-mcond]').forEach(b => b.onclick = () => hacer(() => quitarManaCondicionado(p, +b.dataset.mcond)));
   el.querySelectorAll('[data-vida-otro]').forEach(b => b.parentNode.onclick = () => abrirPartida());
   el.querySelectorAll('[data-zona]').forEach(b => b.onclick = () => abrirZona(p, b.dataset.zona));
+  el.querySelectorAll('[data-contj]').forEach(b => b.onclick = () => abrirContJug(b.dataset.contj));
   el.querySelectorAll('[data-grupo]').forEach(b => b.onclick = () => abrirPermanente(b.dataset.grupo.split(',').map(Number)));
   el.querySelectorAll('[data-mano]').forEach(b => b.onclick = () => abrirCartaMano(p, +b.dataset.i));
   el.querySelectorAll('[data-mando]').forEach(b => b.onclick = () => abrirMando(p));
@@ -886,6 +887,33 @@ function abrirGratis(p) {
   }, { nueva: true });
 }
 /** Contadores de un permanente, a mano: ± por tipo y agregar un tipo nuevo. */
+/** Contadores de un jugador: veneno, energía, experiencia (mesa-estado.js, CR 122.1). */
+function abrirContJug(p) {
+  abrirHoja(`Contadores de ${esc(p === 'you' ? 'ti' : pname(p))}`, cuerpo => {
+    const c = contJug(p);
+    cuerpo.innerHTML = `<p class="chica" style="margin:0 0 10px">Los contadores que tiene el jugador ${reglaHTML('122.1')}. Con 10 de veneno pierde la partida ${reglaHTML('704.5c')}. Aetheric Amplifier puede doblarlos ${reglaHTML('701.10e')}.</p>
+      ${CONT_JUG.map(([t, es]) => `<div class="fila ct-fila"><span class="crece">${esc(es.charAt(0).toUpperCase() + es.slice(1))}</span>
+      <button class="btn sec" data-cj="${t}" data-d="-1" aria-label="Quitar un contador de ${esc(es)}" ${c[t] ? '' : 'disabled'}>−</button><b class="ct-n">${c[t] || 0}</b>
+      <button class="btn sec" data-cj="${t}" data-d="1" aria-label="Agregar un contador de ${esc(es)}">+</button></div>`).join('')}`;
+    cuerpo.querySelectorAll('[data-cj]').forEach(b => b.onclick = () => { hacer(() => cambiarContJug(p, b.dataset.cj, +b.dataset.d), { cerrar: false }); repintarHoja(); });
+  }, { nueva: true });
+}
+/** «Add five mana in any combination of colors»: eliges cuántos de cada color (Cascading Cataracts, CR 106.1a). */
+function abrirCombinacion(p, id, h, n) {
+  const elegidos = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  const NOMBRES = { W: 'Blanco', U: 'Azul', B: 'Negro', R: 'Rojo', G: 'Verde' };
+  abrirHoja(`${esc((buscarPerm(id) || {}).name || 'Maná')}: ${n} manás`, cuerpo => {
+    const total = Object.values(elegidos).reduce((a, b) => a + b, 0);
+    const str = 'WUBRG'.split('').map(c => c.repeat(elegidos[c])).join('');
+    cuerpo.innerHTML = `<p class="chica" style="margin:0 0 10px">Elige ${n} manás en cualquier combinación de colores. El incoloro no cuenta porque no es un color ${reglaHTML('106.1a')}. El coste ${manaHTML(manaDelCoste(h.coste))} se paga con tu reserva.</p>
+      ${'WUBRG'.split('').map(c => `<div class="fila ct-fila">${manaHTML('{' + c + '}')}<span class="crece">${NOMBRES[c]}</span>
+      <button class="btn sec" data-c="${c}" data-d="-1" aria-label="Uno menos de ${NOMBRES[c].toLowerCase()}" ${elegidos[c] ? '' : 'disabled'}>−</button><b class="ct-n">${elegidos[c]}</b>
+      <button class="btn sec" data-c="${c}" data-d="1" aria-label="Uno más de ${NOMBRES[c].toLowerCase()}" ${total < n ? '' : 'disabled'}>+</button></div>`).join('')}
+      <div class="bt" style="margin-top:10px"><button class="btn pri" id="combOk" ${total === n ? '' : 'disabled'}>${total === n ? `Agregar ${manaHTML('{' + str.split('').join('}{') + '}')}` : `Faltan ${n - total} de ${n}`}</button></div>`;
+    cuerpo.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { elegidos[b.dataset.c] = Math.max(0, elegidos[b.dataset.c] + +b.dataset.d); repintarHoja(); });
+    cuerpo.querySelector('#combOk').onclick = () => hacer(() => activarHabilidad(p, id, h, str));
+  }, { nueva: true });
+}
 function abrirContadoresPerm(id) {
   const q0 = buscarPerm(id);
   if (!q0) return;
@@ -1090,6 +1118,8 @@ function abrirPermanente(ids) {
       const v = probar(() => activarHabilidad(p, libreDe().id, h));
       const corto = esc(h.texto.length > 90 ? h.texto.slice(0, 88) + '…' : h.texto);
       const grupo = k === 0 ? 'Habilidades' : '';
+      const comb = h.tipo === 'mana' ? manaCombinacion(h.efecto) : 0;   // Cascading Cataracts (partida.js)
+      if (comb) { ops.push({ id: `h${k}comb`, grupo, titulo: `Maná: elegir ${comb} manás de colores`, sub: corto, pri: true, cerrar: false, fn: () => abrirCombinacion(p, libreDe().id, h, comb) }); return; }
       const opsMana = h.tipo === 'mana' && !manaQueAgrega(h.efecto) ? opcionesDeMana(h.efecto, p) : [];
       const cond = h.tipo === 'mana' ? condicionDeGasto(h.efecto) : null;
       const subCond = cond ? `Solo para ${esc(condicionLarga({ cond, tipo: libreDe().tipo }))} (CR 106.6)` : '';

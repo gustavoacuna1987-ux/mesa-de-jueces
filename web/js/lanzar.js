@@ -159,6 +159,20 @@ function contadoresAlEntrar(q) {
   if (!q.contEntrada) { fijarContador(q, tipo, (contadoresDe(q)[tipo] || 0) + n); q.contEntrada = true; }
   return [F('ok', `${q.name} entra con ${n === 1 ? 'un contador' : n + ' contadores'} de ${tipo}`, '614.1c', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después (CR 122.6).')];
 }
+/* ---------- sed de sangre (CR 702.54): «Bloodthirst N» impreso o dado (Twins of Discord) ---------- */
+function contadoresPorSed(q) {
+  if (!q || q.contSed != null || !S.bf[q.ctrl] || !S.bf[q.ctrl].includes(q)) return [];
+  const C = caracteristicas(q);
+  const ns = (C.claves.get('bloodthirst') || []).filter(v => typeof v === 'number');
+  if (!ns.length || !C.tipos.includes('creature')) return [];
+  const total = ns.reduce((a, b) => a + b, 0), de = C.origen.filter(x => /^sed de sangre/.test(x.texto)).map(x => x.fuente);
+  const quien = de.length ? ` (${[...new Set(de)].join(', ')})` : '';
+  const rivales = seatList().filter(s => s !== q.ctrl && danoEsteTurno(s) > 0);
+  if (!rivales.length) { q.contSed = 0; return [F('note', `${q.name} tiene sed de sangre ${ns.join(' + ')}${quien}, pero ningún rival recibió daño este turno: entra sin contadores`, '702.54a', 'Playmat cuenta el daño de combate y de efectos. Si un rival recibió daño que anotaste a mano, ponle los contadores desde su hoja.')]; }
+  q.contSed = total;
+  fijarContador(q, '+1/+1', (contadoresDe(q)['+1/+1'] || 0) + total);
+  return [F('ok', `Sed de sangre${quien}: ${q.name} entra con ${total} contadores +1/+1 porque ${rivales.map(pname).join(' y ')} recibió daño este turno`, '702.54a', ns.length > 1 ? 'Cada sed de sangre se aplica por separado (CR 702.54c).' : 'Es un efecto de reemplazo: entra con ellos, no se le ponen después.')];
+}
 /** «{T}, Remove a charge counter from this land: …» → { n, tipo } (null si el coste no quita contadores). */
 const RE_COSTE_CONTADOR = /remove (a|an|one|two|three|four|five|\d+) ([\w+/-]+) counters? from [^,:]+/i;
 function costeContador(h) {

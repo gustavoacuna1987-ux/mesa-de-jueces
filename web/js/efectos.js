@@ -83,11 +83,11 @@ function applyEffects(obj) {
 
   for (const a of acts) {
     if (a.k === 'dmgOpp') {
-      for (const s of opps) { S.life[s] -= a.n; S.tally.dmg[s] = (S.tally.dmg[s] || 0) + a.n; }
+      for (const s of opps) { S.life[s] -= a.n; S.tally.dmg[s] = (S.tally.dmg[s] || 0) + a.n; if (!a.loss) anotarDano(s, a.n); }
       f.push(F('ok', `${a.loss ? 'Cada oponente pierde' : 'Hace'} ${a.n} ${a.loss ? 'vida(s)' : 'de daño a cada oponente'} → ${opps.map(s => `${pname(s)} ${S.life[s]}`).join(', ')}`,
         a.loss ? '119.3' : '120.3', `Acumulado en esta secuencia: ${S.tally.dmg[opps[0]] || 0} a cada oponente.`));
     } else if (a.k === 'dmgAll') {
-      for (const s of seatList()) { S.life[s] -= a.n; if (s !== ctrl) S.tally.dmg[s] = (S.tally.dmg[s] || 0) + a.n; }
+      for (const s of seatList()) { S.life[s] -= a.n; anotarDano(s, a.n); if (s !== ctrl) S.tally.dmg[s] = (S.tally.dmg[s] || 0) + a.n; }
       f.push(F('ok', `${a.n} de daño a cada jugador (incluido tú)`, '120.3'));
     } else if (a.k === 'gain') { S.life[ctrl] += a.n; f.push(F('ok', `${pname(ctrl)} gana ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
     else if (a.k === 'lose') { S.life[ctrl] -= a.n; f.push(F('ok', `${pname(ctrl)} pierde ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }

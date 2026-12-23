@@ -10,7 +10,7 @@
    ========================================================================= */
 
 /* ---------- palabras clave ---------- */
-const PALABRAS_CLAVE = /^(?:flying|first strike|double strike|deathtouch|defender|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance|ward|flash|devoid|annihilator|kicker|multikicker|cycling|basic landcycling|\w+cycling|evoke|cascade|emerge|equip|protection from|shroud|prowess|convoke|changeling|split second|fear|intimidate|\w+walk)\b/i;
+const PALABRAS_CLAVE = /^(?:flying|first strike|double strike|deathtouch|defender|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance|ward|flash|devoid|annihilator|kicker|multikicker|cycling|basic landcycling|\w+cycling|evoke|cascade|bloodthirst|emerge|equip|protection from|shroud|prowess|convoke|changeling|split second|fear|intimidate|\w+walk)\b/i;
 /** ¿El párrafo es una línea de palabras clave («Flying, trample, protection from instants»)? */
 const esLineaClave = par => /^enchant\b/i.test(par) || par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/).every(k => PALABRAS_CLAVE.test(k.trim()));
 /** «Annihilator 2» → { nombre: 'annihilator', valor: 2 }; «Ward—Pay 7 life» → { nombre: 'ward' }. */
@@ -18,18 +18,18 @@ function leerClave(k) {
   const m = k.trim().match(PALABRAS_CLAVE);
   if (!m) return null;
   const nombre = m[0].toLowerCase().replace(/ from$/, '');
-  const n = k.match(/^\s*\w+\s+(\d+)\b/);
-  return { nombre, valor: n ? +n[1] : true };
+  const n = k.match(/^\s*\w+\s+(\d+)\b/), pr = k.match(/protection from (.+)$/i);
+  return { nombre, valor: pr ? pr[1].trim().toLowerCase() : n ? +n[1] : true };   // protección: guarda la cualidad (CR 702.16a)
 }
 /** Palabras clave en español (Comprehensive Rules en español, CR 702). */
 const CLAVE_ES = { flying: 'volar', trample: 'arrolladora', haste: 'prisa', vigilance: 'vigilancia', menace: 'amenaza', reach: 'alcance',
   shroud: 'manto', hexproof: 'antimaleficio', annihilator: 'aniquilador', deathtouch: 'toque mortal', lifelink: 'vínculo vital',
   'first strike': 'daña primero', 'double strike': 'doble daño', indestructible: 'indestructible', defender: 'defensor', ward: 'custodia',
-  devoid: 'desprovisto', flash: 'destello', protection: 'protección' };
+  devoid: 'desprovisto', flash: 'destello', protection: 'protección', bloodthirst: 'sed de sangre' };
 
 /* ---------- efectos que cambian características ---------- */
 const RE_MEJORA = /^(other )?(.+?) you control get ([+-]\d+)\/([+-]\d+)\.?$/i;                 // Forsaken Monument, It That Heralds the End
-const RE_CONCEDE = /^(other )?(.+?) you control have (.+?)\.?$/i;                               // Garruk's Uprising, Path of Annihilation, Chromatic Lantern
+const RE_CONCEDE = /^(?:each )?(other )?(.+?) you control (?:have|has) (.+?)\.?$/i;               // Garruk's Uprising, Path of Annihilation, Chromatic Lantern, Twins of Discord
 const RE_UNIDA = /^(enchanted|equipped) (creature|permanent)(?: gets ([+-]\d+)\/([+-]\d+))?(?: and)?(?: (?:has|have) (.+?))?\.?$/i;   // Eldrazi Conscription, Lightning Greaves
 const RE_ES_TIERRA = /^enchanted permanent is an? (colorless )?(\w+) with "([^"]+)" and loses all other card types and abilities\.?$/i;   // Imprisoned in the Moon
 const RE_TIPO_ELEGIDO = /^this creature is the chosen type in addition to its other types\.?$/i;  // Roaming Throne
@@ -59,7 +59,7 @@ const numPT = v => (/^-?\d+$/.test(String(v)) ? +v : null);
 function sumarClave(C, nombre, valor, fuente) {
   if (!C.claves.has(nombre)) C.claves.set(nombre, []);
   C.claves.get(nombre).push(valor);
-  if (fuente) C.origen.push({ fuente, texto: `${CLAVE_ES[nombre] || nombre}${valor !== true ? ' ' + valor : ''}` });
+  if (fuente) C.origen.push({ fuente, texto: `${CLAVE_ES[nombre] || nombre}${valor === true ? '' : nombre === 'protection' ? ' contra ' + calidadES(valor) : ' ' + valor}` });
 }
 let CAR_CACHE = { firma: null, mapa: null };
 function firmaMesa() {
@@ -192,6 +192,35 @@ const descriptorVivo = (q, w) => descriptorEn(caracteristicas(q), q, w);
 const tipoVivo = (q, t) => descriptorVivo(q, t);
 /** ¿Tiene la palabra clave ahora («haste», «flying», «protection»…)? */
 const tieneClave = (q, kw) => caracteristicas(q).claves.has(String(kw).toLowerCase());
+/* ---------- protección (CR 702.16): «protection from instants», de colores, de tipos o de todo ---------- */
+/** «instants and from red» → ['instants', 'red']. */
+const partirCalidades = v => String(v).split(/\s*,?\s*and from\s+/i).map(s => s.trim().toLowerCase()).filter(Boolean);
+const calidadesProteccion = q => (caracteristicas(q).claves.get('protection') || []).flatMap(v => (v === true ? [] : partirCalidades(v)));
+const CALIDAD_ES = { instants: 'instantáneos', instant: 'instantáneos', sorceries: 'conjuros', sorcery: 'conjuros', creatures: 'criaturas', creature: 'criaturas',
+  artifacts: 'artefactos', artifact: 'artefactos', enchantments: 'encantamientos', enchantment: 'encantamientos', planeswalkers: 'planeswalkers', lands: 'tierras',
+  everything: 'todo', white: 'blanco', blue: 'azul', black: 'negro', red: 'rojo', green: 'verde', multicolored: 'multicolor', monocolored: 'monocolor', colorless: 'incoloro' };
+const calidadES = v => partirCalidades(v).map(w => CALIDAD_ES[w] || w).join(' y ');
+const RE_CALIDAD_CONOCIDA = /^(everything|white|blue|black|red|green|multicolored|monocolored|colorless|artifacts?|creatures?|enchantments?|instants?|sorcery|sorceries|planeswalkers?|lands?)$/;
+/** ¿Playmat entiende todas las cualidades de esta protección? */
+const proteccionConocida = texto => { const m = String(texto).match(/protection from (.+)$/i); return !!m && partirCalidades(m[1].replace(/\.$/, '')).every(w => RE_CALIDAD_CONOCIDA.test(w)); };
+const proteccionDudosa = q => calidadesProteccion(q).some(w => !RE_CALIDAD_CONOCIDA.test(w));
+/** ¿La protección de q la cubre de esta fuente (una carta, un hechizo de la pila o un permanente)? La cualidad, o null. */
+function protegidaDe(q, fuente) {
+  if (!q || !fuente) return null;
+  const qs = calidadesProteccion(q);
+  if (!qs.length) return null;
+  const enMesa = fuente.id != null && fuente.ctrl && typeof buscarPerm === 'function' ? buscarPerm(fuente.id) : null;
+  const card = fuente.card || fuente;
+  const Cf = enMesa ? caracteristicas(enMesa) : baseDe({ card }), obj = enMesa || { card };
+  for (const w of qs) {
+    if (w === 'everything') return w;   // CR 702.16j
+    if (!RE_CALIDAD_CONOCIDA.test(w)) continue;
+    if (descriptorEn(Cf, obj, w === 'sorceries' ? 'sorcery' : w.replace(/s$/, ''))) return w;
+  }
+  return null;
+}
+/** La fuente de un objeto de la pila: el permanente de una habilidad o la carta del hechizo. */
+const fuenteDe = o => (o && o.kind !== 'spell' && o.srcPerm != null && typeof buscarPerm === 'function' && buscarPerm(o.srcPerm)) || (o && o.card) || null;
 /** Quién le da una palabra clave («Lightning Greaves»), o «su texto» si la tiene impresa. */
 function origenClave(q, kw) {
   const es = CLAVE_ES[String(kw).toLowerCase()] || kw;

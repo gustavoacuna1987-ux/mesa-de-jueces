@@ -91,7 +91,7 @@ function efectosEspeciales(o) {
   if (cumpleSiIntermedio(o.ctrl, ef) === false)
     return [F('note', `Al resolverse ya no se cumple su condición (${faltaSiIntermedio(ef)}): no hace nada`, '603.4')];
   if (o.kind === 'ability' && RE_DOBLAR_PERM.test(ef)) return doblarContadores(o);
-  if (o.kind === 'ability' && RE_DOBLAR_JUGADOR.test(ef)) return [F('note', 'Playmat no lleva los contadores de los jugadores (veneno, energía, experiencia): dóblalos a mano', '701.10e')];
+  if (o.kind === 'ability' && RE_DOBLAR_JUGADOR.test(ef)) return doblarContJug(o);   // mesa-estado.js
   if (o.kind === 'ability' && o.lealtad) { const mana = manaDeLealtad(o); if (mana) return mana; }
   if ((m = ef.match(RE_IMPRONTA))) return resolverImpronta(o, m);
   if (RE_DEVOLVER_IMPRONTA.test(ef)) return devolverImpronta(o);
@@ -232,6 +232,7 @@ function alEntrar(q) {
   if (typeof contadoresPorKicker === 'function') f.push(...contadoresPorKicker(q));   // multikicker (lanzar.js)
   if (typeof contadoresAlEntrar === 'function') f.push(...contadoresAlEntrar(q));   // Tendo Ice Bridge (lanzar.js)
   if (typeof contadoresPorExilio === 'function') f.push(...contadoresPorExilio(q));   // Ulamog, the Defiler (cascada.js)
+  if (typeof contadoresPorSed === 'function') f.push(...contadoresPorSed(q));   // sed de sangre (lanzar.js)
   if (typeof dispararEvocar === 'function') f.push(...dispararEvocar(q));   // evocar (lanzar.js)
   if (q && esAura(q) && !q.adj) f.push(F('warn', `Al entrar eliges a qué se une ${q.name}`, '303.4a', 'Un aura siempre está unida a algo; si no hay nada que pueda encantar, va al cementerio (CR 704.5m).'));
   if (typeof avisoAlEntrar === 'function') f.push(...avisoAlEntrar(q));   // lo que no aplica solo (cobertura.js)

@@ -17,6 +17,7 @@ function agregarAlCampo(p, nombre, { sick = false } = {}) {
   if (typeof contadoresAlEntrar === 'function') contadoresAlEntrar(q);    // «enters with a charge counter» (lanzar.js)
   if (typeof contadoresPorExilio === 'function') contadoresPorExilio(q);    // Ulamog, the Defiler (cascada.js)
   S.bf[p].push(q);
+  if (typeof contadoresPorSed === 'function') contadoresPorSed(q);    // sed de sangre (lanzar.js): ya en el campo, para ver lo que le dan otras
   return q;
 }
 function agregarAMano(p, nombre) {
@@ -144,6 +145,27 @@ function manaQueAgrega(efecto) {
   return m[1].replace(/\{(\d+)\}/g, (_, n) => 'C'.repeat(+n)).replace(/[{}]/g, '');
 }
 /** Activa una habilidad leída del texto: la pone en la pila con su efecto (o agrega el maná). */
+/* ---------- contadores de los jugadores (CR 122.1): veneno, energía, experiencia ---------- */
+const CONT_JUG = [['poison', 'veneno'], ['energy', 'energía'], ['experience', 'experiencia']];
+const nombreContJug = t => (CONT_JUG.find(x => x[0] === t) || [, t])[1];
+const contJug = p => { if (!S.contJug) S.contJug = {}; return S.contJug[p] || (S.contJug[p] = {}); };
+function cambiarContJug(p, tipo, d) {
+  const c = contJug(p), antes = c[tipo] || 0, ahora = Math.max(0, antes + d);
+  if (ahora) c[tipo] = ahora; else delete c[tipo];
+  const f = [F('ok', `${pname(p)}: ${nombreContJug(tipo)} ${antes} → ${ahora}`, '122.1')];
+  if (tipo === 'poison' && ahora >= 10) f.push(F('err', `${pname(p)} tiene ${ahora} contadores de veneno y pierde la partida`, '704.5c'));
+  return push(`Contadores de ${pname(p)}`, worst(f), f);
+}
+/** Aetheric Amplifier: «Double the number of each kind of counter you have.» (CR 701.10e) */
+function doblarContJug(o) {
+  const c = contJug(o.ctrl), tipos = Object.keys(c).filter(t => c[t] > 0);
+  if (!tipos.length) return [F('note', `${pname(o.ctrl)} no tiene contadores: no cambia nada`, '701.10e', 'Los contadores de un jugador (veneno, energía, experiencia) se cambian tocando su nombre en la mesa.')];
+  const antes = tipos.map(t => c[t]);
+  tipos.forEach(t => { c[t] *= 2; });
+  const f = [F('ok', `Se doblan los contadores de ${pname(o.ctrl)}: ${tipos.map((t, i) => `${nombreContJug(t)} ${antes[i]} → ${c[t]}`).join(', ')}`, '701.10e')];
+  if ((c.poison || 0) >= 10) f.push(F('err', `${pname(o.ctrl)} tiene ${c.poison} contadores de veneno y pierde la partida`, '704.5c'));
+  return f;
+}
 function activarHabilidad(p, id, h, eleccion = null) {
   const q = buscarPerm(id);
   const yaGirado = q && q.tapped;
@@ -153,6 +175,11 @@ function activarHabilidad(p, id, h, eleccion = null) {
   if (sinLealtad) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [sinLealtad]);
   const sinContador = typeof faltaContadorCoste === 'function' ? faltaContadorCoste(q, h) : null;   // lanzar.js (CR 602.2b)
   if (sinContador) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [sinContador]);
+  const comb = h.tipo === 'mana' && typeof manaCombinacion === 'function' ? manaCombinacion(h.efecto) : 0;   // Cascading Cataracts (partida.js)
+  if (comb && !(typeof eleccion === 'string' && new RegExp(`^[WUBRG]{${comb}}$`).test(eleccion)))
+    return push(`${pname(p)} activa ${q ? q.name : ''}: ${h.texto}`, 'err', [F('err', `Elige ${comb} manás de colores (W, U, B, R o G)`, '106.1a', 'El incoloro no es un color: «any combination of colors» solo da maná de color.')]);
+  const tObj = h.objetivoId != null ? buscarPerm(h.objetivoId) : null, prObj = tObj && q ? protegidaDe(tObj, q) : null;
+  if (prObj) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [F('err', `${tObj.name} tiene protección contra ${calidadES(prObj)}: no puede ser objetivo de ${q.name}`, '702.16b')]);
   const e = actActivate(p, id, h.tipo, `${q ? q.name : ''}: ${h.texto}`);
   if (e.lvl === 'err') return e;
   if (typeof pagarLealtad === 'function' && q && h.tipo === 'loyalty') pagarLealtad(q, h, e);   // CR 606.4
@@ -175,7 +202,7 @@ function activarHabilidad(p, id, h, eleccion = null) {
       S.pool[p] = (S.pool[p] || '') + mana;
       e.findings.push(F('ok', `Se agrega ${mana} a la reserva de maná (ahora: ${S.pool[p]})`, '106.4', 'El maná que no se usa se vacía al terminar cada paso y fase (CR 106.4).'));
       const dolor = h.efecto.match(/deals (\d+) damage to you/i);   // tierras de dolor: Caves of Koilos, Battlefield Forge…
-      if (dolor) { S.life[p] -= +dolor[1]; e.findings.push(F('ok', `${q ? q.name : 'La tierra'} te hace ${dolor[1]} de daño → ${S.life[p]} vidas`, '120.3')); }
+      if (dolor) { S.life[p] -= +dolor[1]; anotarDano(p, +dolor[1]); e.findings.push(F('ok', `${q ? q.name : 'La tierra'} te hace ${dolor[1]} de daño → ${S.life[p]} vidas`, '120.3')); }
     }
     return e;
   }
@@ -281,6 +308,7 @@ function cargarMesaGuardada() {
 }
 function mesaNueva() {
   Object.assign(S, {
+    contJug: {}, danoTurno: null,
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
     pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },

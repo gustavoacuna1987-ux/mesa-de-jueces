@@ -90,6 +90,13 @@ const S = {
   tally: { dmg: {}, tokens: 0, copies: 0, triggers: 0, spells: 0, turn: 1 },
 };
 function resetTally() { S.tally = { dmg: {}, tokens: 0, copies: 0, triggers: 0, spells: 0, turn: S.turn }; }
+/** Daño que recibió cada jugador en este turno (sed de sangre, CR 702.54a). Se reinicia solo al cambiar de turno. */
+function anotarDano(j, n) {
+  if (!(n > 0)) return;
+  if (!S.danoTurno || S.danoTurno.turn !== S.turn) S.danoTurno = { turn: S.turn, a: {} };
+  S.danoTurno.a[j] = (S.danoTurno.a[j] || 0) + n;
+}
+const danoEsteTurno = j => (S.danoTurno && S.danoTurno.turn === S.turn ? S.danoTurno.a[j] || 0 : 0);
 const fmt = () => FORMATS[S.fmt] || FORMATS.any;
 const seatList = () => ['you', 'opp', 'opp2', 'opp3'].slice(0, S.seats);
 /** Pases necesarios para que se resuelva algo: todos los jugadores (CR 117.4). */
@@ -245,7 +252,8 @@ function actCast(p, name, opts = {}) {
       for (const q of S.bf[OPP(p)]) {
         if (tieneClave(q, 'hexproof')) shields.push([q.name, 'Antimaleficio', '702.11b']);
         else if (tieneClave(q, 'shroud')) shields.push([q.name, 'Manto', '702.18b']);
-        else if (tieneClave(q, 'protection')) shields.push([q.name, 'Protección', '702.16b']);
+        else if (protegidaDe(q, card)) f.push(F('note', `${q.name} tiene protección contra ${calidadES(protegidaDe(q, card))}: no puede ser objetivo de ${card.n}`, '702.16b'));
+        else if (proteccionDudosa(q)) shields.push([q.name, 'Protección', '702.16b']);
       }
       for (const [n, k, r] of shields) f.push(F('warn', `${n} tiene ${k}: revisa si es un objetivo legal`, r, 'Un hechizo con todos sus objetivos ilegales no se resuelve (CR 608.2b).'));
     }
@@ -394,13 +402,15 @@ function actBlock(pairs) {
       f.push(F('err', `${b.name} no puede bloquear a ${a.name}: tiene Volar y el bloqueador no tiene volar ni alcance`, '702.9b'));
     if (tieneClave(a, 'menace') && nBloq < 2)
       f.push(F('err', `${a.name} tiene Amenaza: necesita dos o más bloqueadores`, '702.111b'));
-    const sinBloqueo = (fullText(a.card) || '').match(/can't be blocked(?: except by (\w+) or more creatures)?/i);
+    const sinBloqueo = (fullText(a.card) || '').replace(/\([^)]*\)/g, '').match(/can't be blocked(?: except by (\w+) or more creatures)?/i);   // sin el texto de ayuda: el de la protección también dice «can't be blocked»
     if (sinBloqueo && !caracteristicas(a).anula) {
       const minimo = sinBloqueo[1] ? (NUMW[sinBloqueo[1].toLowerCase()] || +sinBloqueo[1] || 0) : 0;
       if (!sinBloqueo[1]) f.push(F('err', `${a.name} no puede ser bloqueada`, '509.1b'));
       else if (nBloq < minimo) f.push(F('err', `${a.name} solo puede ser bloqueada por ${minimo} o más criaturas (hay ${nBloq})`, '509.1b'));
     }
-    if (tieneClave(a, 'protection') || tieneClave(b, 'protection')) f.push(F('warn', 'Hay Protección involucrada: revisa la cualidad exacta (no puede ser bloqueada por eso)', '702.16b'));
+    const prBloq = protegidaDe(a, b);
+    if (prBloq) f.push(F('err', `${a.name} tiene protección contra ${calidadES(prBloq)}: ${b.name} no puede bloquearla`, '702.16f'));
+    else if (proteccionDudosa(a)) f.push(F('warn', `${a.name} tiene protección: revisa la cualidad exacta (no puede ser bloqueada por eso)`, '702.16f'));
     b.blocking = aid; a.bloqueada = true;
   }
   if (!f.some(x => x.lvl === 'err')) f.push(F('ok', 'Bloqueos legales', '509.1a', 'Recuerda: una criatura bloqueada sigue bloqueada aunque el bloqueador desaparezca.'));
@@ -569,6 +579,8 @@ function actSBA() {
     if (S.cmdTaken.you >= 21) f.push(F('err', `Has recibido ${S.cmdTaken.you} de daño de un mismo comandante y pierdes la partida`, '903.10a'));
   }
   for (const s of seatList()) {
+    const veneno = (S.contJug && S.contJug[s] && S.contJug[s].poison) || 0;
+    if (veneno >= 10) f.push(F('err', `${pname(s)} tiene ${veneno} contadores de veneno y pierde la partida`, '704.5c'));
     if (s === 'you' || s === 'opp') continue;
     if (S.life[s] <= 0) f.push(F('err', `${pname(s)} tiene ${S.life[s]} vidas y pierde la partida`, '704.5a'));
   }

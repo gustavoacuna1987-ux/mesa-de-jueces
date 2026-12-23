@@ -19,7 +19,7 @@ const esResto = s => s.replace(/[^\w\s{}]/g, ' ').trim().split(/\s+/).filter(Boo
 /** Efectos especiales que resuelve dinamicas.js (mismo orden y condiciones que efectosEspeciales). */
 function reglasEspeciales(kind, lealtad) {
   const L = [];
-  if (kind === 'ability') L.push([RE_DOBLAR_PERM, 'si'], [RE_DOBLAR_JUGADOR, 'parcial']);
+  if (kind === 'ability') L.push([RE_DOBLAR_PERM, 'si'], [RE_DOBLAR_JUGADOR, 'si']);   // contadores de jugador: mesa-estado.js
   if (kind === 'ability' && lealtad) L.push([RE_MANA_LEALTAD, 'si']);
   if (kind === 'ability') L.push([RE_EQUIPAR, 'si']);
   L.push([RE_IMPRONTA, 'si'], [RE_DEVOLVER_IMPRONTA, 'si'], [RE_ADIVINAR, 'si'], [RE_BUSCAR_ARRIBA, 'si'],
@@ -77,7 +77,8 @@ const CLAVE_SI = ['ward', 'evoke', 'devoid', 'flying', 'reach', 'menace', 'haste
   'annihilator', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'indestructible',   // paso 4: combate.js
   'kicker',   // paso 5: lanzar.js
   'multikicker',   // paso 8: lanzar.js
-  'cascade'];   // paso 10: cascada.js
+  'cascade',   // paso 10: cascada.js
+  'bloodthirst'];   // paso 16: lanzar.js
 const CLAVE_AVISA = ['hexproof', 'shroud', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
 const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];
@@ -135,7 +136,7 @@ function coberturaCarta(card) {
     const h = habs.find(x => par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, '') === x.texto || par.endsWith(x.texto));
     if (h) {
       if (h.tipo === 'mana') {
-        const ok = (typeof opcionesDeMana === 'function' && opcionesDeMana(h.efecto, 'you').length) || manaQueAgrega(h.efecto) || RE_MANA_IMPRONTA.test(h.efecto) || RE_MANA_POR_CONTADOR.test(h.efecto.trim());
+        const ok = (typeof opcionesDeMana === 'function' && opcionesDeMana(h.efecto, 'you').length) || (typeof manaCombinacion === 'function' && manaCombinacion(h.efecto)) || manaQueAgrega(h.efecto) || RE_MANA_IMPRONTA.test(h.efecto) || RE_MANA_POR_CONTADOR.test(h.efecto.trim());
         out.push({ tipo: 'activada', texto: par, estado: ok ? 'si' : 'no', motivo: ok ? '' : 'No sabe cuánto maná agrega: anótalo en la reserva' });
       } else {
         const efectos = h.modos ? h.modos : [h.efecto];
@@ -164,7 +165,7 @@ function coberturaCarta(card) {
       const piezas = /^enchant\b/i.test(par) ? [par.replace(/\.$/, '')] : par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/);
       for (const k of piezas) {
         const nk = nombreClave(k);
-        const estado = CLAVE_SI.includes(nk) || /cycling$/.test(nk) ? 'si' :   // ciclo y sus variantes: lanzar.js (paso 11)
+        const estado = CLAVE_SI.includes(nk) || /cycling$/.test(nk) || (nk === 'protection' && proteccionConocida(k)) ? 'si' :   // ciclo: lanzar.js (paso 11); protección: caracteristicas.js (paso 16)
            CLAVE_AVISA.includes(nk) ? 'parcial' : 'no';
         out.push({ tipo: 'clave', texto: k.trim(), estado, motivo: estado === 'parcial' ? 'Solo avisa al elegir objetivos' : estado === 'no' ? 'No la aplica solo' : '', enCampo: !CLAVE_FUERA_DEL_CAMPO.includes(nk) });
       }

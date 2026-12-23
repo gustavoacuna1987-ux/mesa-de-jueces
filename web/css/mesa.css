@@ -136,7 +136,10 @@ main { min-height: 0; overflow: hidden; }
 .j-cab, .mano-et, .mano, .zona-mando { flex: none; }
 .jugador.rival { border-bottom: 1px solid #d6b04622; background: linear-gradient(#00000000, #0000001f); }
 .j-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.j-nombre { font-weight: 700; font-size: 15px; }
+.j-nombre { font-weight: 700; font-size: 15px; background: none; border: 0; padding: 4px 2px; color: inherit; font-family: inherit; cursor: pointer; }
+.chip.cj { cursor: pointer; font: inherit; font-size: 13px; }
+.chip.cj { background: transparent; min-height: 28px; }
+.chip.cj.baja { color: var(--err); border-color: var(--err); }
 .vida { display: inline-flex; align-items: center; border: 1px solid var(--linea2); border-radius: 10px; overflow: hidden; background: var(--sup); }
 .vida button { border: 0; background: transparent; width: 32px; height: 34px; cursor: pointer; color: var(--tx2); font-size: 17px; }
 .vida button:hover { background: var(--sup3); color: var(--tx); }

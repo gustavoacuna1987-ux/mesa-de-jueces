@@ -145,9 +145,11 @@ function objetivosPedidos(o) {
   return oracionesLeidas(o).map(({ s, g }, i) => (g && g.objetivo ? { ...g.objetivo, i, verbo: g.verbo, texto: s } : null)).filter(Boolean);
 }
 /** Lo que impide apuntar a un permanente: manto (cualquiera) y antimaleficio (rivales) (CR 702.18b, 702.11b). */
-function noSePuedeApuntar(q, ctrl) {
+function noSePuedeApuntar(q, ctrl, fuente = null) {
   if (tieneClave(q, 'shroud')) return 'tiene manto';
   if (tieneClave(q, 'hexproof') && q.ctrl !== ctrl) return 'tiene antimaleficio';
+  const pr = fuente ? protegidaDe(q, fuente) : null;   // caracteristicas.js
+  if (pr) return `tiene protección contra ${calidadES(pr)}`;   // CR 702.16b
   return null;
 }
 /**
@@ -159,8 +161,8 @@ function candidatosObjetivo(o, spec) {
   if (F0.zona === 'gy') return [...new Set(S.gy[ctrl] || [])].filter(n => cumpleFiltroCarta(cardByName(n), F0)).map(n => ({ zona: 'gy', p: ctrl, nombre: n }));
   if (F0.zona === 'pila') return S.stack.filter(x => x !== o && x.kind === 'spell' && x.card && (!F0.quien || (F0.quien === 'rival') === (x.ctrl !== ctrl))
     && cumpleFiltroCarta(x.card, { ...F0, alternativas: F0.alternativas.map(ws => ws.filter(w => w !== 'spell')) })).map(x => ({ zona: 'pila', id: x.id, nombre: x.name }));
-  return [...S.bf.you, ...S.bf.opp].filter(q => q.id !== o.srcPerm || !/\bother\b/i.test(F0.texto)).filter(q => cumpleFiltroPerm(q, F0, ctrl) && !noSePuedeApuntar(q, ctrl))
-    .map(q => ({ zona: 'bf', id: q.id, nombre: q.name, aviso: tieneClave(q, 'ward') && q.ctrl !== ctrl ? 'tiene custodia: se dispara y pide pagar su coste' : tieneClave(q, 'protection') ? 'tiene protección: revisa de qué' : '' }));
+  return [...S.bf.you, ...S.bf.opp].filter(q => q.id !== o.srcPerm || !/\bother\b/i.test(F0.texto)).filter(q => cumpleFiltroPerm(q, F0, ctrl) && !noSePuedeApuntar(q, ctrl, fuenteDe(o)))
+    .map(q => ({ zona: 'bf', id: q.id, nombre: q.name, aviso: tieneClave(q, 'ward') && q.ctrl !== ctrl ? 'tiene custodia: se dispara y pide pagar su coste' : proteccionDudosa(q) ? 'tiene protección: revisa de qué' : '' }));
 }
 /** ¿Sigue siendo legal el objetivo elegido? (CR 608.2b) */
 function objetivoSigueLegal(o, spec, x) {
@@ -168,7 +170,7 @@ function objetivoSigueLegal(o, spec, x) {
   if (x.zona === 'gy') return (S.gy[x.p] || []).some(n => norm(n) === norm(x.nombre)) && cumpleFiltroCarta(cardByName(x.nombre), spec.filtro);
   if (x.zona === 'pila') return S.stack.some(y => y.id === x.id);
   const q = buscarPerm(x.id);
-  return !!q && cumpleFiltroPerm(q, spec.filtro, o.ctrl) && !noSePuedeApuntar(q, o.ctrl);
+  return !!q && cumpleFiltroPerm(q, spec.filtro, o.ctrl) && !noSePuedeApuntar(q, o.ctrl, fuenteDe(o));
 }
 /** ¿Falta elegir objetivos para este objeto? */
 const faltanObjetivos = o => !!o && !o.objetivos && !o.sinObjetivos && !(typeof faltanModos === 'function' && faltanModos(o)) && objetivosPedidos(o).length > 0;   // primero los modos (CR 601.2b)
