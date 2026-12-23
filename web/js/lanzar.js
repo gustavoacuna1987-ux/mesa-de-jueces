@@ -146,3 +146,55 @@ function actCiclo(p, nombre, k = 0) {
   if (typeof pagarYAnotar === 'function') pagarYAnotar(p, c.coste, 0, e, card, 'habilidad');   // partida.js
   return e;
 }
+
+/* ---------- paso 12: contadores al entrar, quitar contadores como coste y evocar ---------- */
+/** «This land enters with a charge counter on it.» (Tendo Ice Bridge, CR 614.1c). El kicker va aparte. */
+const RE_ENTRA_CON_CONTADORES = /^(?:this \w+|[\w ,'-]+?) enters with (a|an|one|two|three|four|five|six|seven|eight|ten|\d+) ([\w+/-]+) counters? on it\.?$/i;
+const cantidadEn = w => NUMW[String(w).toLowerCase()] || +w || 1;
+/** Al entrar: le pone sus contadores (una sola vez aunque se llame de nuevo) y devuelve el hallazgo. */
+function contadoresAlEntrar(q) {
+  const par = q && q.card && paragraphs(q.card).find(t => RE_ENTRA_CON_CONTADORES.test(t.trim()));
+  if (!par) return [];
+  const m = par.trim().match(RE_ENTRA_CON_CONTADORES), n = cantidadEn(m[1]), tipo = contadorDe(m[2]);
+  if (!q.contEntrada) { fijarContador(q, tipo, (contadoresDe(q)[tipo] || 0) + n); q.contEntrada = true; }
+  return [F('ok', `${q.name} entra con ${n === 1 ? 'un contador' : n + ' contadores'} de ${tipo}`, '614.1c', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después (CR 122.6).')];
+}
+/** «{T}, Remove a charge counter from this land: …» → { n, tipo } (null si el coste no quita contadores). */
+const RE_COSTE_CONTADOR = /remove (a|an|one|two|three|four|five|\d+) ([\w+/-]+) counters? from [^,:]+/i;
+function costeContador(h) {
+  const m = String((h && h.coste) || '').match(RE_COSTE_CONTADOR);
+  return m ? { n: cantidadEn(m[1]), tipo: contadorDe(m[2]) } : null;
+}
+/** Sin los contadores del coste no se puede activar (CR 602.2b, 118.3). */
+function faltaContadorCoste(q, h) {
+  const c = costeContador(h);
+  if (!c || !q) return null;
+  const tiene = contadoresDe(q)[c.tipo] || 0;
+  return tiene >= c.n ? null : F('err', `${q.name} no tiene ${c.n === 1 ? 'un contador' : c.n + ' contadores'} de ${c.tipo} para quitar (tiene ${tiene})`, '602.2b', 'Quitar el contador es parte del coste: si no puedes pagarlo entero, no puedes activar la habilidad (CR 118.3).');
+}
+function pagarContadorCoste(q, h, e) {
+  const c = costeContador(h);
+  if (!c || !q) return;
+  const queda = Math.max(0, (contadoresDe(q)[c.tipo] || 0) - c.n);
+  fijarContador(q, c.tipo, queda);
+  e.findings.push(F('ok', `Quitas ${c.n === 1 ? 'un contador' : c.n + ' contadores'} de ${c.tipo} de ${q.name} (le ${queda === 1 ? 'queda 1' : `quedan ${queda}`})`, '602.2b'));
+}
+
+/** «Evoke {2}{U}» → '{2}{U}' (null si no tiene). */
+function costeEvocar(card) {
+  const m = card && paragraphs(card).map(t => t.trim().match(/^evoke ((?:\{[^}]+\})+)/i)).find(Boolean);
+  return m ? m[1] : null;
+}
+/** Al entrar un permanente evocado se dispara su sacrificio (CR 702.74a). */
+function dispararEvocar(q) {
+  if (!q || !q.evocado) return [];
+  S.stack.push({ id: uid++, kind: 'trigger', name: `${q.card ? q.card.n : q.name} — evocar`, card: q.card, ctrl: q.ctrl, targets: '', effect: 'Sacrifice it.', evocar: q.id, auto: true });
+  S.passes = 0;
+  return [F('note', `Se dispara evocar: al resolverse sacrificas ${q.name}`, '702.74a', 'Mientras el disparo está en la pila, lo que pase «al entrar» ya ocurrió; puedes responder antes del sacrificio.')];
+}
+function resolverEvocar(o) {
+  const q = buscarPerm(o.evocar);
+  if (!q) return [F('note', 'Ya no está en el campo: no hay nada que sacrificar', '400.7')];
+  moverPermanente(q.id, 'gy');
+  return [F('ok', `Sacrificas ${q.name}: se lanzó por evocar`, '702.74a', 'Sacrificar no es destruir: lo indestructible no lo evita (CR 701.21a).')];
+}

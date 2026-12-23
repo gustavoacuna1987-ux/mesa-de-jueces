@@ -222,7 +222,12 @@ function actCast(p, name, opts = {}) {
     const rebaja = infoRebaja ? infoRebaja.efectiva : 0;
     const kicker = (opts.kicker || []).filter(Boolean);   // lanzar.js (CR 702.33a): coste adicional
     const veces = Math.max(0, opts.multikicker || 0), mk = veces && typeof costeMultikicker === 'function' ? costeMultikicker(card) : null;   // lanzar.js (CR 702.33c)
-    const coste = ((rebaja ? costeRebajado(card.mc, rebaja) : card.mc) + kicker.join('') + (mk ? mk.repeat(veces) : '')).replace(/^\{0\}(?=\{)/, '');   // «{0}{2}{2}» → «{2}{2}»
+    const evocar = opts.evocar && typeof costeEvocar === 'function' ? costeEvocar(card) : null;   // lanzar.js (CR 702.74a): coste alternativo
+    if (opts.evocar && !evocar) f.push(F('err', `${card.n} no tiene evocar`, '702.74a'));
+    if (opts.evocar && opts.gratis) f.push(F('err', 'No se puede usar evocar al lanzarla sin pagar su coste: son dos costes alternativos', '118.9a'));
+    const base = evocar || card.mc;
+    if (evocar) f.push(F('ok', `Lanzas por evocar: pagas ${evocar} en vez de ${card.mc}`, '702.74a', 'Es un coste alternativo (CR 118.9): al entrar se sacrifica. Lo que dispara «cuando la lanzas» igual ocurre.'));
+    const coste = ((rebaja ? costeRebajado(base, rebaja) : base) + kicker.join('') + (mk ? mk.repeat(veces) : '')).replace(/^\{0\}(?=\{)/, '');   // «{0}{2}{2}» → «{2}{2}»
     if (veces) f.push(!mk ? F('err', `${card.n} no tiene multikicker`, '702.33c')
       : F('ok', `Pagas el multikicker ${mk} ${vecesEnTexto(veces)}: el coste total es ${coste}`, '702.33c', 'Es un coste adicional opcional: eliges cuántas veces al lanzar y se paga todo junto (CR 601.2b, 601.2f).'));
     if (kicker.length) {
@@ -255,7 +260,7 @@ function actCast(p, name, opts = {}) {
   if (lvl !== 'err') {
     spellId = uid++;
     S.stack.push({ id: spellId, kind: 'spell', name: card ? card.n : name, card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd,
-      rebajas: infoRebaja && infoRebaja.rebajas.length ? infoRebaja.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined, multikicker: opts.multikicker || undefined });
+      rebajas: infoRebaja && infoRebaja.rebajas.length ? infoRebaja.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined, multikicker: opts.multikicker || undefined, evocado: opts.evocar && card && typeof costeEvocar === 'function' && costeEvocar(card) ? true : undefined });
     if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
     { const z = opts.desde === 'ex' ? S.ex[p] : S.hand[p], i = z.findIndex(x => norm(x) === norm(name)); if (i >= 0) z.splice(i, 1); }   // solo una copia
     S.priority = p; S.passes = 0;
@@ -455,7 +460,7 @@ function actResolve() {
     else targets = S.stack.filter(x => x.kind === 'spell' && x.ctrl === o.ctrl).slice(-1);
     if (!targets.length) f.push(F('warn', 'No queda ningún hechizo en la pila que copiar', '707.10', 'Si el hechizo original ya se resolvió, no hay nada que copiar.'));
     for (const t of targets) {
-      S.stack.push({ id: uid++, kind: 'spell', name: t.name + ' (copia)', card: t.card, ctrl: o.ctrl, targets: t.targets, isCopy: true });
+      S.stack.push({ id: uid++, kind: 'spell', name: t.name + ' (copia)', card: t.card, ctrl: o.ctrl, targets: t.targets, isCopy: true, kicker: t.kicker, multikicker: t.multikicker, evocado: t.evocado });   // copia las decisiones al lanzar (CR 707.10)
       S.tally.copies++;
       f.push(F('ok', `Se pone en la pila una copia de ${t.name}`, '707.10', 'Una copia NO se lanza: no dispara habilidades de "cuando lanzas un hechizo" ni paga costes.'));
       if (isPermanentSpell(t.card))
@@ -492,6 +497,7 @@ function actResolve() {
   if (o.kind === 'spell' && isPermanentSpell(o.card)) {
     entered = { id: uid++, name: o.isCopy ? o.card.n + ' (ficha)' : o.name, card: o.card, ctrl: o.ctrl, tapped: false, sick: true, token: !!o.isCopy };
     entered.pateado = (o.multikicker || 0) + (o.kicker || []).length;   // veces que se pagó el kicker (CR 702.33d)
+    if (o.evocado) entered.evocado = true;   // evocar (lanzar.js, CR 702.74a)
     S.bf[o.ctrl].push(entered);
     if (o.isCopy) S.tally.tokens++;
     if (o.isCopy) f.push(F('ok', `Entra al campo una FICHA copia de ${o.card.n}`, '111.13', 'La ficha tiene las características del hechizo copiado. Si deja el campo, deja de existir (CR 111.7).'));

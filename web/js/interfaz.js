@@ -912,6 +912,14 @@ function abrirCartaMano(p, i) {
           fn: () => lanzarDesdeMano(p, n, { multikicker: k }) });
       }
     }
+    const ev = c && !tierra ? costeEvocar(c) : null;   // evocar (lanzar.js, CR 702.74a)
+    if (ev) {
+      const vEv = probar(() => actCast(p, n, { evocar: true })), normal = ops.find(o => o.id === 'lanzar');
+      const destacar = vEv.lvl === 'ok' && normal && normal.v && normal.v.lvl !== 'ok';   // solo alcanza para evocar
+      if (destacar) normal.pri = false;
+      ops.push({ id: 'evocar', grupo: 'Coste alternativo', titulo: `Lanzar por evocar ${manaHTML(ev)}${quien}`, v: vEv, pri: destacar,
+        sub: 'En vez de su coste. Al entrar se sacrifica; lo de «cuando la lanzas» igual ocurre (CR 702.74a)', fn: () => lanzarDesdeMano(p, n, { evocar: true }) });
+    }
     ciclosDe(c).forEach((cc, j) => ops.push({ id: 'ciclo' + j, grupo: j === 0 ? 'Desde la mano' : '', titulo: `${textoCiclo(cc).replace(/^c/, 'C')} ${manaHTML(cc.coste)}${quien}`,
       sub: `Descartas la carta y ${cc.tipo ? `buscas una ${cc.tipo === 'basic land' ? 'tierra básica' : esc(cc.tipo)} para tu mano` : 'robas una'} (CR ${cc.tipo ? '702.29e' : '702.29a'})`,
       v: probar(() => actCiclo(p, n, j)), fn: () => actCiclo(p, n, j) }));
@@ -1066,6 +1074,7 @@ function abrirObjeto(id) {
     if (i > 0) ops.push({ id: 'baja', titulo: 'Bajar una posición', cerrar: false, fn: () => moverEnPila(id, -1) });
     if (ob.kind === 'spell' && modosDeHechizo(ob.card) && !ob.modos) ops.push({ id: 'mods', titulo: 'Elegir los modos', pri: true, sub: 'Se eligen al lanzar, antes que los objetivos (CR 601.2b)', fn: () => { delete ob.modosMano; setTimeout(() => abrirModos(id), 0); } });
     if (ob.kicker) ops.push({ id: 'kick', titulo: `Pagaste el kicker ${ob.kicker.join(' y ')}`, sub: 'CR 702.33a', fn: () => {} });
+    if (ob.evocado) ops.push({ id: 'evoc', titulo: 'Se lanzó por evocar: al entrar se sacrifica', sub: 'CR 702.74a', fn: () => {} });
     if (ob.multikicker) ops.push({ id: 'mkick', titulo: `Pagaste el multikicker ${vecesEnTexto(ob.multikicker)}`, sub: 'CR 702.33c', fn: () => {} });
     if (objetivosPedidos(ob).length) ops.push({ id: 'objs', titulo: ob.objetivos ? `Objetivo: ${esc(ob.targets || 'ninguno')}` : 'Elegir objetivo', pri: !ob.objetivos, cerrar: false,
       sub: ob.objetivos ? 'Toca para corregirlo si te equivocaste al elegir (CR 601.2c)' : 'Se elige al ponerlo en la pila (CR 601.2c, 603.3d)', fn: () => { delete ob.objetivos; delete ob.sinObjetivos; abrirObjetivos(id); } });

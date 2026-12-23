@@ -1516,6 +1516,61 @@ prueba('Qué entiende: Ciclo y ciclo de tierra básica', () => {
   igual(estados('Tranquil Landscape'), ['a:si', 'a:si', 'c:si']);
 });
 
+/* ---------- paso 12: Timeless Lotus, Tendo Ice Bridge, Nulldrifter y Pathrazer (lanzar.js) ---------- */
+prueba('Timeless Lotus entra girada al resolverse (CR 614.1c)', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Timeless Lotus']; S.pool.you = 'CCCCC';
+  lanzarDesdeMano('you', 'Timeless Lotus');
+  S.passes = passesNeeded(); actResolve();
+  const q = S.bf.you.find(x => x.name === 'Timeless Lotus');
+  cierto(q && q.tapped, 'entra girada');
+});
+prueba('Tendo Ice Bridge entra con un contador de carga y su maná de color lo quita (CR 614.1c, 602.2b)', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ['Tendo Ice Bridge'];
+  actLand('you', 'Tendo Ice Bridge');
+  const q = S.bf.you.find(x => x.name === 'Tendo Ice Bridge');
+  igual(contadoresDe(q).carga, 1);
+  const h = habilidadesActivadas(q.card).find(x => /remove/i.test(x.coste));
+  const e = activarHabilidad('you', q.id, h, 'G');
+  cierto(e.lvl !== 'err', e.findings.map(x => x.msg).join(' | '));
+  igual(contadoresDe(q).carga || 0, 0); igual(S.pool.you, 'G');
+  q.tapped = false;
+  igual(activarHabilidad('you', q.id, h, 'G').lvl, 'err', 'sin contador no se puede');
+  igual(S.pool.you, 'G', 'no se agregó maná');
+  igual(agregarAlCampo('you', 'Tendo Ice Bridge').cont.carga, 1, 'también al ponerla a mano');
+});
+prueba('Nulldrifter por evocar: pagas {2}{U}, robas dos al lanzarla y al entrar se sacrifica (CR 702.74a)', () => {
+  mesaConBiblioteca(['Wastes', 'Swamp', 'Forest']);
+  S.hand.you = ['Nulldrifter']; S.pool.you = 'CCU';
+  const e = lanzarDesdeMano('you', 'Nulldrifter', { evocar: true });
+  cierto(e.lvl !== 'err' && e.findings.some(x => x.rule === '702.74a'), e.findings.map(x => x.msg).join(' | '));
+  igual(S.pool.you, '');
+  cierto(S.stack.some(o => o.kind === 'spell' && o.evocado), 'el hechizo queda evocado');
+  S.passes = passesNeeded(); actResolve();   // roba dos
+  igual(S.hand.you.length, 2);
+  S.passes = passesNeeded(); actResolve();   // entra
+  const top = S.stack[S.stack.length - 1];
+  cierto(top && top.evocar, 'se dispara evocar');
+  S.passes = passesNeeded(); actResolve();
+  cierto(!S.bf.you.some(x => x.name === 'Nulldrifter') && S.gy.you.includes('Nulldrifter'));
+});
+prueba('Evocar: no se combina con lanzarla gratis (CR 118.9a) y sin evocar no se sacrifica', () => {
+  mesaConBiblioteca(['Wastes', 'Swamp']);
+  S.hand.you = ['Nulldrifter'];
+  igual(actCast('you', 'Nulldrifter', { evocar: true, gratis: true }).lvl, 'err');
+  S.pool.you = 'CCCCCCC';
+  lanzarDesdeMano('you', 'Nulldrifter');
+  S.passes = passesNeeded(); actResolve(); S.passes = passesNeeded(); actResolve();
+  cierto(S.bf.you.some(x => x.name === 'Nulldrifter') && !S.stack.some(o => o.evocar));
+});
+prueba('Qué entiende: Timeless Lotus, Tendo Ice Bridge, Nulldrifter y Pathrazer', () => {
+  igual(estados('Timeless Lotus'), ['e:si', 'a:si']);
+  igual(estados('Tendo Ice Bridge'), ['e:si', 'a:si', 'a:si']);
+  cierto(estados('Nulldrifter').every(x => x.endsWith(':si')), estados('Nulldrifter').join(' '));
+  cierto(estados('Pathrazer of Ulamog').every(x => x.endsWith(':si')), estados('Pathrazer of Ulamog').join(' '));
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

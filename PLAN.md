@@ -329,6 +329,16 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
      mano y se baraja (702.29e), con la misma hoja de «buscar» que ya existe.
    - El mapa del mazo cuenta Ciclo y sus variantes como «lo hace solo».
    - *Hecho el 23-12-2026* (`web/js/lanzar.js`). Mapa del mazo: 208 → 211 de 228.
+12. [x] **Paquete de cuatro** (aprobado el 23-12-2026: «primero arregla las pruebas en el Mac y luego con el paquete de las 4»).
+   - Timeless Lotus «entra girada» y Pathrazer of Ulamog «solo la bloquean tres o más criaturas»: la mesa ya lo
+     hace (CR 614.1c, 509.1b); falta que el mapa del mazo lo cuente.
+   - Tendo Ice Bridge: entra con un contador de carga (614.1c). Su habilidad de maná quita ese contador como coste:
+     sin contador, el juez dice que no se puede (602.2b) y el maná no se agrega.
+   - Nulldrifter: en la hoja de la carta en tu mano, «Lanzar por evocar {2}{U}». Es un coste alternativo (118.9):
+     igual robas dos (es «cuando la lanzas») y al entrar se dispara su sacrificio (702.74a). No se combina con
+     lanzarla gratis (118.9a). Una copia del hechizo (Ulalek) también queda evocada, igual que copia el kicker
+     (707.10): su ficha también se sacrifica.
+   - *Hecho el 23-12-2026* (`web/js/lanzar.js`). Si solo alcanza para evocar, se destaca esa opción. Mapa del mazo: 211 → 215 de 228.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

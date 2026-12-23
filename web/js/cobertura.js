@@ -71,7 +71,7 @@ function momentoDe(cond) {
 }
 
 /* ---------- habilidades estáticas y palabras clave ---------- */
-const CLAVE_SI = ['devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash', 'equip', 'enchant',
+const CLAVE_SI = ['evoke', 'devoid', 'flying', 'reach', 'menace', 'haste', 'vigilance', 'defender', 'flash', 'equip', 'enchant',
   'annihilator', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'indestructible',   // paso 4: combate.js
   'kicker',   // paso 5: lanzar.js
   'multikicker',   // paso 8: lanzar.js
@@ -91,6 +91,9 @@ function estaticaConocida(par) {
   if (esEstaticaDeCapas(t) && !RE_ANIQUILA_X.test(t)) return true;
   if (RE_NO_SE_ENDEREZA.test(t)) return true;
   if (typeof RE_ENTRA_POR_KICKER !== 'undefined' && RE_ENTRA_POR_KICKER.test(t)) return true;   // multikicker (lanzar.js)
+  if (typeof RE_ENTRA_CON_CONTADORES !== 'undefined' && RE_ENTRA_CON_CONTADORES.test(t)) return true;   // Tendo Ice Bridge (lanzar.js)
+  if (/^[\w ,'-]+? enters tapped\.?$/i.test(t)) return true;   // «Timeless Lotus enters tapped.» (entraGirada, dinamicas.js)
+  if (/^(?:this \w+|[\w ,'-]+?) can't be blocked(?: except by \w+ or more creatures)?\.?$/i.test(t)) return true;   // Pathrazer (actBlock, motor-reglas.js)
   if (typeof RE_REVELAR_INICIAL !== 'undefined' && RE_REVELAR_INICIAL.test(t) && RE_MIRAR_TODOS.some(re => re.test(t))) return true;   // mano inicial (mirar.js)   // características vivas (caracteristicas.js); aniquilador espera al combate
   return false;
 }

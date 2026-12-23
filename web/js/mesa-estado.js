@@ -14,6 +14,7 @@ function agregarAlCampo(p, nombre, { sick = false } = {}) {
   const q = { id: uid++, name: c ? c.n : nombre, card: c, ctrl: p, tapped: false, sick };
   if (typeof entraGirada === 'function' && entraGirada(c)) q.tapped = true;   // «This land enters tapped» (CR 614.1c)
   if (typeof contadoresIniciales === 'function') contadoresIniciales(q);    // lealtad del planeswalker (CR 306.5b)
+  if (typeof contadoresAlEntrar === 'function') contadoresAlEntrar(q);    // «enters with a charge counter» (lanzar.js)
   S.bf[p].push(q);
   return q;
 }
@@ -149,9 +150,12 @@ function activarHabilidad(p, id, h, eleccion = null) {
   if (falta) return push(`${pname(p)} activa ${q ? q.name : ''}: ${h.texto}`, 'err', [falta]);
   const sinLealtad = typeof faltaLealtad === 'function' && q ? faltaLealtad(q, h) : null;   // CR 606.6
   if (sinLealtad) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [sinLealtad]);
+  const sinContador = typeof faltaContadorCoste === 'function' ? faltaContadorCoste(q, h) : null;   // lanzar.js (CR 602.2b)
+  if (sinContador) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [sinContador]);
   const e = actActivate(p, id, h.tipo, `${q ? q.name : ''}: ${h.texto}`);
   if (e.lvl === 'err') return e;
   if (typeof pagarLealtad === 'function' && q && h.tipo === 'loyalty') pagarLealtad(q, h, e);   // CR 606.4
+  if (typeof pagarContadorCoste === 'function') pagarContadorCoste(q, h, e);   // Tendo Ice Bridge (lanzar.js)
   if (typeof pagarYAnotar === 'function') pagarYAnotar(p, manaDelCoste(h.coste), 0, e, q && q.card, 'habilidad');   // partida.js
   const vida = String(h.coste).match(/pay (\d+) life/i);
   if (vida) { S.life[p] -= +vida[1]; e.findings.push(F('ok', `Pagas ${vida[1]} vida${vida[1] === '1' ? '' : 's'} → ${S.life[p]}`, '119.4')); }
