@@ -65,6 +65,8 @@ function applyEffects(obj) {
   if (obj.cascadaMV != null && typeof resolverCascada === 'function') return resolverCascada(obj);   // cascada.js
   if (obj.devolverExiliada && typeof resolverDevolverExiliada === 'function') return resolverDevolverExiliada(obj);
   if (obj.custodia && typeof resolverCustodia === 'function') return resolverCustodia(obj);   // custodia.js (CR 702.21a)
+  if (obj.desdeCementerio && typeof resolverDesdeCementerio === 'function') { const fx = resolverDesdeCementerio(obj); if (fx) return fx; }   // World Breaker (cementerio.js)
+  if (obj.exiliarDelCementerio && typeof resolverExiliarDelCementerio === 'function') return resolverExiliarDelCementerio(obj);   // Ugin's Binding (cementerio.js)
   if (obj.evocar && typeof resolverEvocar === 'function') return resolverEvocar(obj);   // lanzar.js (CR 702.74a)
   if (typeof resolverExilioBocaAbajo === 'function') { const fx = resolverExilioBocaAbajo(obj); if (fx) return fx; }   // +1 de Ugin, the Ineffable
   if (typeof resolverExilioRival === 'function') { const fx = resolverExilioRival(obj); if (fx) return fx; }   // los dos Ulamog (cascada.js)

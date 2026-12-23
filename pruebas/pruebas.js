@@ -1689,6 +1689,63 @@ prueba('Qué entiende: Custodia en las tres cartas', () => {
     cierto(estados(n).every(x => x.endsWith(':si')), n + ': ' + estados(n).join(' '));
 });
 
+/* ---------- paso 15: desde el cementerio (cementerio.js, CR 113.6m) ---------- */
+prueba('World Breaker: desde el cementerio, pagas {2}{C} y sacrificas una tierra; al resolverse vuelve a tu mano', () => {
+  mesaConBiblioteca(['Wastes']);
+  const w = agregarAlCampo('you', 'Wastes'), isla = agregarAlCampo('you', 'Island');
+  S.gy.you = ['World Breaker']; S.pool.you = 'CCC';
+  igual(activarDesdeCementerio('you', 'World Breaker', 0, []).lvl, 'err', 'sin tierra sacrificada no se puede');
+  const e = activarDesdeCementerio('you', 'World Breaker', 0, [w.id]);
+  cierto(e.lvl !== 'err' && e.findings.some(x => x.rule === '602.2b'), e.findings.map(x => x.msg).join(' | '));
+  igual(S.pool.you, ''); igual(S.bf.you.map(q => q.name), ['Island']); cierto(S.gy.you.includes('Wastes'));
+  S.passes = passesNeeded(); actResolve();
+  igual(S.hand.you, ['World Breaker']); cierto(!S.gy.you.includes('World Breaker'));
+  igual(activarDesdeCementerio('you', 'World Breaker', 0, [isla.id]).lvl, 'err', 'ya no está en el cementerio');
+});
+prueba('World Breaker: si sale del cementerio antes de resolverse, no vuelve; en el campo no ofrece esa habilidad', () => {
+  mesaConBiblioteca(['Wastes']);
+  const w = agregarAlCampo('you', 'Wastes');
+  S.gy.you = ['World Breaker']; S.pool.you = 'CCC';
+  activarDesdeCementerio('you', 'World Breaker', 0, [w.id]);
+  S.gy.you = S.gy.you.filter(n => n !== 'World Breaker'); S.ex.you.push('World Breaker');
+  S.passes = passesNeeded(); const r = actResolve();
+  cierto(r.findings.some(x => x.rule === '400.7') && !S.hand.you.includes('World Breaker'));
+  igual(habilidadesDePerm(agregarAlCampo('you', 'World Breaker')).length, 0);
+});
+prueba("Ugin's Binding: al lanzar un incoloro de valor 7 o más se dispara desde el cementerio; si la exilias, devuelve lo que no controlas", () => {
+  mesaConBiblioteca(['Wastes']);
+  S.gy.you = ["Ugin's Binding"];
+  agregarAlCampo('opp', 'Sol Ring'); agregarAlCampo('opp', 'Forest'); agregarAlCampo('you', 'Matter Reshaper');
+  S.hand.you = ['Matter Reshaper', 'Ulamog, the Ceaseless Hunger']; S.pool.you = 'CCC';
+  lanzarDesdeMano('you', 'Matter Reshaper');
+  cierto(!S.stack.some(o => o.exiliarDelCementerio), 'Matter Reshaper vale 3: no se dispara');
+  S.stack = []; S.pool.you = 'CCCCCCCCCC';
+  lanzarDesdeMano('you', 'Ulamog, the Ceaseless Hunger');
+  const t = S.stack[S.stack.length - 1];
+  cierto(t.exiliarDelCementerio, S.stack.map(o => o.name).join());
+  S.passes = passesNeeded(); actResolve();
+  const d = S.pend.find(x => x.tipo === 'exiliarCementerio');
+  cierto(d);
+  cumplirExiliarCementerio(d.id, true);
+  igual(S.ex.you, ["Ugin's Binding"]); igual(S.gy.you, []);
+  S.passes = passesNeeded(); actResolve();   // «cuando lo haces» (CR 603.12)
+  igual(S.bf.opp.map(q => q.name), ['Forest']); igual(S.hand.opp, ['Sol Ring']);
+  cierto(S.bf.you.some(q => q.name === 'Matter Reshaper'), 'lo tuyo se queda');
+});
+prueba("Ugin's Binding: si no la exilias, se queda y no pasa nada", () => {
+  mesaConBiblioteca(['Wastes']);
+  S.gy.you = ["Ugin's Binding"]; agregarAlCampo('opp', 'Sol Ring');
+  S.hand.you = ['Ulamog, the Ceaseless Hunger']; S.pool.you = 'CCCCCCCCCC';
+  lanzarDesdeMano('you', 'Ulamog, the Ceaseless Hunger');
+  S.passes = passesNeeded(); actResolve();
+  cumplirExiliarCementerio(S.pend.find(x => x.tipo === 'exiliarCementerio').id, false);
+  igual(S.gy.you, ["Ugin's Binding"]); cierto(!S.stack.some(o => /cuando lo haces/.test(o.name)));
+  igual(S.bf.opp.map(q => q.name), ['Sol Ring']);
+});
+prueba("Qué entiende: World Breaker y Ugin's Binding", () => {
+  for (const n of ['World Breaker', "Ugin's Binding"]) cierto(estados(n).every(x => x.endsWith(':si')), n + ': ' + estados(n).join(' '));
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {

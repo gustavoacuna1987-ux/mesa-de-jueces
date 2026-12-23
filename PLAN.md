@@ -361,6 +361,16 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    - Solo cuenta cuando el objetivo se elige con la hoja de objetivos de Playmat (o al activar una habilidad con
      objetivo); si el objetivo se escribe a mano, sigue siendo un aviso.
    - *Hecho el 23-12-2026* (archivo nuevo `web/js/custodia.js`). Mapa del mazo: 219 → 222 de 228.
+15. [x] **Desde el cementerio: World Breaker y Ugin's Binding** (aprobado el 23-12-2026: «sí, sigue»).
+   - Funcionan solo desde el cementerio porque se sacan de ahí (CR 113.6m).
+   - World Breaker: en tu cementerio, la carta tiene «Activar: {2}{C}, sacrificar una tierra». Eliges qué tierra
+     sacrificas; se cobra el maná de la reserva y la habilidad va a la pila (se puede responder). Al resolverse, si
+     sigue en el cementerio, vuelve a tu mano. En el campo ya no ofrece esa habilidad.
+   - Ugin's Binding: cuando lanzas un hechizo incoloro de valor de maná 7 o más (también tu comandante), se dispara
+     desde tu cementerio. Al resolverse decides si la exilias; si lo haces, se dispara «cuando lo haces» (603.12)
+     y devuelve a la mano de su dueño cada permanente que no sea tierra y que no controles. Cada copia en el
+     cementerio se dispara por separado.
+   - *Hecho el 23-12-2026* (archivo nuevo `web/js/cementerio.js`). Mapa del mazo: 222 → 224 de 228.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

@@ -270,6 +270,7 @@ function actCast(p, name, opts = {}) {
   if (spellId && card) fireTriggers({ type: 'cast', card, ctrl: p }, spellId);
   if (spellId && card && typeof dispararAlLanzar === 'function') dispararAlLanzar(p, card, spellId);   // «When you cast this spell»
   if (spellId && card && typeof dispararCascada === 'function') dispararCascada(p, card, spellId);   // Cascada (cascada.js)
+  if (spellId && card && typeof dispararDesdeCementerio === 'function') dispararDesdeCementerio(p, card, spellId);   // Ugin's Binding (cementerio.js)
   return entry;
 }
 

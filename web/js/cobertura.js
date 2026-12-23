@@ -42,6 +42,7 @@ function queNoEntiende(efecto, { kind = 'trigger', lealtad = false } = {}) {
   if (typeof RE_MIRAR_TODOS !== 'undefined') { resto = resto.replace(/[ \t]+/g, ' '); for (const re of RE_MIRAR_TODOS) resto = resto.replace(re, ' '); }   // mirar.js
   if (typeof RE_UGIN_MAS !== 'undefined' && RE_UGIN_MAS.test(resto.trim())) resto = ' ';   // +1 de Ugin (cascada.js)
   if (typeof RE_EXILIA_RIVAL !== 'undefined') resto = resto.replace(RE_EXILIA_RIVAL, ' ');   // los dos Ulamog (cascada.js)
+  if (typeof RE_DESDE_CEMENTERIO !== 'undefined') resto = resto.replace(/you may exile this card from your graveyard\. when you do, /i, ' ').replace(/return this card from your graveyard to your hand\.?/i, ' ');   // cementerio.js
   if (kind !== 'spell') for (const [re, nivel] of reglasEspeciales(kind, lealtad)) {
     const m = resto.match(re);
     if (!m) continue;
