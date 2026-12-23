@@ -41,6 +41,7 @@ function queNoEntiende(efecto, { kind = 'trigger', lealtad = false } = {}) {
   let parcial = false;
   if (typeof RE_MIRAR_TODOS !== 'undefined') { resto = resto.replace(/[ \t]+/g, ' '); for (const re of RE_MIRAR_TODOS) resto = resto.replace(re, ' '); }   // mirar.js
   if (typeof RE_UGIN_MAS !== 'undefined' && RE_UGIN_MAS.test(resto.trim())) resto = ' ';   // +1 de Ugin (cascada.js)
+  if (typeof RE_EXILIA_RIVAL !== 'undefined') resto = resto.replace(RE_EXILIA_RIVAL, ' ');   // los dos Ulamog (cascada.js)
   if (kind !== 'spell') for (const [re, nivel] of reglasEspeciales(kind, lealtad)) {
     const m = resto.match(re);
     if (!m) continue;
@@ -88,10 +89,11 @@ function estaticaConocida(par) {
   if (RE_REBAJA_CEMENTERIO.test(t) || RE_ENTRA_GIRADA.test(t) || RE_ELEGIR_TIPO.test(t)) return true;
   if (/triggers? an additional time/i.test(t) || /^you have no maximum hand size/i.test(t)) return true;
   if (typeof RE_ATACA_SIEMPRE !== 'undefined' && RE_ATACA_SIEMPRE.test(t)) return true;   // combate.js (CR 508.1d)
-  if (esEstaticaDeCapas(t) && !RE_ANIQUILA_X.test(t)) return true;
+  if (esEstaticaDeCapas(t)) return true;   // con el aniquilador X de Ulamog: combate.js lo dispara
   if (RE_NO_SE_ENDEREZA.test(t)) return true;
   if (typeof RE_ENTRA_POR_KICKER !== 'undefined' && RE_ENTRA_POR_KICKER.test(t)) return true;   // multikicker (lanzar.js)
   if (typeof RE_ENTRA_CON_CONTADORES !== 'undefined' && RE_ENTRA_CON_CONTADORES.test(t)) return true;   // Tendo Ice Bridge (lanzar.js)
+  if (typeof RE_ENTRA_MAYOR_EXILIO !== 'undefined' && RE_ENTRA_MAYOR_EXILIO.test(t)) return true;   // Ulamog, the Defiler (cascada.js)
   if (/^[\w ,'-]+? enters tapped\.?$/i.test(t)) return true;   // «Timeless Lotus enters tapped.» (entraGirada, dinamicas.js)
   if (/^(?:this \w+|[\w ,'-]+?) can't be blocked(?: except by \w+ or more creatures)?\.?$/i.test(t)) return true;   // Pathrazer (actBlock, motor-reglas.js)
   if (typeof RE_REVELAR_INICIAL !== 'undefined' && RE_REVELAR_INICIAL.test(t) && RE_MIRAR_TODOS.some(re => re.test(t))) return true;   // mano inicial (mirar.js)   // características vivas (caracteristicas.js); aniquilador espera al combate

@@ -414,7 +414,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
-  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? `¿pagó ${esc(d.coste)}?` : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : d.tipo === 'tomarArriba' ? 'mirar las de arriba' : d.tipo === 'cascada' ? `¿lanzas ${esc(d.carta)}?` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? `¿pagó ${esc(d.coste)}?` : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : d.tipo === 'tomarArriba' ? 'mirar las de arriba' : d.tipo === 'cascada' ? `¿lanzas ${esc(d.carta)}?` : d.tipo === 'exilioRival' ? `${esc(pname(d.def))} exilia de su biblioteca` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -597,6 +597,7 @@ function abrirDecision(dec) {
   if (dec.tipo === 'sacrificar') return abrirSacrificar(d.id);
   if (dec.tipo === 'tomarArriba') return abrirTomarArriba(d.id);
   if (dec.tipo === 'cascada') return abrirCascada(d.id);
+  if (dec.tipo === 'exilioRival') return abrirExilioRival(d.id);
   if (dec.tipo === 'paridad') return abrirParidad(d.id);
   if (dec.tipo === 'adivinar') return abrirMirar(d.p, d.n, { como: 'adivinar', fijo: true, titulo: `${esc(d.fuente)}: adivinar ${d.n}`, listo: lista => cumplirAdivinar(d.id, lista) });
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
@@ -718,6 +719,43 @@ function abrirCascada(id) {
         sub: `Sin pagar su coste${c && /\{X\}/.test(c.mc || '') ? ' (su X vale 0)' : ''}; se lanza ahora aunque no sea tu momento (CR 608.2g)`, fn: () => cumplirCascada(id, true) },
       { id: 'cNo', titulo: 'No lanzarla', sub: 'Va al fondo con las demás, en orden al azar (CR 702.85a)', fn: () => cumplirCascada(id, false) },
     ], { arriba: `<p class="chica" style="margin:0 0 10px">Se exiliaron desde arriba: ${d.exiliadas.map(esc).join(', ')}.${otras.length ? ` ${otras.length === 1 ? 'La otra va' : 'Las otras van'} al fondo en orden al azar.` : ''} ${reglaHTML('702.85a')}</p>` });
+  }, { nueva: true });
+}
+/** Los dos Ulamog: el rival exilia de su biblioteca (cascada.js). Anota cuántas tenía y la de mayor valor de maná. */
+function abrirExilioRival(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  abrirHoja(`${esc(d0.fuente)}: exilia de su biblioteca`, cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    const rivales = seatList().filter(s => s !== d.p);
+    cuerpo.innerHTML = `<p class="chica" style="margin:0 0 10px"><b>${esc(pname(d.def))}</b> exilia ${d.mitad ? 'la mitad de arriba de su biblioteca, redondeando hacia arriba' : `las ${d.n} cartas de arriba de su biblioteca (si tiene menos, todas)`} ${reglaHTML(d.mitad ? '107.1a' : '701.13a')}. Playmat no lleva la biblioteca de los rivales: pregúntale cuántas cartas tiene.</p>
+      ${d.elegir && rivales.length > 1 ? `<label class="campo-et" for="erQuien">¿A qué oponente elegiste?</label><select id="erQuien">${rivales.map(s => `<option value="${s}"${s === d.def ? ' selected' : ''}>${esc(pname(s))}</option>`).join('')}</select>` : ''}
+      <label class="campo-et" for="erBib">Cartas en su biblioteca</label>
+      <input id="erBib" type="number" inputmode="numeric" min="0" placeholder="Ej.: 61">
+      <p class="chica" id="erCuenta" style="margin:6px 0 12px"></p>
+      <label class="campo-et" for="erCarta">La de mayor valor de maná que exilió (si quieres)</label>
+      <input id="erCarta" type="search" placeholder="Nombre en inglés" autocomplete="off">
+      <div id="erRes" class="fila" style="flex-wrap:wrap;gap:6px;margin-top:6px"></div>
+      <p class="chica muted" style="margin:6px 0 14px">Queda anotada en su exilio. Ulamog, the Defiler cuenta el mayor valor de maná del exilio para sus contadores.</p>
+      <div class="fila"><button class="btn pri" id="erOk">Listo</button><button class="btn sec" id="erSaltar">Seguir sin anotar</button></div>`;
+    const bib = cuerpo.querySelector('#erBib'), carta = cuerpo.querySelector('#erCarta'), quien = () => (cuerpo.querySelector('#erQuien') || {}).value || d.def;
+    bib.oninput = () => {
+      const v = bib.value === '' ? null : Math.max(0, Math.floor(+bib.value)), out = cuerpo.querySelector('#erCuenta');
+      if (v == null) { out.textContent = ''; return; }
+      const n = d.mitad ? Math.ceil(v / 2) : Math.min(d.n, v);
+      out.innerHTML = `Exilia <b>${n}</b> y le ${v - n === 1 ? 'queda <b>1</b>' : `quedan <b>${v - n}</b>`}.${v - n === 0 ? ' Sin biblioteca, pierde la próxima vez que tenga que robar.' : ''}`;
+    };
+    carta.oninput = () => {
+      const q = carta.value.trim(), res = cuerpo.querySelector('#erRes');
+      res.innerHTML = q.length >= 2 && !cardByName(q) ? searchCards(q, 5).map(c => `<button class="btn sec" data-er="${esc(c.n)}">${esc(c.n)} · ${c.cmc || 0}</button>`).join('') : '';
+      res.querySelectorAll('[data-er]').forEach(b => b.onclick = () => { carta.value = b.dataset.er; res.innerHTML = ''; });
+    };
+    cuerpo.querySelector('#erOk').onclick = () => {
+      const c = cardByName(carta.value.trim());
+      hacer(() => cumplirExilioRival(id, { biblioteca: bib.value === '' ? null : Math.max(0, Math.floor(+bib.value)), carta: c ? c.n : '', def: quien() }));
+    };
+    cuerpo.querySelector('#erSaltar').onclick = () => hacer(() => cumplirExilioRival(id, { def: quien() }));
   }, { nueva: true });
 }
 /** Twins of Discord: par o impar. */

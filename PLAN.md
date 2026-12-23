@@ -339,6 +339,18 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
      lanzarla gratis (118.9a). Una copia del hechizo (Ulalek) también queda evocada, igual que copia el kicker
      (707.10): su ficha también se sacrifica.
    - *Hecho el 23-12-2026* (`web/js/lanzar.js`). Si solo alcanza para evocar, se destaca esa opción. Mapa del mazo: 211 → 215 de 228.
+13. [x] **Los dos Ulamog** (aprobado el 23-12-2026: «sí, sigue con los dos Ulamog»).
+   - El rival exilia de su biblioteca: la mitad de arriba redondeada hacia arriba (Ulamog, the Defiler, al lanzarlo,
+     CR 107.1a) o las 20 de arriba (Ulamog, the Ceaseless Hunger, al atacar, 701.13a). Playmat no lleva la
+     biblioteca de los rivales: se abre una hoja donde anotas cuántas cartas tiene (calcula cuántas exilia y cuántas
+     le quedan; si queda en 0, avisa que pierde al robar, 704.5b) y, si quieres, la de mayor valor de maná, que queda
+     en su exilio. Si el que exilia eres tú (lo lanzó un rival), se exilian de verdad de tu biblioteca.
+   - Ulamog, the Defiler entra con tantos contadores +1/+1 como el mayor valor de maná entre las cartas del exilio
+     (de todos; las boca abajo no cuentan, 406.3a). Su aniquilador X ya se calculaba con esos contadores: ahora el
+     mapa del mazo lo cuenta.
+   - Custodia (Ward) sigue a medias: es otro paso (también la tienen Roaming Throne y Sire of Seven Deaths).
+   - *Hecho el 23-12-2026* (`web/js/cascada.js`). De paso: los disparos reconocen el nombre corto de una carta
+     («Whenever Ulamog attacks», CR 201.5c); antes el de Ulamog, the Ceaseless Hunger no se disparaba. Mapa: 215 → 219 de 228.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

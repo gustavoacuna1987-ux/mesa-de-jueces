@@ -110,7 +110,8 @@ function whoMatches(who, evCtrl, srcCtrl) {
 /* ---------- emparejar condición con evento ---------- */
 function condMatches(cond, ev, src) {
   const c = cond.toLowerCase();
-  const selfNames = [norm(src.name), 'this creature', 'this permanent', 'this artifact', 'this enchantment', 'this land', 'this'];
+  const corto = norm(((src.card && src.card.n) || src.name).split(',')[0]);   // «Whenever Ulamog attacks»: la carta se nombra con la parte antes de la coma (CR 201.5c)
+  const selfNames = [norm(src.name), corto.length > 2 ? corto : '', 'this creature', 'this permanent', 'this artifact', 'this enchantment', 'this land', 'this'];
   const isSelf = txt => selfNames.some(n => n && norm(txt).includes(n));
 
   if (ev.type === 'cast') {

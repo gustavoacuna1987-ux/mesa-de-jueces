@@ -66,6 +66,7 @@ function applyEffects(obj) {
   if (obj.devolverExiliada && typeof resolverDevolverExiliada === 'function') return resolverDevolverExiliada(obj);
   if (obj.evocar && typeof resolverEvocar === 'function') return resolverEvocar(obj);   // lanzar.js (CR 702.74a)
   if (typeof resolverExilioBocaAbajo === 'function') { const fx = resolverExilioBocaAbajo(obj); if (fx) return fx; }   // +1 de Ugin, the Ineffable
+  if (typeof resolverExilioRival === 'function') { const fx = resolverExilioRival(obj); if (fx) return fx; }   // los dos Ulamog (cascada.js)
   const falta = typeof avisoNoEntiende === 'function' ? avisoNoEntiende(obj) : [];   // nunca en silencio (cobertura.js)
   if (typeof resolverMirar === 'function') { const fx = resolverMirar(obj); if (fx) return fx.concat(falta); }   // mirar las de arriba (mirar.js)
   if (typeof efectosEspeciales === 'function') { const fx = efectosEspeciales(obj); if (fx) return fx.concat(falta); }   // dinamicas.js

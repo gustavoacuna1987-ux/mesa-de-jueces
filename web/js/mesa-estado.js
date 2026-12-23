@@ -15,6 +15,7 @@ function agregarAlCampo(p, nombre, { sick = false } = {}) {
   if (typeof entraGirada === 'function' && entraGirada(c)) q.tapped = true;   // «This land enters tapped» (CR 614.1c)
   if (typeof contadoresIniciales === 'function') contadoresIniciales(q);    // lealtad del planeswalker (CR 306.5b)
   if (typeof contadoresAlEntrar === 'function') contadoresAlEntrar(q);    // «enters with a charge counter» (lanzar.js)
+  if (typeof contadoresPorExilio === 'function') contadoresPorExilio(q);    // Ulamog, the Defiler (cascada.js)
   S.bf[p].push(q);
   return q;
 }

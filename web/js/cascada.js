@@ -124,3 +124,65 @@ function resolverDevolverExiliada(o) {
 }
 /** Para la hoja del exilio: ¿esta carta está boca abajo por Ugin? */
 const estaBocaAbajo = (p, n) => (S.bocaAbajo || []).some(b => b.p === p && norm(b.nombre) === norm(n));
+
+/* ---------- paso 13: el rival exilia de su biblioteca y los contadores de Ulamog, the Defiler ---------- */
+/** «target opponent exiles the top half of their library, rounded up» / «defending player exiles the top twenty cards…» */
+const RE_EXILIA_RIVAL = /(target opponent|defending player) exiles the top (half of their library, rounded up|(\w+) cards of their library)\.?/i;
+const NUM_EXILIO = { ...NUMW, nine: 9, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30 };
+function resolverExilioRival(o) {
+  const m = String(o.effect || '').match(RE_EXILIA_RIVAL);
+  if (!m) return null;
+  const mitad = /^half/i.test(m[2]), n = mitad ? null : (NUM_EXILIO[m[3].toLowerCase()] || +m[3] || 0);
+  const def = o.defensor || OPP(o.ctrl);
+  const queCosa = mitad ? 'la mitad de arriba de su biblioteca, redondeando hacia arriba' : `las ${n} cartas de arriba de su biblioteca`;
+  if (def === 'you' && hayBiblioteca('you')) {   // lo lanzó un rival: tu biblioteca sí la lleva Playmat
+    const k = mitad ? Math.ceil(S.lib.you.length / 2) : Math.min(n, S.lib.you.length);
+    S.ex.you.push(...S.lib.you.splice(0, k));
+    const f = [F('ok', `Exilias ${k} carta${k === 1 ? '' : 's'} de arriba de tu biblioteca (te quedan ${S.lib.you.length})`, mitad ? '107.1a' : '701.13a')];
+    if (!S.lib.you.length) f.push(F('warn', 'Te quedaste sin biblioteca: pierdes la próxima vez que tengas que robar', '704.5b'));
+    return f;
+  }
+  decisionPendiente(o, { tipo: 'exilioRival', def, n, mitad, elegir: /^target/i.test(m[1]) });
+  return [F('warn', `${pname(def)} exilia ${queCosa}`, mitad ? '107.1a' : '701.13a', 'Playmat no lleva la biblioteca de los rivales: anota cuántas cartas tenía y, si quieres, la de mayor valor de maná que exilió.')];
+}
+/** Anota lo que exilió el rival: con cuántas cartas tenía calcula cuántas exilia; la carta queda en su exilio. */
+function cumplirExilioRival(id, { biblioteca = null, carta = '', def = null } = {}) {
+  const d = (S.pend || []).find(x => x.id === id);
+  if (!d) return null;
+  quitarPend(id);
+  const quien = def || d.def, f = [];
+  if (biblioteca != null && biblioteca >= 0) {
+    const n = d.mitad ? Math.ceil(biblioteca / 2) : Math.min(d.n, biblioteca), queda = biblioteca - n;
+    f.push(F('ok', `${pname(quien)} exilia ${n} carta${n === 1 ? '' : 's'} de ${biblioteca} y le ${queda === 1 ? 'queda 1' : `quedan ${queda}`}`, d.mitad ? '107.1a' : '701.13a',
+      d.mitad ? 'La mitad se redondea hacia arriba porque la carta lo dice (CR 107.1a).' : biblioteca < d.n ? 'Tenía menos: exilia todas las que tiene.' : ''));
+    if (!queda) f.push(F('warn', `${pname(quien)} se quedó sin biblioteca: pierde la próxima vez que tenga que robar`, '704.5b'));
+  } else f.push(F('note', `${pname(quien)} exilia ${d.mitad ? 'la mitad de arriba de su biblioteca, redondeando hacia arriba' : `las ${d.n} cartas de arriba de su biblioteca`}`, '701.13a'));
+  const c = carta ? cardByName(carta) : null;
+  if (carta) {
+    (S.ex[quien] || S.ex.opp).push(c ? c.n : carta);
+    f.push(F('ok', `Anotada en su exilio: ${c ? c.n : carta}${c ? ` (valor de maná ${c.cmc || 0})` : ''}`, '406.3', 'Las cartas exiliadas quedan boca arriba: cualquiera puede mirarlas.'));
+  }
+  return push(`${pname(quien)} exilia de su biblioteca (${d.fuente})`, worst(f), f);
+}
+
+/** «Ulamog enters with a number of +1/+1 counters on it equal to the greatest mana value among cards in exile.» */
+const RE_ENTRA_MAYOR_EXILIO = /^.+? enters with a number of \+1\/\+1 counters on it equal to the greatest mana value among cards in exile\.?$/i;
+/** La carta de mayor valor de maná en el exilio de todos; las boca abajo no tienen valor de maná (CR 406.3a). */
+function mayorValorEnExilio() {
+  let max = 0, cual = null;
+  for (const p of Object.keys(S.ex || {})) for (const n of S.ex[p] || []) {
+    if (estaBocaAbajo(p, n)) continue;
+    const c = cardByName(n), mv = c ? c.cmc || 0 : 0;
+    if (mv > max) { max = mv; cual = c.n; }
+  }
+  return { max, cual };
+}
+function contadoresPorExilio(q) {
+  if (!q || !q.card || !paragraphs(q.card).some(t => RE_ENTRA_MAYOR_EXILIO.test(t.trim()))) return [];
+  if (q.contExilio) return [];
+  q.contExilio = true;
+  const { max, cual } = mayorValorEnExilio();
+  if (max) fijarContador(q, '+1/+1', (contadoresDe(q)['+1/+1'] || 0) + max);
+  return [max ? F('ok', `${q.name} entra con ${max} contadores +1/+1: lo de mayor valor de maná en el exilio es ${cual} (${max})`, '614.1c', 'Se mira el exilio de todos los jugadores; las cartas boca abajo no tienen valor de maná (CR 406.3a).')
+    : F('warn', `${q.name} entra sin contadores +1/+1: no hay cartas con valor de maná en el exilio`, '614.1c', 'Si un rival exilió cartas y no las anotaste, agrégalas a su exilio y ajusta los contadores.')];
+}

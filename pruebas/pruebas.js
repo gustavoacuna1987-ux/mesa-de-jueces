@@ -1571,6 +1571,54 @@ prueba('Qué entiende: Timeless Lotus, Tendo Ice Bridge, Nulldrifter y Pathrazer
   cierto(estados('Pathrazer of Ulamog').every(x => x.endsWith(':si')), estados('Pathrazer of Ulamog').join(' '));
 });
 
+/* ---------- paso 13: los dos Ulamog (cascada.js) ---------- */
+prueba('Ulamog, the Defiler: el rival exilia la mitad (redondeada hacia arriba) y entra con contadores por el mayor valor de maná del exilio', () => {
+  mesaConBiblioteca(['Wastes', 'Swamp']);
+  S.hand.you = ['Ulamog, the Defiler']; S.pool.you = 'CCCCCCCCCC';
+  lanzarDesdeMano('you', 'Ulamog, the Defiler');
+  S.passes = passesNeeded(); actResolve();   // el disparo al lanzarlo
+  const d = S.pend.find(x => x.tipo === 'exilioRival');
+  cierto(d && d.mitad && d.def === 'opp', JSON.stringify(S.pend));
+  const e = cumplirExilioRival(d.id, { biblioteca: 61, carta: 'Emrakul, the Aeons Torn' });
+  cierto(e.findings.some(x => /exilia 31 cartas de 61 y le quedan 30/.test(x.msg)), e.findings.map(x => x.msg).join(' | '));
+  igual(S.ex.opp, ['Emrakul, the Aeons Torn']); igual(S.pend.length, 0);
+  S.passes = passesNeeded(); actResolve();   // entra Ulamog
+  const q = S.bf.you.find(x => x.name === 'Ulamog, the Defiler');
+  igual(contadoresDe(q)['+1/+1'], 15);
+  igual(caracteristicas(q).claves.get('annihilator'), [15], 'aniquilador X = sus contadores');
+});
+prueba('Ulamog, the Defiler: las cartas boca abajo no cuentan (CR 406.3a) y con el exilio vacío entra sin contadores', () => {
+  mesaConBiblioteca(['Wastes']);
+  S.ex.you = ['Emrakul, the Aeons Torn', 'Matter Reshaper'];
+  S.bocaAbajo = [{ p: 'you', nombre: 'Emrakul, the Aeons Torn', ficha: 0, fuente: 'Ugin, the Ineffable' }];
+  igual(contadoresDe(agregarAlCampo('you', 'Ulamog, the Defiler'))['+1/+1'], 3, 'Matter Reshaper, no Emrakul');
+  S.ex.you = []; S.bocaAbajo = [];
+  const q = agregarAlCampo('you', 'Ulamog, the Defiler');
+  igual(contadoresDe(q)['+1/+1'], undefined);
+  igual(caracteristicas(q).claves.get('annihilator') || [], [0]);
+});
+prueba('Ulamog, the Ceaseless Hunger: al atacar, el defensor exilia las 20 de arriba (si tiene menos, todas)', () => {
+  mesaConBiblioteca(['Wastes']);
+  const u = agregarAlCampo('you', 'Ulamog, the Ceaseless Hunger'); u.sick = false;
+  S.step = STEPS.findIndex(x => x.k === 'attack'); actAttack([u.id]);
+  cierto(S.stack.some(o => RE_EXILIA_RIVAL.test(o.effect || '')), S.stack.map(o => o.name).join());
+  S.passes = passesNeeded(); actResolve();
+  const d = S.pend.find(x => x.tipo === 'exilioRival');
+  cierto(d && !d.mitad && d.n === 20);
+  const e = cumplirExilioRival(d.id, { biblioteca: 12 });
+  cierto(e.findings.some(x => /exilia 12 cartas de 12 y le quedan 0/.test(x.msg)) && e.findings.some(x => x.rule === '704.5b'), e.findings.map(x => x.msg).join(' | '));
+});
+prueba('Si el que exilia eres tú, sale de verdad de tu biblioteca', () => {
+  mesaConBiblioteca(['Wastes', 'Swamp', 'Forest', 'Island', 'Mountain']);
+  const f = resolverExilioRival({ ctrl: 'opp', name: 'Ulamog, the Defiler — al lanzarlo', effect: 'target opponent exiles the top half of their library, rounded up.' });
+  igual(S.ex.you, ['Wastes', 'Swamp', 'Forest']); igual(S.lib.you, ['Island', 'Mountain']);
+  cierto(f[0].rule === '107.1a');
+});
+prueba('Qué entiende: los dos Ulamog (Custodia sigue a medias)', () => {
+  igual(estados('Ulamog, the Defiler'), ['d:si', 'c:parcial', 'e:si', 'e:si']);
+  igual(estados('Ulamog, the Ceaseless Hunger'), ['d:si', 'c:si', 'd:si']);
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {
