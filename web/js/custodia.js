@@ -5,10 +5,8 @@
    ========================================================================= */
 
 /** «Ward {2}» → '{2}'; «Ward—Pay 7 life» → 'Pay 7 life'; '' si la tiene sin coste legible; null si no tiene. */
-function costeCustodia(q) {
-  const m = q && q.card && paragraphs(q.card).map(t => t.trim().match(/^ward(?:\s*[—–-]\s*|\s+)(.+?)\.?$/i)).find(Boolean);
-  return m ? m[1].trim() : (q && tieneClave(q, 'ward') ? '' : null);
-}
+definirCampo('custodia', (card, x) => { const m = buscarEnFicha(x, /^ward(?:\s*[—–-]\s*|\s+)(.+?)\.?$/i); return m ? m[1].trim() : null; });
+const costeCustodia = q => (q && q.card && fichaDe(q.card).custodia) || (q && tieneClave(q, 'ward') ? '' : null);
 /** El coste en palabras: «pagar 7 vidas», «sacrificar 2 permanentes», «{2}». */
 function costeCustodiaES(c) {
   let m;
@@ -37,6 +35,7 @@ function dispararCustodia(o, ids) {
   return f;
 }
 /** Al resolverse la custodia: ¿pagó quien controla lo que la apuntó? */
+registrarResolutor('custodia', o => resolverCustodia(o));
 function resolverCustodia(o) {
   const c = o.custodia, obj = S.stack.find(x => x.id === c.objetivo);
   if (!obj) return [F('note', 'Lo que la apuntaba ya no está en la pila: no hay nada que contrarrestar', '608.2b')];

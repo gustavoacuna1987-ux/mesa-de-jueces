@@ -4,36 +4,20 @@
    evento y lo pone en la pila encima del objeto que lo causó (CR 603.3).
    ========================================================================= */
 
-/* Quita el texto recordatorio entre paréntesis y separa en párrafos. */
-function paragraphs(card) {
-  return fullText(card)
-    .replace(/\([^)]*\)/g, ' ')
-    .split('\n')
-    .map(s => s.trim())
-    .filter(Boolean);
-}
-
 /* Divide "Whenever X, Y" en condición y efecto. */
 const PALABRA_LISTA = '(?:\\d+|artifact|instant|sorcery|creature|enchantment|planeswalker|land|battle|white|blue|black|red|green)';
 const RE_LISTA = new RegExp(`\\b${PALABRA_LISTA}(?:, ${PALABRA_LISTA})+,? or ${PALABRA_LISTA}\\b`, 'gi');
 function splitClause(par) {
-  const p = par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, '');   // quita "Landfall — "
+  const p = par.replace(RE_PALABRA_HABILIDAD, '');   // quita "Landfall — "
   // las comas de una lista («mana value 4, 5, or 6», «an artifact, instant, or sorcery spell») no terminan la condición
   const tapado = p.replace(RE_LISTA, s => s.replace(/,/g, '\u0001')), abrir = s => s.replace(/\u0001/g, ',').trim();
   const m = tapado.match(/^((?:whenever|when|at the beginning of)\b[^,]*(?:,[^,]*?)??),\s*(.+)$/i);
   if (!m) return null;
   return { cond: abrir(m[1]), effect: abrir(m[2]), raw: p };
 }
-function triggerClauses(card) {
-  if (!card) return [];
-  const out = [];
-  for (const par of paragraphs(card)) {
-    if (!/^(whenever|when|at the beginning of)\b/i.test(par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, ''))) continue;
-    const c = splitClause(par);
-    if (c) out.push(c);
-  }
-  return out;
-}
+/** Habilidades disparadas de una carta: [{ cond, effect, raw }]. */
+definirCampo('disparos', (card, x) => x.parrafos.filter(par => RE_EMPIEZA_DISPARO.test(par.replace(RE_PALABRA_HABILIDAD, ''))).map(splitClause).filter(Boolean));
+const triggerClauses = card => fichaDe(card).disparos;
 
 /* ---------- ¿el hechizo encaja con el filtro del disparo? ---------- */
 const COLORW = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -195,20 +179,22 @@ function analyseEffect(effect) {
   const pay = effect.match(/you may pay ((?:\{[^}]+\})+)/i);
   if (pay) { out.optional = true; out.cost = pay[1]; }
   else if (/^you may\b/i.test(effect.trim())) out.optional = true;
-  if (/copy all other activated and triggered abilities you control/.test(e)) out.copyAbil = true;
-  if (/copy all spells you control/.test(e)) out.copy = 'allYourSpells';
-  else if (/copy (it|that spell|the spell)/.test(e)) out.copy = 'cause';
-  else if (/copy target (instant|sorcery|spell)/.test(e)) out.copy = 'target';
+  const c = sinCopiasConCondicion(e);
+  if (/copy all other activated and triggered abilities you control/.test(c)) out.copyAbil = true;
+  if (/copy all spells you control/.test(c)) out.copy = 'allYourSpells';
+  else if (/copy (it|that spell|the spell)/.test(c)) out.copy = 'cause';
+  else if (/copy target (instant|sorcery|spell)/.test(c)) out.copy = 'target';
   return out;
 }
 
 /* ---------- amplificadores: "that ability triggers an additional time" ---------- */
+registrarLinea('disparoExtra', /^(.*?)triggers? an additional time/i, { mapa: m => /if a triggered ability of/i.test(m[1]) });
 function extraTriggers(trig, srcPerm) {
   let extra = 0; const why = [];
   for (const p of ['you', 'opp']) for (const q of S.bf[p]) {
-    const t = fullText(q.card).replace(/\([^)]*\)/g, '');
-    if (!/triggers? an additional time/i.test(t) || caracteristicas(q).anula) continue;   // perdió sus habilidades (CR 613.1f)
-    const cond = t.split(/triggers? an additional time/i)[0].toLowerCase();
+    const m = lineaViva(q, 'disparoExtra');
+    if (!m) continue;
+    const cond = m[1].toLowerCase();
     if (/if a triggered ability of/.test(cond)) {
       const colorless = /colorless/.test(cond);
       const yours = /you control/.test(cond);

@@ -58,7 +58,7 @@ function cantidadDeMana(resto) {
  * acelerador (no tierra que da maná) · criatura (mareo: sirve desde el turno siguiente).
  */
 function perfilCarta(card, basicasDelMazo = '') {
-  const ot = card.ot || '';
+  const ot = fichaDe(card).impreso;
   const tierra = isType(card, 'land');
   const p = { n: card.n, cmc: card.cmc || 0, mc: card.mc || '', tierra, girada: false, mana: 0, colores: '', acelerador: false, criatura: isType(card, 'creature') };
   // líneas «{T}: Add …» sin otros costes (las que se sacrifican o piden pagar no cuentan como fuente estable)

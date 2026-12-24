@@ -130,6 +130,7 @@ function quedarseConMano(p = 'you', alFondo = [], { revelar = [] } = {}) {
 
 /* ---------- lo que pasa al empezar cada paso (lo llama advance) ---------- */
 /** Vacía el maná, cuenta los turnos, roba en el paso de robar y avisa del tamaño de mano en la limpieza. */
+registrarLinea('manoSinMaximo', /(?:^|\. )(you) have no maximum hand size/i, { mapa: m => m.index === 0 });
 function alEmpezarPaso(f) {
   if (!S.partida || S.partida.fase !== 'jugando') return;
   const g = f || [];
@@ -147,7 +148,7 @@ function alEmpezarPaso(f) {
     if (S.turn === 1 && (S.seats === 2 || fmt().teams)) g.push(F('note', `${quien(p, 'Empezaste', 'empezó')} la partida: no se roba en el primer turno`, fmt().teams ? '103.8b' : '103.8a'));
     else g.push(F('ok', 'Robo del turno: es una acción del turno y no usa la pila', '504.1'), ...robarCartas(p, 1));
   }
-  if (k === 'cleanup' && S.hand[p].length > 7 && !S.bf[p].some(q => /no maximum hand size/i.test(fullText(q.card))))
+  if (k === 'cleanup' && S.hand[p].length > 7 && !S.bf[p].some(q => lineaViva(q, 'manoSinMaximo')))
     g.push(F('warn', `${quien(p, 'Tienes', 'tiene')} ${S.hand[p].length} cartas: hay que descartar hasta quedar con 7`, '514.1', 'Toca las cartas de la mano y elige «Descartar».'));
   if (!f && g.length) push(`Empieza ${step().n}`, worst(g), g);
 }

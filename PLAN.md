@@ -529,7 +529,22 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
    lanzara; la custodia se podía pagar con vida que no se tiene; exiliarse, volver a la mano, {Q}, energía, «sacrifica otra» y el
    maná pirexiano no se cobraban. Lo que aún no se sabe cobrar (descartar, girar otras cartas…) se avisa y baja el mapa.
    Si el maná anotado no alcanza se avisa, no se prohíbe: la reserva la escribe la persona.
-2. [ ] **Ficha de cada carta**: el texto se lee una vez y todo el motor usa esa ficha, en vez de volver a leerlo.
+2. [x] **Ficha de cada carta** (`web/js/ficha.js`): el texto se lee una vez y todo el motor usa esa ficha, en vez de volver a leerlo.
+   - **La ficha** (`fichaDe(card)`): párrafos, disparos, habilidades activadas, palabras clave, costes de kicker, evocar, ciclo…
+     Cada dato se calcula la primera vez que se pide y queda guardado.
+   - **Líneas** (`registrarLinea`): los efectos permanentes («entra girada», «cuesta {1} menos»). Una entrada por tipo de línea.
+   - **Efectos** (`leerEfecto`): un efecto se convierte una sola vez en una lista de pasos en el orden escrito. Esa misma
+     lista la usan el mapa, los objetivos y la resolución. Antes eran dos listas: 43 efectos de la base se hacían a medias
+     sin avisar («adivina 1, luego roba»), y 40 habilidades que copian figuraban como hechas y no hacían nada. Ninguna es del
+     mazo del dueño.
+   - Una prueba revisa que ningún otro archivo lea el texto de las cartas por su cuenta.
+   - Hecho el 24-12-2026. Comparado con el motor anterior: con el mazo del dueño, 6.120 jugadas y 172 efectos resueltos sin
+     cambios (solo un aviso más en World Breaker si ya no está en el cementerio); con las demás cartas, unas 42.000 jugadas y
+     55.600 efectos. Donde cambia es sobre todo porque ahora avisa lo que antes hacía a medias o dejaba en silencio. El mapa
+     de las demás cartas baja por eso (de unas 29.100 a 24.300 habilidades «hechas»): el número anterior era optimista.
+   - Corregido de paso: una rebaja de coste valía aunque la carta hubiera perdido sus habilidades; «solo como conjuro» se
+     juzgaba por carta y no por habilidad; un efecto sobre otro jugador se te podía aplicar a ti; una condición que no sabe
+     revisar se daba por cumplida; doble cascada contaba como una; los hechizos de dos mitades hacían las dos.
 3. [ ] **Pizarra**: daño, vida, cambios de zona, contadores y entradas al campo pasan por un mismo camino, donde los efectos
    de reemplazo y los disparos los pueden modificar.
 4. [ ] **Una prueba por carta del mazo**: una jugada con su resultado esperado, además del mapa de cobertura.

@@ -687,10 +687,10 @@ prueba('Nunca en silencio: al resolver avisa lo que no sabe hacer, y al entrar l
   cierto(!entra.findings.some(x => /no aplica solo: «Trample»/.test(x.msg)), 'la arrolladora ya la aplica el combate: no avisa');
   const swift = agregarAlCampo('you', 'Monastery Swiftspear');
   cierto(alEntrar(swift).some(x => /no aplica solo: «Prowess»/.test(x.msg)), 'avisa al entrar lo que no aplica solo (Prowess)');
-  S.stack.push({ id: uid++, kind: 'trigger', name: 'Sire of Stagnation — prueba', card: cardByName('Sire of Stagnation'), ctrl: 'you', targets: '', effect: 'that player exiles the top two cards of their library.' });
+  S.stack.push({ id: uid++, kind: 'trigger', name: 'Sire of Stagnation — prueba', card: cardByName('Sire of Stagnation'), ctrl: 'you', targets: '', effect: 'Target opponent reveals their hand.' });
   S.passes = passesNeeded(); const r = actResolve();
   const w = r.findings.find(x => x.rule === '608.2');
-  cierto(w && w.lvl === 'warn' && /exiles the top two cards of their library/.test(w.msg), r.findings.map(x => x.msg).join(' | '));
+  cierto(w && w.lvl === 'warn' && /Target opponent reveals their hand/.test(w.msg), r.findings.map(x => x.msg).join(' | '));
   mesaConBiblioteca(['Wastes', 'Swamp']);
   agregarAlCampo('you', 'Kozilek, Butcher of Truth');
   const g = agregarAlCampo('you', "Garruk's Uprising"); fireTriggers({ type: 'etb', perm: g, ctrl: 'you' }, null);
@@ -873,7 +873,7 @@ prueba('Ugin, the Ineffable −3 destruye, pero no a un indestructible; Tectonic
   const d = agregarAlCampo('opp', 'Darksteel Myr');   // indestructible, pero incoloro: no es objetivo
   igual(candidatosObjetivo({ ctrl: 'you' }, leerOracion('Destroy target creature.').objetivo).map(c => c.nombre), ['Darksteel Myr']);
   const o = { id: 77, kind: 'ability', name: 'Prueba', ctrl: 'you', effect: 'Destroy target creature.', objetivos: [[oId(d)]] };
-  const f = resolverGramatica(o);
+  const f = applyEffects(o);
   cierto(f.some(x => x.rule === '702.12b') && S.bf.opp.includes(d), 'sigue en el campo');
 });
 prueba("Ugin's Binding devuelve a la mano; Spawnbed Protector revive del cementerio a la mano; Artisan, al campo", () => {
@@ -890,10 +890,10 @@ prueba("Ugin's Binding devuelve a la mano; Spawnbed Protector revive del cemente
   const o = { id: 78, kind: 'trigger', name: 'Spawnbed Protector — prueba', ctrl: 'you', effect: 'return up to one target Eldrazi creature card from your graveyard to your hand.' };
   igual(candidatosObjetivo(o, objetivosPedidos(o)[0]).map(c => c.nombre), ['Matter Reshaper', 'Kozilek, Butcher of Truth']);
   o.objetivos = [[{ zona: 'gy', p: 'you', nombre: 'Matter Reshaper' }]];
-  resolverGramatica(o);
+  applyEffects(o);
   cierto(S.hand.you.includes('Matter Reshaper') && !S.gy.you.includes('Matter Reshaper'));
   const a = { id: 79, kind: 'trigger', name: 'Artisan — prueba', ctrl: 'you', effect: 'you may return target creature card from your graveyard to the battlefield.', objetivos: [[{ zona: 'gy', p: 'you', nombre: 'Kozilek, Butcher of Truth' }]] };
-  resolverGramatica(a);
+  applyEffects(a);
   cierto(S.bf.you.some(q => q.name === 'Kozilek, Butcher of Truth'));
 });
 prueba('Hope-Ender Coatl contrarresta salvo que paguen {1}: pregunta y respeta la respuesta (CR 701.6a)', () => {
@@ -1610,7 +1610,7 @@ prueba('Ulamog, the Ceaseless Hunger: al atacar, el defensor exilia las 20 de ar
 });
 prueba('Si el que exilia eres tú, sale de verdad de tu biblioteca', () => {
   mesaConBiblioteca(['Wastes', 'Swamp', 'Forest', 'Island', 'Mountain']);
-  const f = resolverExilioRival({ ctrl: 'opp', name: 'Ulamog, the Defiler — al lanzarlo', effect: 'target opponent exiles the top half of their library, rounded up.' });
+  const f = applyEffects({ kind: 'trigger', ctrl: 'opp', name: 'Ulamog, the Defiler — al lanzarlo', effect: 'target opponent exiles the top half of their library, rounded up.' });
   igual(S.ex.you, ['Wastes', 'Swamp', 'Forest']); igual(S.lib.you, ['Island', 'Mountain']);
   cierto(f[0].rule === '107.1a');
 });
@@ -2290,6 +2290,107 @@ prueba('Costes: la custodia no se paga con vida que no se tiene (CR 119.4)', () 
   mesaCostes(); S.life.opp = 5; S.stack.push({ id: 9001, kind: 'spell', name: 'Bolt', card: cardByName('Lightning Bolt'), ctrl: 'opp', targets: '' });
   const e = pagarCustodia({ costeEn: 'Pay 7 life', quien: 'opp', nombre: 'Bolt', stackId: 9001, fuente: 'Sire of Seven Deaths' });
   igual([S.life.opp, S.stack.length], [5, 0], e && e.text);
+});
+
+/* =========================================================================
+   FICHA DE CADA CARTA (ficha.js, etapa 2 de «Ordenar el motor»): el texto se lee una vez y en un solo lugar
+   ========================================================================= */
+const plan = (t, kind = 'trigger', lealtad = false) => leerEfecto(t, { kind, lealtad });
+const pasosDe = p => p.pasos.map(x => (x.frase ? x.frase.id : x.g ? x.g.verbo : x.acts.map(a => a.k).join('+')));
+function resolverTexto(effect, kind = 'trigger', extra = {}) { const o = { id: uid++, kind, name: 'Prueba — x', card: cardByName('Sol Ring'), ctrl: 'you', targets: '', effect, ...extra }; return applyEffects(o); }
+
+prueba('Ficha: cada dato se lee una sola vez y todos reciben el mismo', () => {
+  const c = cardByName('World Breaker');
+  cierto(fichaDe(c) === fichaDe(c) && habilidadesActivadas(c) === habilidadesActivadas(c) && triggerClauses(c) === triggerClauses(c));
+  cierto(leerEfecto('Draw a card.') === leerEfecto('Draw a card.'));
+  igual(fichaDe(null).parrafos, []); igual(costesKicker(null), []); igual(needsTarget(null), false);
+});
+prueba('Ficha: un efecto se convierte en pasos, en el orden escrito (CR 608.2c)', () => {
+  igual(pasosDe(plan('Exile target creature. You gain 3 life. Scry 2.')), ['exiliar', 'gain', 'adivinar']);
+  igual(pasosDe(plan('Return target creature to its owner\'s hand. Draw a card.', 'spell')), ['aMano', 'draw']);
+  igual(plan('Exile target creature. You gain 3 life.').objetivos.length, 1);
+});
+prueba('Ficha: lo que sigue a una frase especial también se hace', () => {
+  mesaConBiblioteca(['Wastes', 'Swamp', 'Forest']);
+  resolverTexto('Scry 1. You gain 2 life.');
+  igual(S.life.you, 42); igual(S.pend.map(d => d.tipo), ['adivinar']);
+  igual(plan('Scry 1, then draw a card.').faltan, ['draw a card.'], 'robar depende de lo que decidas: se avisa, no se adelanta');
+  igual(pasosDe(plan('Draw a card, then scry 1.')), ['adivinar', 'draw'].reverse());
+});
+prueba('Ficha: lo que no se entiende de una oración se avisa, aunque el resto sí se haga', () => {
+  mesaConBiblioteca(['Wastes', 'Swamp']);
+  const f = resolverTexto('Draw a card, then discard a card.');
+  igual(S.hand.you, ['Wastes']); cierto(f.some(x => x.lvl === 'warn' && /discard a card/.test(x.msg)), f.map(x => x.msg).join('|'));
+  for (const t of ['Investigate.', 'Proliferate.', 'It connives.', 'Add {C}{C}{C}.']) igual(plan(t).faltan, [t], t);
+});
+prueba('Ficha: no aplica a ti lo que es de otro, ni ahora lo que pasa después, ni lo que va entre comillas', () => {
+  for (const t of ['Target player draws two cards.', 'Each opponent discards their hand, then draw seven cards.', 'Its controller creates a 3/3 green Ox creature token.',
+    'Draw a card at the beginning of the next turn\'s upkeep.', 'You get an emblem with "At the beginning of your upkeep, draw a card."', 'It gains flying until end of turn.'])
+    igual(plan(t).pasos.length, 0, t), igual(plan(t).faltan.length, 1, t);
+  igual(pasosDe(plan('Each opponent loses 2 life and you gain 2 life.')), ['dmgOpp+gain']);
+});
+prueba('Ficha: las condiciones que no sabe revisar no se dan por cumplidas (CR 608.2c)', () => {
+  igual(plan('If you attacked this turn, draw a card.').faltan.length, 1);
+  mesaConBiblioteca(['Wastes', 'Swamp']);
+  resolverTexto('You gain 1 life. If you control three or more lands, draw a card.');
+  igual([S.life.you, S.hand.you.length], [41, 0], 'sin tres tierras no roba');
+  ['Wastes', 'Wastes', 'Wastes'].forEach(n => agregarAlCampo('you', n));
+  resolverTexto('You gain 1 life. If you control three or more lands, draw a card.');
+  igual([S.life.you, S.hand.you.length], [42, 1]);
+});
+prueba('Ficha: «puedes pagar… Si lo haces» y las copias con algo más se resuelven completas', () => {
+  igual(plan('you may pay {2}. If you do, draw a card.').faltan, []);
+  cierto(plan('you may sacrifice this land. If you do, draw a card.').faltan.length === 2, 'si no sabe la primera, tampoco hace la segunda');
+  igual(plan('copy that spell. You may choose new targets for the copy. You gain 1 life.').faltan, []);
+  igual(plan('Copy target instant or sorcery spell.', 'ability').faltan.length, 1, 'una habilidad activada que copia no se da por hecha');
+});
+prueba('Ficha: lo que no sabe revisar no lo adivina: filtros raros, dependencias y hechizos de dos mitades', () => {
+  for (const t of ['Destroy target creature with flying.', 'Gain control of target creature until end of turn, untap that creature, and it gains haste until end of turn.', 'Shuffle your graveyard into your library, then draw seven cards.', 'You gain 1 life for each modified creature you control.'])
+    igual(plan(t).pasos.length, 0, t), igual(plan(t).faltan.length, 1, t);
+  igual(pasosDe(plan('Destroy target nonland permanent. Exile target Eldrazi. Destroy target creature with power 4 or greater.')), ['destruir', 'exiliar', 'destruir']);
+  const w = cardByName('Wax // Wane'), o = { kind: 'spell', card: w, ctrl: 'you', name: w.n };
+  igual(objetivosPedidos(o), []); igual(planDe(o).faltan.length, 2); cierto(coberturaCarta(w).every(h => h.estado === 'no'));
+});
+prueba('Ficha: una copia con una condición que no sabe revisar no se hace y se avisa', () => {
+  const copia = t => analyseEffect(t).copy || null;
+  igual([copia('copy it if you gained life this turn.'), copia('copy it.'), copia('you may pay {1}. If you do, copy that spell.')], [null, 'cause', 'cause']);
+  igual(plan('copy it if you gained life this turn. You may choose new targets for the copy.').faltan[0], 'copy it if you gained life this turn.');
+  const u = analyseEffect(triggerClauses(cardByName('Ulalek, Fused Atrocity'))[0].effect);
+  igual([u.copy, u.copyAbil, u.optional], ['allYourSpells', true, true], 'Ulalek sigue igual');
+});
+prueba('Ficha: «that creature» y «untap it» son el objetivo de la oración anterior', () => {
+  mesaCostes();
+  const src = ponerLista('Sol Ring'), v = agregarAlCampo('opp', 'Matter Reshaper'); v.tapped = true; src.tapped = true;
+  resolverTexto('Gain control of target creature until end of turn. Untap it. It gains haste until end of turn.', 'ability', { srcPerm: src.id, objetivos: [[oId(v)]] });
+  igual([v.ctrl, v.tapped, src.tapped, tieneClave(v, 'haste')], ['you', false, true, true]);
+});
+prueba('Ficha: una línea vale si habla de la propia carta y mientras conserve sus habilidades (CR 201.5, 613.1f)', () => {
+  cierto(entraGirada(cardByName('Timeless Lotus')) && entraGirada(cardByName('Temple of Malady')));
+  mesaCostes();
+  const h = ponerLista("Herald's Horn"); h.tipo = 'Eldrazi';
+  igual(rebajasDeCoste('you', cardByName('Matter Reshaper')).length, 1);
+  const luna = agregarAlCampo('opp', 'Imprisoned in the Moon'); luna.adj = h.id;
+  igual(rebajasDeCoste('you', cardByName('Matter Reshaper')).length, 0, 'convertido en tierra ya no rebaja');
+  igual(vecesCascada(cardByName('Maelstrom Wanderer')), 2, '«Cascade, cascade» son dos');
+});
+prueba('Ficha: toda instrucción que se lee tiene quien la haga, en todas las cartas', () => {
+  for (const O of ORACIONES) cierto(typeof VERBOS[O.verbo] === 'function', O.verbo);
+  let pasos = 0;
+  for (const card of DB.cards) for (const p of [...triggerClauses(card).map(t => plan(t.effect)), ...habilidadesActivadas(card).filter(h => h.tipo !== 'mana').map(h => plan(h.efecto, 'ability', h.tipo === 'loyalty'))])
+    for (const x of p.pasos) { pasos++; cierto(x.frase ? typeof x.frase.hacer === 'function' : x.g ? typeof VERBOS[x.g.verbo] === 'function' : x.acts.length, card.n); }
+  cierto(pasos > 7000, 'pocos pasos: ' + pasos);
+});
+/** Solo ficha.js lee el texto de las cartas: si otro archivo lo hace por su cuenta, el mapa y el motor se separan de nuevo. */
+prueba('Ficha: ningún otro archivo lee el texto de las cartas por su cuenta', async () => {
+  const permitidos = ['ficha.js', 'nucleo.js'];   // nucleo.js lo muestra y lo busca
+  const archivos = [...document.querySelectorAll('script[src*="web/js/"]')].map(s => s.src).concat(new URL('../web/js/interfaz.js', location.href).href);
+  const malos = [];
+  await Promise.all(archivos.map(async u => {
+    const n = u.split('/').pop().split('?')[0];
+    if (permitidos.includes(n)) return;
+    (await (await fetch(u)).text()).split('\n').forEach((l, i) => { if (/\.ot\b|fullText\(|\bparagraphs\(/.test(l) && !(n === 'interfaz.js' && /esc\(fullText\(c\)\)/.test(l))) malos.push(`${n}:${i + 1}`); });
+  }));
+  igual(malos, [], 'leen el texto por su cuenta');
 });
 
 async function pruebaPagina() {

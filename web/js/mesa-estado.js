@@ -98,7 +98,7 @@ function quitarDeLaPila(id) {
     if (!o.isCopy && o.card) S.gy[o.ctrl].push(o.card.n);
     return push(`Se contrarresta ${o.name}`, 'ok', [
       F('ok', o.isCopy ? 'La copia deja de existir' : `${o.name} va al cementerio de su dueño`, '701.6a', 'Contrarrestar quita el hechizo de la pila; no se resuelve y nada de su texto ocurre.'),
-      ...(o.card && /can't be countered/i.test(fullText(o.card)) ? [F('err', `${o.card.n} no puede ser contrarrestado`, '101.2', 'Un «no puede» gana sobre un «puede»: el contrahechizo no lo saca de la pila.')] : []),
+      ...(lineaDe(o.card, 'noContrarrestar') ? [F('err', `${o.card.n} no puede ser contrarrestado`, '101.2', 'Un «no puede» gana sobre un «puede»: el contrahechizo no lo saca de la pila.')] : []),
     ]);
   }
   return push(`Se contrarresta ${o.name}`, 'ok', [F('ok', 'La habilidad sale de la pila sin resolverse', '701.6b', 'Algunos efectos contrarrestan habilidades (p. ej. Stifle).')]);
@@ -121,13 +121,15 @@ function manaPorTipo(card) {
     .map(([, c]) => ({ coste: '{T}', efecto: `Add {${c}}.`, tipo: 'mana', texto: `{T}: Add {${c}}.`, gira: true }));
 }
 /** Lista las habilidades «coste: efecto» de una carta, clasificadas como el motor las espera. */
-function habilidadesActivadas(card) {
-  if (!card) return [];
+const habilidadesActivadas = card => fichaDe(card).activadas;
+definirCampo('activadas', (card, x) => leerActivadas(card, x.parrafos));
+registrarLinea('noContrarrestar', /can't be countered/i, { mapa: false });
+registrarLinea('incoloroExtra', /^whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i);   // Forsaken Monument
+function leerActivadas(card, pars) {
   const out = manaPorTipo(card);
-  const pars = paragraphs(card);
   for (let ip = 0; ip < pars.length; ip++) {
     const par = pars[ip];
-    const t = par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, '');
+    const t = par.replace(RE_PALABRA_HABILIDAD, '');
     if (/^(whenever|when|at the beginning of|as long as|if\b)/i.test(t)) continue;
     const m = t.match(/^((?:[+−\-]?\d+|[+−\-]X|\{[^}]+\}|[^:."]){1,90}?):\s+(.+)$/);
     if (!m) continue;
@@ -137,7 +139,7 @@ function habilidadesActivadas(card) {
     if (/^[+−\-]?(\d+|X)$/.test(coste)) tipo = 'loyalty';
     else if (/^add\b/i.test(efecto) && !/\btarget\b/i.test(efecto)) tipo = 'mana';
     const h = { coste, efecto, tipo, texto: `${coste}: ${efecto}`, gira: /\{T\}/.test(coste) };
-    if (typeof RE_ELIGE_MODO !== 'undefined' && RE_ELIGE_MODO.test(efecto)) {   // «Choose one.» + viñetas (dinamicas.js)
+    if (RE_ELIGE_MODO.test(efecto)) {   // «Choose one.» + viñetas (dinamicas.js)
       h.modos = [];
       for (let j = ip + 1; j < pars.length && /^[•●▪]/.test(pars[j]); j++) h.modos.push(pars[j].replace(/^[•●▪]\s*/, ''));
       if (!h.modos.length) delete h.modos;
@@ -218,7 +220,7 @@ function producirMana(p, q, h, eleccion, e) {
   const mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || porContadores || (ops.length === 1 ? ops[0] : null);
   if (porContadores === '') e.findings.push(F('warn', `${q.name} no tiene contadores: no agrega maná`, '106.4'));
   if (conImpronta) e.findings.push(F('ok', `Con ${q.imprint} exiliada, ${q.name} agrega ${conImpronta} en vez de lo normal`, '607.2a'));
-  const extra = mana && /C/.test(mana) && h.gira ? (S.bf[p] || []).filter(x => !caracteristicas(x).anula && paragraphs(x.card).some(t => /^whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(t.trim()))) : [];
+  const extra = mana && /C/.test(mana) && h.gira ? (S.bf[p] || []).filter(x => lineaViva(x, 'incoloroExtra')) : [];
   if (extra.length) { S.pool[p] = (S.pool[p] || '') + 'C'.repeat(extra.length);   /* aparte: sin la condición de gasto del maná original */ e.findings.push(F('ok', `${extra.map(x => x.name).join(', ')}: agrega {C} adicional`, '605.1b', 'Es una habilidad disparada de maná: no usa la pila y se resuelve al instante.')); }
   if (!mana || agregarManaCondicionado(p, q, h, mana, e)) return;   // dinamicas.js
   S.pool[p] = (S.pool[p] || '') + mana;

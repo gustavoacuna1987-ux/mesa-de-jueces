@@ -10,26 +10,25 @@ const RE_MIRAR_TIPO = /look at the top card of your library\. if it's a creature
 const RE_REVELAR_CAMPO = /reveal the top card of your library\. you may put that card onto the battlefield if it's a permanent card with mana value (\d+) or less\. otherwise, put that card into your hand\.?/i;
 /** Devourer of Destiny (paso 9): mira 4, puedes dejar una arriba y el resto se exilia. */
 const RE_MIRAR_DEJAR = /look at the top (one|two|three|four|five|six|seven|\d+) cards of your library\. you may put one of those cards back on top of your library\. exile the rest\.?/i;
-/** Las frases que este archivo entiende (el mapa de cobertura las descuenta). */
-const RE_MIRAR_TODOS = [RE_MIRAR_TOMAR, RE_MIRAR_TIPO, RE_REVELAR_CAMPO, RE_MIRAR_DEJAR];
+const cuantasMira = w => N_MIRAR[w.toLowerCase()] || +w;
+/** Cada frase dice cuántas mira, cuáles puedes tomar, dónde van y qué pasa con el resto. */
+for (const [id, re, lee] of [
+  ['mirarTomar', RE_MIRAR_TOMAR, m => ({ n: cuantasMira(m[1]), elige: m[2].trim(), resto: 'fondo', destinos: ['hand'], puedes: true, regla: '401.4' })],
+  ['mirarTipo', RE_MIRAR_TIPO, () => ({ n: 1, tipoElegido: true, resto: 'arriba', destinos: ['hand'], puedes: true, regla: '701.20a' })],
+  ['revelarCampo', RE_REVELAR_CAMPO, m => ({ n: 1, mvMax: +m[1], resto: 'hand', destinos: ['bf', 'hand'], puedes: false, regla: '701.20a' })],
+  ['mirarDejar', RE_MIRAR_DEJAR, m => ({ n: cuantasMira(m[1]), todas: true, resto: 'ex', destinos: ['arriba'], puedes: true, regla: '401.4' })],
+]) registrarFrase({ id, re, en: ['trigger', 'ability', 'spell'], decide: true, hacer: (o, m) => resolverMirar(o, lee(m)) });
 
 const textoPlano = t => String(t || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
 const cumplePalabras = (c, filtro) => !!c && filtro.trim().split(/\s+/).every(w => descriptorMatches(c, w));
 function esDelTipo(c, tipo) {
   if (!c || !tipo || !isType(c, 'creature')) return false;
-  return norm(c.tl || '').split(/[\s—-]+/).includes(norm(tipo)) || /\bchangeling\b/i.test(fullText(c) || '');
+  return norm(c.tl || '').split(/[\s—-]+/).includes(norm(tipo)) || has(c, 'changeling');
 }
 
-/** Al resolverse: si el efecto es uno de estos, deja la decisión y devuelve los avisos; si no, null. */
-function resolverMirar(o) {
-  const t = textoPlano(typeof textoQueResuelve === 'function' ? textoQueResuelve(o) : effectSource(o));
+/** Al resolverse: mira (o revela) las de arriba y deja la decisión de cuál tomar. */
+function resolverMirar(o, d) {
   const p = o.ctrl, fuente = o.card ? o.card.n : o.name.split(' — ')[0];
-  let m, d = null;
-  if ((m = t.match(RE_MIRAR_TOMAR))) d = { n: N_MIRAR[m[1].toLowerCase()] || +m[1], elige: m[2].trim(), resto: 'fondo', destinos: ['hand'], puedes: true, regla: '401.4' };
-  else if (RE_MIRAR_TIPO.test(t)) d = { n: 1, tipoElegido: true, resto: 'arriba', destinos: ['hand'], puedes: true, regla: '701.20a' };
-  else if ((m = t.match(RE_REVELAR_CAMPO))) d = { n: 1, mvMax: +m[1], resto: 'hand', destinos: ['bf', 'hand'], puedes: false, regla: '701.20a' };
-  else if ((m = t.match(RE_MIRAR_DEJAR))) d = { n: N_MIRAR[m[1].toLowerCase()] || +m[1], todas: true, resto: 'ex', destinos: ['arriba'], puedes: true, regla: '401.4' };
-  if (!d) return null;
   if (!hayBiblioteca(p) || !S.lib[p].length)
     return [F('note', `${fuente}: sin partida en curso Playmat no conoce tu biblioteca; mira las de arriba en la mesa`, d.regla)];
   const cartas = S.lib[p].slice(0, d.n);
@@ -91,8 +90,9 @@ function cumplirTomarArriba(id, k, destino) {
 }
 
 /* ---------- revelar desde la mano inicial (paso 9: Devourer of Destiny, CR 103.6b) ---------- */
-const RE_REVELAR_INICIAL = /^you may reveal this card from your opening hand\. if you do, at the beginning of your first upkeep, (.+)$/i;
-const efectoRevelada = card => { const par = card && paragraphs(card).find(t => RE_REVELAR_INICIAL.test(t.trim())); return par ? par.trim().match(RE_REVELAR_INICIAL)[1] : null; };
+registrarLinea('revelarInicial', /^you may reveal this card from your opening hand\. if you do, at the beginning of your first upkeep, (.+)$/i,
+  { mapa: m => !leerEfecto(m[1]).faltan.length });
+const efectoRevelada = card => { const m = lineaDe(card, 'revelarInicial'); return m ? m[1] : null; };
 /** Cartas de la mano que se pueden revelar al quedarse con ella (sin repetir nombre: cada copia se cuenta aparte). */
 const revelablesIniciales = p => (S.hand[p] || []).filter(n => efectoRevelada(cardByName(n)));
 /** Al quedarse con la mano: anota las reveladas (siguen en la mano, CR 701.20b). */

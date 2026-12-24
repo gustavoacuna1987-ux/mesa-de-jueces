@@ -195,7 +195,8 @@ function pagarCosteDisparo(o, f) {
 /* ---------- 2. lanzar ---------- */
 /* rebajas de coste (CR 601.2f) */
 const RE_REBAJA = /^(.*?)\bspells? (you cast )?(each turn )?(of the chosen type )?(with mana value (\d+) or greater )?costs? \{(\d+)\} less to cast\.?$/i;
-const RE_REBAJA_CEMENTERIO = /^this spell costs \{1\} less to cast for each card type among cards in your graveyard\.?$/i;
+registrarLinea('rebaja', RE_REBAJA, { mapa: m => !/\b(opponents?|that|this)\b/i.test(m[1] || '') });
+registrarLinea('rebajaCementerio', /^this spell costs \{1\} less to cast for each card type among cards in your graveyard\.?$/i);
 const TIPOS_DE_CARTA = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
 /** Clave del turno en curso (para «each turn» y «this turn»). */
 const claveTurno = () => `${S.turn}|${S.active}`;
@@ -217,10 +218,8 @@ function rebajasDeCoste(p, card) {
   if (!card || isType(card, 'land')) return out;
   const palabrasOk = f => f.split(/\s+/).filter(Boolean).every(w => descriptorMatches(card, w));
   for (const q of [...S.bf.you, ...S.bf.opp]) {
-    if (!q.card) continue;
-    for (const par of paragraphs(q.card)) {
-      const m = par.trim().match(RE_REBAJA);
-      if (!m) continue;
+    if (!lineaViva(q, 'rebaja')) continue;   // si perdió sus habilidades, no rebaja (CR 613.1f)
+    for (const m of lineasDe(q.card, 'rebaja')) {
       let filtro = m[1].trim();
       if (/\b(opponents?|that|this)\b/i.test(filtro)) continue;            // variantes que aún no se leen
       if (m[2] && q.ctrl !== p) continue;                                   // «you cast»: solo los de su controlador
@@ -232,11 +231,11 @@ function rebajasDeCoste(p, card) {
       if (m[4] && (!q.tipo || !descriptorMatches(card, q.tipo))) continue;   // «of the chosen type»
       if (m[6] && (card.cmc || 0) < +m[6]) continue;                       // «with mana value N or greater»
       if (primero && lanzadosEsteTurno(p).some(n => { const c = cardByName(n); return c && filtro.split(/\s+/).every(w => descriptorMatches(c, w)); })) continue;
-      out.push({ fuente: q.name, n: +m[7], texto: par.trim() });
+      out.push({ fuente: q.name, n: +m[7], texto: m[0] });
     }
   }
   // la propia carta: «This spell costs {1} less to cast for each card type among cards in your graveyard»
-  if (paragraphs(card).some(t => RE_REBAJA_CEMENTERIO.test(t.trim()))) {
+  if (lineaDe(card, 'rebajaCementerio')) {
     const tipos = tiposEnCementerio(p);
     if (tipos.length) out.push({ fuente: `${card.n} (${tipos.length} tipo${tipos.length === 1 ? '' : 's'} en tu cementerio)`, n: tipos.length, texto: 'This spell costs {1} less…' });
   }
@@ -349,10 +348,7 @@ function leerSacrificio(que) {
   return { n: m[1] === 'another' ? 1 : NUMW[m[1]] || +m[1] || 1, tipo: alternativas.map(a => a.join(' ')).join(' or '), ...(m[1] === 'another' || m[2] ? { otra: true } : {}) };
 }
 /** ¿Ese texto habla de la misma carta? «this artifact», «it», su nombre o el corto («Rasputin», CR 201.5). */
-function esElMismo(que, q) {
-  const t = norm(que), nombre = String((q && ((q.card && q.card.n) || q.name)) || '');
-  return /^(this \w+|it)$/.test(t) || nombre.split(' // ').some(n => t && [n, n.split(',')[0], n.split(/[ ,]/)[0]].some(x => norm(x) === t));
-}
+const esElMismo = (que, q) => nombraA(que, (q && ((q.card && q.card.n) || q.name)) || '');
 const sirveParaSacrificar = (x, p, sac, fuente = null) => !!x && x.ctrl === p && !(sac.otra && x === fuente)
   && sac.tipo.split(' or ').some(a => a.split(' ').every(w => w === 'permanent' || (w === 'token' ? !!x.token : descriptorVivo(x, w))));
 const candidatosSacrificio = (p, sac, fuente = null) => (S.bf[p] || []).filter(x => sirveParaSacrificar(x, p, sac, fuente));

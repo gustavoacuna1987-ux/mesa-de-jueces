@@ -32,9 +32,10 @@ function activarDesdeCementerio(p, nombre, k = 0, sacrificados = []) {
   return e;
 }
 /** «Return this card from your graveyard to your hand.»: vuelve si sigue en el cementerio. */
+registrarFrase({ id: 'vuelveDelCementerio', re: /\breturn this card from your graveyard to your hand\b/i, en: ['ability'], hacer: o => resolverDesdeCementerio(o) });
 function resolverDesdeCementerio(o) {
+  if (!o.desdeCementerio) return [F('note', 'La carta no está en el cementerio: no vuelve', '400.7')];
   const { p, nombre } = o.desdeCementerio;
-  if (!/return this card from your graveyard to your hand/i.test(o.effect || '')) return null;
   const i = S.gy[p].findIndex(x => norm(x) === norm(nombre));
   if (i < 0) return [F('note', `${nombre} ya no está en tu cementerio: no vuelve`, '400.7', 'Si salió del cementerio, es otro objeto y la habilidad ya no lo encuentra.')];
   S.gy[p].splice(i, 1); S.hand[p].push(nombre);
@@ -43,6 +44,7 @@ function resolverDesdeCementerio(o) {
 
 /* ---------- Ugin's Binding: «Whenever you cast …, you may exile this card from your graveyard. When you do, …» ---------- */
 const RE_EXILIAR_DEL_CEMENTERIO = /^you may exile this card from your graveyard\. when you do, (.+)$/i;
+registrarFrase({ id: 'exiliarDelCementerio', re: RE_EXILIAR_DEL_CEMENTERIO, en: ['trigger'], dentro: m => m[1], hacer: o => (o.exiliarDelCementerio ? resolverExiliarDelCementerio(o) : []) });
 /** Al lanzar un hechizo: se disparan las cartas de tu cementerio que lo piden (cada copia por separado, CR 113.6k). */
 function dispararDesdeCementerio(p, card, spellId) {
   let n = 0;

@@ -3,6 +3,8 @@
    guardado en el navegador y análisis de construcción por formato.
    No toca la pantalla: la interfaz llama a estas funciones.
    ========================================================================= */
+registrarLinea('sinLimiteDeCopias', /any number of cards named/i);
+registrarLinea('puedeSerComandante', /can be your commander/i);
 
 /* Encabezados de sección que aparecen en las exportaciones. */
 const SECCIONES = [
@@ -158,15 +160,15 @@ function analizarMazo(m, fk) {
   if (F0.min && total < F0.min) problemas.push([`Faltan cartas: ${total} de ${F0.min} mínimas`, F0.cmd ? '903.5a' : '100.2a']);
   if (F0.max && total > F0.max) problemas.push([`Sobran cartas: ${total} y el máximo es ${F0.max}`, '903.5a']);
   if (F0.singleton) {
-    const dup = lista.filter(x => x.qty > 1 && !BASICA.test(x.card.n) && !/any number of cards named/i.test(x.card.ot || ''));
+    const dup = lista.filter(x => x.qty > 1 && !BASICA.test(x.card.n) && !lineaDe(x.card, 'sinLimiteDeCopias'));
     if (dup.length) problemas.push([`Singleton roto: ${dup.map(d => d.qty + '× ' + d.card.n).join(', ')}`, '903.5b']);
   } else if (F0.copies) {
-    const over = lista.filter(x => x.qty > F0.copies && !BASICA.test(x.card.n) && !/any number of cards named/i.test(x.card.ot || ''));
+    const over = lista.filter(x => x.qty > F0.copies && !BASICA.test(x.card.n) && !lineaDe(x.card, 'sinLimiteDeCopias'));
     if (over.length) problemas.push([`Más de ${F0.copies} copias: ${over.map(d => d.qty + '× ' + d.card.n).join(', ')}`, '100.2a']);
   }
   if (F0.cmd) {
     if (!m.cmd.length) problemas.push(['No hay comandante designado', '903.3']);
-    for (const c of m.cmd) if (!isType(c, 'legendary') && !/can be your commander/i.test(c.ot || ''))
+    for (const c of m.cmd) if (!isType(c, 'legendary') && !lineaDe(c, 'puedeSerComandante'))
       problemas.push([`${c.n} no es legendaria`, '903.3']);
     if (m.cmd.length) {
       const id = new Set(m.cmd.flatMap(c => (c.ci || '').split('')));

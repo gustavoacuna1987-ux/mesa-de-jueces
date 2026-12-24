@@ -10,9 +10,10 @@ const RE_MODOS_HECHIZO = /^choose (one|two|three|four|one or both|one or more|an
 const RE_MISMO_MODO = /you may choose the same mode more than once/i;
 const CANTIDAD_MODOS = { one: [1, 1], two: [2, 2], three: [3, 3], four: [4, 4], 'one or both': [1, 2] };
 /** Modos de un instantáneo o conjuro: { min, max, repetir, linea, opciones: [texto] } o null. */
-function modosDeHechizo(card) {
-  if (!card || (!isType(card, 'instant') && !isType(card, 'sorcery'))) return null;
-  const pars = paragraphs(card);
+const modosDeHechizo = card => fichaDe(card).modos;
+definirCampo('modos', (card, x) => leerModos(card, x.parrafos));
+function leerModos(card, pars) {
+  if (!isType(card, 'instant') && !isType(card, 'sorcery')) return null;
   const i = pars.findIndex(p => RE_MODOS_HECHIZO.test(p));
   if (i < 0) return null;
   const opciones = [];
@@ -58,10 +59,8 @@ function modosAMano(stackId) {
 
 /* ---------- kicker ---------- */
 /** «Kicker {G} and/or {1}{U}» → ['{G}', '{1}{U}'] (Multikicker no cuenta). */
-function costesKicker(card) {
-  const m = card && fullText(card).match(/^Kicker ((?:\{[^}]+\})+)(?: and\/or ((?:\{[^}]+\})+))?/im);
-  return m ? [m[1], m[2]].filter(Boolean) : [];
-}
+definirCampo('kicker', (card, x) => { const m = buscarEnFicha(x, /^Kicker ((?:\{[^}]+\})+)(?: and\/or ((?:\{[^}]+\})+))?/i); return m ? [m[1], m[2]].filter(Boolean) : []; });
+const costesKicker = card => fichaDe(card).kicker;
 /** «if it was kicked [with its {G} kicker], X» → { coste: '{G}' | null, resto: 'X' }. */
 const RE_SI_PATEADO = /^if it was kicked(?: with its ((?:\{[^}]+\})+) kicker)?, (.+)$/i;
 function condicionKicker(efecto) {
@@ -74,10 +73,8 @@ const textoKicker = ks => (ks.length > 1 ? 'con los dos kickers' : `con kicker $
 
 /* ---------- multikicker (paso 8: Everflowing Chalice, CR 702.33c) ---------- */
 /** «Multikicker {2}» → '{2}' (o null). */
-function costeMultikicker(card) {
-  const m = card && fullText(card).match(/^Multikicker ((?:\{[^}]+\})+)/im);
-  return m ? m[1] : null;
-}
+definirCampo('multikicker', (card, x) => { const m = buscarEnFicha(x, /^Multikicker ((?:\{[^}]+\})+)/i); return m ? m[1] : null; });
+const costeMultikicker = card => fichaDe(card).multikicker;
 /** Cuántas veces alcanza la reserva para pagar el multikicker además del coste (0 si no sabe: reserva vacía). */
 function vecesMultikickerPosibles(p, card) {
   const pool = reservaPara(p, card);   // costes.js
@@ -91,12 +88,12 @@ const vecesEnTexto = n => (n === 1 ? 'una vez' : n === 2 ? 'dos veces' : n === 3
 const CONTADOR_EN = { charge: 'carga', time: 'tiempo', shield: 'escudo', loyalty: 'lealtad', '+1/+1': '+1/+1', '-1/-1': '-1/-1' };
 const contadorDe = en => CONTADOR_EN[String(en).toLowerCase()] || String(en).toLowerCase();
 /** «This artifact enters with a charge counter on it for each time it was kicked.» (CR 614.1c, 702.33d) */
-const RE_ENTRA_POR_KICKER = /^(?:this \w+|[\w ,'-]+?) enters with an? ([\w+/-]+) counter on it for each time it was kicked\.?$/i;
+registrarLinea('entraPorKicker', /^(.+?) enters with an? ([\w+/-]+) counter on it for each time it was kicked\.?$/i, { si: (m, card) => nombraA(m[1], card.n) });
 /** Al entrar: un contador por cada vez que se pagó el kicker. q.pateado lo pone la pila al resolverse. */
 function contadoresPorKicker(q) {
-  const par = q && paragraphs(q.card).find(t => RE_ENTRA_POR_KICKER.test(t.trim()));
-  if (!par) return [];
-  const tipo = contadorDe(par.trim().match(RE_ENTRA_POR_KICKER)[1]), n = q.pateado || 0;
+  const m = q && lineaDe(q.card, 'entraPorKicker');
+  if (!m) return [];
+  const tipo = contadorDe(m[2]), n = q.pateado || 0;
   if (n) {
     fijarContador(q, tipo, (contadoresDe(q)[tipo] || 0) + n);
     return [F('ok', `${q.name} entra con ${n} contador${n === 1 ? '' : 'es'} de ${tipo}: pagaste el multikicker ${vecesEnTexto(n)}`, '614.1c', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después (CR 122.6).')];
@@ -113,12 +110,12 @@ function manaPorContadores(q, efecto) {
 
 /* ---------- ciclo desde la mano (paso 11: Ash Barrens y los Landscapes, CR 702.29) ---------- */
 /** «Cycling {G}{W}{U}» / «Basic landcycling {1}» → [{ clave, coste, efecto, tipo }] (tipo: '' o 'basic land', 'swamp'…). */
-function ciclosDe(card) {
-  if (!card) return [];
-  return paragraphs(card).map(t => t.trim().match(/^((?:([\w ]+?))?cycling) ((?:\{[^}]+\})+)(?:\s*\((.*)\))?/i)).filter(Boolean).map(m => {
+const ciclosDe = card => fichaDe(card).ciclos;
+definirCampo('ciclos', (card, x) => leerCiclos(x.parrafos));
+function leerCiclos(parrafos) {
+  return parrafos.map(t => t.match(/^((?:([\w ]+?))?cycling) ((?:\{[^}]+\})+)/i)).filter(Boolean).map(m => {
     const tipo = (m[2] || '').trim().toLowerCase();
-    const recordatorio = m[4] && m[4].match(/:\s*(.+?)\.?$/);
-    const efecto = recordatorio ? recordatorio[1] + '.' : tipo ? `Search your library for a ${tipo} card, reveal it, put it into your hand, then shuffle.` : 'Draw a card.';
+    const efecto = tipo ? `Search your library for a ${tipo} card, reveal it, put it into your hand, then shuffle.` : 'Draw a card.';
     return { clave: m[1].toLowerCase(), coste: m[3], efecto, tipo };
   });
 }
@@ -149,13 +146,13 @@ function actCiclo(p, nombre, k = 0) {
 
 /* ---------- paso 12: contadores al entrar, quitar contadores como coste y evocar ---------- */
 /** «This land enters with a charge counter on it.» (Tendo Ice Bridge, CR 614.1c). El kicker va aparte. */
-const RE_ENTRA_CON_CONTADORES = /^(?:this \w+|[\w ,'-]+?) enters with (a|an|one|two|three|four|five|six|seven|eight|ten|\d+) ([\w+/-]+) counters? on it\.?$/i;
+registrarLinea('entraConContadores', /^(.+?) enters with (a|an|one|two|three|four|five|six|seven|eight|ten|\d+) ([\w+/-]+) counters? on it\.?$/i, { si: (m, card) => nombraA(m[1], card.n) });
 const cantidadEn = w => NUMW[String(w).toLowerCase()] || +w || 1;
 /** Al entrar: le pone sus contadores (una sola vez aunque se llame de nuevo) y devuelve el hallazgo. */
 function contadoresAlEntrar(q) {
-  const par = q && q.card && paragraphs(q.card).find(t => RE_ENTRA_CON_CONTADORES.test(t.trim()));
-  if (!par) return [];
-  const m = par.trim().match(RE_ENTRA_CON_CONTADORES), n = cantidadEn(m[1]), tipo = contadorDe(m[2]);
+  const m = q && lineaDe(q.card, 'entraConContadores');
+  if (!m) return [];
+  const n = cantidadEn(m[2]), tipo = contadorDe(m[3]);
   if (!q.contEntrada) { fijarContador(q, tipo, (contadoresDe(q)[tipo] || 0) + n); q.contEntrada = true; }
   return [F('ok', `${q.name} entra con ${n === 1 ? 'un contador' : n + ' contadores'} de ${tipo}`, '614.1c', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después (CR 122.6).')];
 }
@@ -174,10 +171,8 @@ function contadoresPorSed(q) {
   return [F('ok', `Sed de sangre${quien}: ${q.name} entra con ${total} contadores +1/+1 porque ${rivales.map(pname).join(' y ')} recibió daño este turno`, '702.54a', ns.length > 1 ? 'Cada sed de sangre se aplica por separado (CR 702.54c).' : 'Es un efecto de reemplazo: entra con ellos, no se le ponen después.')];
 }
 /** «Evoke {2}{U}» → '{2}{U}' (null si no tiene). */
-function costeEvocar(card) {
-  const m = card && paragraphs(card).map(t => t.trim().match(/^evoke ((?:\{[^}]+\})+)/i)).find(Boolean);
-  return m ? m[1] : null;
-}
+definirCampo('evocar', (card, x) => { const m = buscarEnFicha(x, /^evoke ((?:\{[^}]+\})+)/i); return m ? m[1] : null; });
+const costeEvocar = card => fichaDe(card).evocar;
 /** Al entrar un permanente evocado se dispara su sacrificio (CR 702.74a). */
 function dispararEvocar(q) {
   if (!q || !q.evocado) return [];
@@ -185,6 +180,7 @@ function dispararEvocar(q) {
   S.passes = 0;
   return [F('note', `Se dispara evocar: al resolverse sacrificas ${q.name}`, '702.74a', 'Mientras el disparo está en la pila, lo que pase «al entrar» ya ocurrió; puedes responder antes del sacrificio.')];
 }
+registrarResolutor('evocar', o => resolverEvocar(o));
 function resolverEvocar(o) {
   const q = buscarPerm(o.evocar);
   if (!q) return [F('note', 'Ya no está en el campo: no hay nada que sacrificar', '400.7')];

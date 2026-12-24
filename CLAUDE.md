@@ -16,7 +16,11 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
 - Las cartas citan la regla (CR) cuando algo no se puede.
 - Todo coste se calcula, se revisa y se cobra en `web/js/costes.js`, en ningún otro archivo. Una clase de coste nueva es una
   entrada en `CLASES_COSTE`. Las etapas que siguen están en PLAN.md, «Ordenar el motor».
-- Al reordenar el motor, comparar el viejo con el nuevo carta por carta antes de publicar (`mazos/comparar.js`, local).
+- El texto de las cartas se lee solo en `web/js/ficha.js` (una prueba lo vigila). Para enseñarle algo nuevo a Playmat se
+  agrega una entrada junto a la función que lo hace: un dato, `definirCampo`; un efecto permanente, `registrarLinea`; una
+  frase especial, `registrarFrase`; una instrucción común, una fila en `ORACIONES` y su acción en `VERBOS` (`gramatica.js`).
+  El mapa, los objetivos y la resolución usan el mismo plan (`leerEfecto`). Lo que no se entiende se avisa, nunca se adivina.
+- Al reordenar el motor, comparar el viejo con el nuevo carta por carta antes de publicar (`mazos/comparar.js`, jugadas, y `mazos/comparar2.js`, efectos al resolverse; locales).
 
 ## Publicación
 - Todo lo que entra a `main` sale en minutos a https://gustavoacuna1987-ux.github.io/mesa-de-jueces/

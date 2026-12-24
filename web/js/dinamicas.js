@@ -49,6 +49,8 @@ function resolverImpronta(o, m) {
   return [F('warn', `Elige si exilias ${que} de tu mano (puedes no hacerlo): sirven ${cands.join(', ')}`, '603.5',
     'Es un «puedes»: la decisión se toma al resolverse el disparo. Toca la carta en el campo si la ventana se cerró.')];
 }
+registrarFrase({ id: 'impronta', re: RE_IMPRONTA, decide: true, hacer: (o, m) => resolverImpronta(o, m) });
+registrarFrase({ id: 'devolverImpronta', re: RE_DEVOLVER_IMPRONTA, hacer: o => devolverImpronta(o) });
 /** Exiliar la carta elegida (o ninguna, con nombre vacío) y ligarla al permanente. */
 function imprimir(permId, nombre) {
   const q = buscarPerm(permId);
@@ -83,34 +85,6 @@ function devolverImpronta(o) {
   return [F('ok', `${n} vuelve del exilio a tu mano`, '607.2a'),
     F('note', `${q.name} vuelve a producir su maná normal`, '106.4')];
 }
-/** Efectos de habilidades que el lector general no entiende. null si no corresponde. */
-function efectosEspeciales(o) {
-  if (o.kind !== 'trigger' && o.kind !== 'ability') return null;
-  const ef = o.effect || '';
-  let m;
-  if (cumpleSiIntermedio(o.ctrl, ef) === false)
-    return [F('note', `Al resolverse ya no se cumple su condición (${faltaSiIntermedio(ef)}): no hace nada`, '603.4')];
-  if (o.kind === 'ability' && RE_DOBLAR_PERM.test(ef)) return doblarContadores(o);
-  if (o.kind === 'ability' && RE_DOBLAR_JUGADOR.test(ef)) return doblarContJug(o);   // mesa-estado.js
-  if (o.kind === 'ability' && o.lealtad) { const mana = manaDeLealtad(o); if (mana) return mana; }
-  if ((m = ef.match(RE_IMPRONTA))) return resolverImpronta(o, m);
-  if (RE_DEVOLVER_IMPRONTA.test(ef)) return devolverImpronta(o);
-  if ((m = ef.match(RE_ADIVINAR))) return resolverAdivinar(o, +m[1]);
-  if ((m = ef.match(RE_BUSCAR_ARRIBA))) {
-    if (!hayBiblioteca(o.ctrl)) return [F('note', 'Sin partida en curso no hay biblioteca: busca y apúntalo a mano', '701.23a')];
-    decisionPendiente(o, { tipo: 'buscar', filtro: m[2].trim(), min: m[3] ? +m[3] : 0, destino: 'arriba', puedes: !!m[1] });
-    return [F('warn', `Buscas una carta ${filtroEnEspanol(m[2].trim())}${m[3] ? ` de valor de maná ${m[3]} o más` : ''}: se baraja y queda arriba de tu biblioteca`, '701.23a')];
-  }
-  if ((m = ef.match(RE_BUSCAR_VARIAS))) return resolverBuscarVarias(o, m);
-  if ((m = ef.match(RE_BUSCAR))) return resolverBuscar(o, m);
-  if (o.kind === 'ability' && RE_EQUIPAR.test(ef)) return resolverEquipar(o);
-  if (RE_CONTADORES.test(ef)) {
-    decisionPendiente(o, { tipo: 'contadores' });
-    return [F('warn', 'Quitas todos los contadores de hasta un permanente u oponente: di cuántos quitaste', '122.1',
-      'Playmat no lleva todos los contadores: si era un planeswalker, ajusta también su lealtad.')];
-  }
-  return null;
-}
 /** Maná que da una habilidad «Add {C}. If a card is exiled with this land, add {C}{C} instead.» con carta exiliada. */
 function manaConImpronta(q, efecto) {
   const m = String(efecto || '').match(RE_MANA_IMPRONTA);
@@ -119,13 +93,13 @@ function manaConImpronta(q, efecto) {
 }
 
 /* ---------- al entrar: girada y «as this enters, choose a creature type» (CR 614.1c, 614.12) ---------- */
-const RE_ENTRA_GIRADA = /^this \w+ enters tapped\.?$/i;
-const RE_NO_SE_ENDEREZA = /^this \w+ doesn't untap during (?:your|its controller's) untap step\.?$/i;
+registrarLinea('entraGirada', /^(.+?) enters tapped\.?$/i, { si: (m, card) => nombraA(m[1], card.n) });   // «This land…» o «Timeless Lotus enters tapped.»
+registrarLinea('noSeEndereza', /^this \w+ doesn't untap during (?:your|its controller's) untap step\.?$/i);
+registrarLinea('elegirTipo', /^as this \w+ enters, choose a creature type\.?$/i);
 /** ¿Se queda girado en el paso de enderezar? (Basalt Monolith, CR 502.3) */
-const noSeEndereza = q => !!q && !caracteristicas(q).anula && paragraphs(q.card).some(t => RE_NO_SE_ENDEREZA.test(t.trim()));
-const RE_ELEGIR_TIPO = /^as this \w+ enters, choose a creature type\.?$/i;
-const entraGirada = card => !!card && paragraphs(card).some(t => RE_ENTRA_GIRADA.test(t.trim()) || norm(t.trim()) === norm(`${card.n.split(',')[0]} enters tapped.`));   // «Timeless Lotus enters tapped.»
-const pideTipo = card => !!card && paragraphs(card).some(t => RE_ELEGIR_TIPO.test(t.trim()));
+const noSeEndereza = q => !!lineaViva(q, 'noSeEndereza');
+const entraGirada = card => !!lineaDe(card, 'entraGirada');
+const pideTipo = card => !!lineaDe(card, 'elegirTipo');
 const faltaTipo = q => !!q && !q.tipo && pideTipo(q.card);
 /** Lo que pasa al entrar un permanente, antes de cualquier disparo. Devuelve hallazgos para el registro. */
 function alEntrar(q) {
@@ -134,13 +108,13 @@ function alEntrar(q) {
   if (q && pideTipo(q.card)) f.push(F('warn', `Al entrar eliges un tipo de criatura para ${q.name}`, '614.12', 'Se elige mientras entra: no usa la pila y nadie puede responder antes.'));
   f.push(...contadoresIniciales(q));
   f.push(...contadoresPorPalacio(q));   // Opal Palace
-  if (typeof contadoresPorKicker === 'function') f.push(...contadoresPorKicker(q));   // multikicker (lanzar.js)
-  if (typeof contadoresAlEntrar === 'function') f.push(...contadoresAlEntrar(q));   // Tendo Ice Bridge (lanzar.js)
-  if (typeof contadoresPorExilio === 'function') f.push(...contadoresPorExilio(q));   // Ulamog, the Defiler (cascada.js)
-  if (typeof contadoresPorSed === 'function') f.push(...contadoresPorSed(q));   // sed de sangre (lanzar.js)
-  if (typeof dispararEvocar === 'function') f.push(...dispararEvocar(q));   // evocar (lanzar.js)
+  f.push(...contadoresPorKicker(q));   // multikicker (lanzar.js)
+  f.push(...contadoresAlEntrar(q));   // Tendo Ice Bridge (lanzar.js)
+  f.push(...contadoresPorExilio(q));   // Ulamog, the Defiler (cascada.js)
+  f.push(...contadoresPorSed(q));   // sed de sangre (lanzar.js)
+  f.push(...dispararEvocar(q));   // evocar (lanzar.js)
   if (q && esAura(q) && !q.adj) f.push(F('warn', `Al entrar eliges a qué se une ${q.name}`, '303.4a', 'Un aura siempre está unida a algo; si no hay nada que pueda encantar, va al cementerio (CR 704.5m).'));
-  if (typeof avisoAlEntrar === 'function') f.push(...avisoAlEntrar(q));   // lo que no aplica solo (cobertura.js)
+  f.push(...avisoAlEntrar(q));   // lo que no aplica solo (cobertura.js)
   return f;
 }
 /** Todos los tipos de criatura (CR 205.3m), leídos de las reglas. */
@@ -176,13 +150,13 @@ function elegirTipo(permId, tipo) {
   if (!t) return push(`${q.name}: elegir tipo`, 'err', [F('err', `«${tipo}» no es un tipo de criatura`, '205.3m', 'Debe ser uno de la lista oficial, como Eldrazi, Elf o Human.')]);
   q.tipo = t;
   const f = [F('ok', `${q.name}: eliges ${t}`, '614.12', 'La elección queda fija mientras siga en el campo; si sale y vuelve, se elige de nuevo (CR 400.7).')];
-  const efectos = paragraphs(q.card).filter(x => /chosen type/i.test(x)).length;
+  const efectos = fichaDe(q.card).parrafos.filter(x => /chosen type/i.test(x)).length;
   if (efectos) f.push(F('note', `Sus ${efectos} habilidad(es) que dicen «the chosen type» se refieren ahora a ${t}`, '607.2a'));
   return push(`${q.name}: tipo elegido ${t}`, 'ok', f);
 }
 
 /* ---------- decisiones al resolver: adivinar y buscar en la biblioteca ---------- */
-const RE_ADIVINAR = /^scry (\d+)\b/i;
+const RE_ADIVINAR = /(?:^|(?<=[.,]\s*)(?:then )?)scry (\d+)\b/i;
 const RE_BUSCAR_ARRIBA = /(you may )?search your library for an? ([\w -]+?) card(?: with mana value (\d+) or greater)?, reveal it, then shuffle and put that card on top/i;
 const RE_CONTADORES = /remove all counters from up to one target permanent or opponent\. the next spell you cast this turn costs \{1\} less to cast for each counter removed/i;
 const RE_BUSCAR = /(you may )?search your library for an? ([\w ,-]+?) card, (?:reveal it, )?put (?:that card|it) (onto the battlefield( tapped)?|into your hand)/i;
@@ -191,6 +165,18 @@ function decisionPendiente(o, d) {
   S.pend = S.pend || [];
   S.pend.push({ id: uid++, p: o.ctrl, fuente: o.name.split(' — ')[0].split(':')[0], ...d });
 }
+registrarFrase({ id: 'adivinar', re: RE_ADIVINAR, decide: true, hacer: (o, m) => resolverAdivinar(o, +m[1]) });
+registrarFrase({ id: 'buscarArriba', re: RE_BUSCAR_ARRIBA, decide: true, hacer(o, m) {
+  if (!hayBiblioteca(o.ctrl)) return [F('note', 'Sin partida en curso no hay biblioteca: busca y apúntalo a mano', '701.23a')];
+  decisionPendiente(o, { tipo: 'buscar', filtro: m[2].trim(), min: m[3] ? +m[3] : 0, destino: 'arriba', puedes: !!m[1] });
+  return [F('warn', `Buscas una carta ${filtroEnEspanol(m[2].trim())}${m[3] ? ` de valor de maná ${m[3]} o más` : ''}: se baraja y queda arriba de tu biblioteca`, '701.23a')];
+} });
+registrarFrase({ id: 'buscar', re: RE_BUSCAR, decide: true, hacer: (o, m) => resolverBuscar(o, m) });
+registrarFrase({ id: 'quitarContadores', re: RE_CONTADORES, hacer(o) {
+  decisionPendiente(o, { tipo: 'contadores' });
+  return [F('warn', 'Quitas todos los contadores de hasta un permanente u oponente: di cuántos quitaste', '122.1',
+    'Playmat no lleva todos los contadores: si era un planeswalker, ajusta también su lealtad.')];
+} });
 function resolverAdivinar(o, n) {
   if (!hayBiblioteca(o.ctrl) || !S.lib[o.ctrl].length)
     return [F('note', `Adivinas ${n}: sin partida en curso no hay biblioteca, apúntalo si importa`, '701.22a')];
@@ -251,6 +237,7 @@ function cumplirBusqueda(id, nombre) {
 }
 /* ---------- buscar varias, exiliarlas y lanzarlas gratis (Ugin, Eye of the Storms −11) ---------- */
 const RE_BUSCAR_VARIAS = /search your library for any number of ([\w -]+?) cards, exile them, then shuffle\.(\s*until end of turn, you may cast (?:those cards|them) without paying their mana costs)?/i;
+registrarFrase({ id: 'buscarVarias', re: RE_BUSCAR_VARIAS, decide: true, hacer: (o, m) => resolverBuscarVarias(o, m) });
 function resolverBuscarVarias(o, m) {
   if (!hayBiblioteca(o.ctrl)) return [F('note', 'Sin partida en curso no hay biblioteca: busca, exilia y lanza a mano', '701.23a')];
   const gratis = !!m[2];
@@ -341,8 +328,8 @@ function siguienteDecision() {
     }
   }
   for (const o of S.stack.slice().reverse()) {
-    if (typeof faltanModos === 'function' && faltanModos(o)) return { clave: 'mod' + o.id, tipo: 'modos', o };   // lanzar.js (CR 601.2b)
-    if (typeof faltanObjetivos === 'function' && faltanObjetivos(o)) return { clave: 'obj' + o.id, tipo: 'objetivos', o };   // gramatica.js
+    if (faltanModos(o)) return { clave: 'mod' + o.id, tipo: 'modos', o };   // lanzar.js (CR 601.2b)
+    if (faltanObjetivos(o)) return { clave: 'obj' + o.id, tipo: 'objetivos', o };   // gramatica.js
   }
   const d = (S.pend || [])[0];
   return d ? { clave: 'pend' + d.id, tipo: d.tipo, d } : null;
@@ -356,7 +343,7 @@ function dispararAlLanzar(p, card, spellId) {
   const hechizo = S.stack.find(o => o.id === spellId);
   for (const cl of clausulas) {
     let efecto = cl.effect;
-    const ck = typeof condicionKicker === 'function' ? condicionKicker(efecto) : null;   // lanzar.js (CR 603.4)
+    const ck = condicionKicker(efecto);   // lanzar.js (CR 603.4)
     if (ck) {
       const lanzado = S.log.slice().reverse().find(e => e.spellId === spellId);
       if (!kickerPagado(hechizo && hechizo.kicker, ck.coste)) {
@@ -677,6 +664,8 @@ const RE_DOBLAR_PERM = /^double the number of each kind of counter on target per
 const RE_DOBLAR_JUGADOR = /^double the number of each kind of counter you have\.?$/i;
 /** Permanentes con contadores que pueden ser objetivo de «doblar los contadores» (de cualquier jugador). */
 const conContadores = () => [...S.bf.you, ...S.bf.opp].filter(q => resumenContadores(q));
+registrarFrase({ id: 'doblarPermanente', re: RE_DOBLAR_PERM, en: ['ability'], hacer: o => doblarContadores(o) });
+registrarFrase({ id: 'doblarJugador', re: RE_DOBLAR_JUGADOR, en: ['ability'], hacer: o => doblarContJug(o) });   // mesa-estado.js
 /** Al resolverse: a cada tipo de contador se le pone otro tanto (CR 701.10e). */
 function doblarContadores(o) {
   if (!o.objetivoId) return [F('warn', 'No se eligió el permanente objetivo: dobla los contadores a mano', '701.10e')];
@@ -694,6 +683,7 @@ function doblarContadores(o) {
 }
 /** Habilidad de lealtad que agrega maná (el 0 de Ugin, Eye of the Storms): el maná llega al resolverse. */
 const RE_MANA_LEALTAD = /^add ((?:\{[WUBRGC0-9]\})+)\.?$/i;
+registrarFrase({ id: 'manaDeLealtad', re: RE_MANA_LEALTAD, en: ['ability'], lealtad: true, hacer: o => manaDeLealtad(o) });
 function manaDeLealtad(o) {
   const m = String(o.effect || '').match(RE_MANA_LEALTAD);
   if (!m) return null;

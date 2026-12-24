@@ -12,7 +12,8 @@
 /* ---------- palabras clave ---------- */
 const PALABRAS_CLAVE = /^(?:flying|first strike|double strike|deathtouch|defender|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance|ward|flash|devoid|annihilator|kicker|multikicker|cycling|basic landcycling|\w+cycling|evoke|cascade|bloodthirst|emerge|equip|protection from|shroud|prowess|convoke|changeling|split second|fear|intimidate|\w+walk)\b/i;
 /** ¿El párrafo es una línea de palabras clave («Flying, trample, protection from instants»)? */
-const esLineaClave = par => /^enchant\b/i.test(par) || par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/).every(k => PALABRAS_CLAVE.test(k.trim()));
+const piezasClave = par => (/^enchant\b/i.test(par) ? [par.replace(/\.$/, '')] : par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/));
+const esLineaClave = par => /^enchant\b/i.test(par) || piezasClave(par).every(k => PALABRAS_CLAVE.test(k.trim()));
 /** «Annihilator 2» → { nombre: 'annihilator', valor: 2 }; «Ward—Pay 7 life» → { nombre: 'ward' }. */
 function leerClave(k) {
   const m = k.trim().match(PALABRAS_CLAVE);
@@ -45,9 +46,12 @@ function leerConcedido(txt) {
   for (const k of String(txt).split(/,\s*(?:and\s+)?|\s+and\s+/)) { const c = leerClave(k); if (c) out.claves.push(c); }
   return out;
 }
-/** ¿El párrafo es un efecto de características que se calcula aquí? (lo usa el mapa de cobertura.js) */
-const esEstaticaDeCapas = par => [RE_MEJORA, RE_UNIDA, RE_ES_TIERRA, RE_TIPO_ELEGIDO, RE_ANIQUILA_X].some(re => re.test(par.trim()))
-  || (RE_CONCEDE.test(par.trim()) && (() => { const c = leerConcedido(par.trim().match(RE_CONCEDE)[3]); return c.claves.length || c.habilidades.length; })());
+registrarLinea('mejora', RE_MEJORA);
+registrarLinea('concede', RE_CONCEDE, { si: m => !RE_MEJORA.test(m[0]), mapa: m => { const c = leerConcedido(m[3]); return !!(c.claves.length || c.habilidades.length); } });
+registrarLinea('unida', RE_UNIDA);
+registrarLinea('esTierra', RE_ES_TIERRA);
+registrarLinea('tipoElegido', RE_TIPO_ELEGIDO);
+registrarLinea('aniquilaX', RE_ANIQUILA_X);
 
 /* ---------- el cálculo ---------- */
 const COLORES_W = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -72,16 +76,13 @@ function calcularMesa() {
   const todos = [...S.bf.you, ...S.bf.opp];
   const M = new Map(todos.map(q => [q.id, baseDe(q)]));
   const enMesa = id => todos.find(x => x.id === +id) || null;
-  const pars = q => paragraphs(q.card);
   // capa 4: tipo elegido (Roaming Throne)
-  for (const q of todos) if (q.tipo && pars(q).some(t => RE_TIPO_ELEGIDO.test(t))) M.get(q.id).tipos += ' ' + norm(q.tipo);
+  for (const q of todos) if (q.tipo && lineaDe(q.card, 'tipoElegido')) M.get(q.id).tipos += ' ' + norm(q.tipo);
   // capas 4, 5 y 6: «es una tierra incolora con "{T}: Add {C}" y pierde lo demás» (Imprisoned in the Moon)
   for (const a of todos) {
     const t = a.adj && enMesa(a.adj);
     if (!t) continue;
-    for (const par of pars(a)) {
-      const m = par.trim().match(RE_ES_TIERRA);
-      if (!m) continue;
+    for (const m of lineasDe(a.card, 'esTierra')) {
       const C = M.get(t.id);
       C.tipos = [...SUPERTIPOS.filter(s => C.tipos.includes(s)), m[2].toLowerCase()].join(' ');
       if (m[1]) C.colores = '';
@@ -94,31 +95,26 @@ function calcularMesa() {
   for (const q of todos) {
     const C = M.get(q.id);
     if (C.anula) continue;
-    for (const par of pars(q)) if (esLineaClave(par)) for (const k of par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/)) { const c = leerClave(k); if (c) sumarClave(C, c.nombre, c.valor); }
+    for (const c of fichaDe(q.card).claves) if (c.nombre) sumarClave(C, c.nombre, c.valor);
   }
   const coincide = (q, palabras) => palabras.every(w => descriptorEn(M.get(q.id), q, w));
   for (const src of todos) {
     if (M.get(src.id).anula) continue;
-    for (const par of pars(src)) {
-      const t = par.trim();
-      let m;
-      if ((m = t.match(RE_CONCEDE)) && !RE_MEJORA.test(t)) {
-        const dado = leerConcedido(m[3]);
-        for (const q of S.bf[src.ctrl]) {
-          if ((m[1] && q === src) || !coincide(q, palabrasFiltro(m[2]))) continue;
-          const C = M.get(q.id);
-          for (const c of dado.claves) sumarClave(C, c.nombre, c.valor, src.name);
-          for (const h of dado.habilidades) { C.concedidas.push(h); C.origen.push({ fuente: src.name, texto: `«${h}»` }); }
-        }
-      } else if ((m = t.match(RE_UNIDA)) && M.get(src.id).unidaA && m[5]) {
-        const q = M.get(src.id).unidaA;
-        if (m[2].toLowerCase() === 'creature' && !M.get(q.id).tipos.includes('creature')) continue;
-        for (const c of leerConcedido(m[5]).claves) sumarClave(M.get(q.id), c.nombre, c.valor, src.name);
-      } else if (RE_ANIQUILA_X.test(t)) {
-        const x = (contadoresDe(src)['+1/+1'] || 0);
-        sumarClave(M.get(src.id), 'annihilator', x, 'sus contadores +1/+1');
+    for (const m of lineasDe(src.card, 'concede')) {
+      const dado = leerConcedido(m[3]);
+      for (const q of S.bf[src.ctrl]) {
+        if ((m[1] && q === src) || !coincide(q, palabrasFiltro(m[2]))) continue;
+        const C = M.get(q.id);
+        for (const c of dado.claves) sumarClave(C, c.nombre, c.valor, src.name);
+        for (const h of dado.habilidades) { C.concedidas.push(h); C.origen.push({ fuente: src.name, texto: `«${h}»` }); }
       }
     }
+    const unida = M.get(src.id).unidaA;
+    if (unida) for (const m of lineasDe(src.card, 'unida')) {
+      if (!m[5] || (m[2].toLowerCase() === 'creature' && !M.get(unida.id).tipos.includes('creature'))) continue;
+      for (const c of leerConcedido(m[5]).claves) sumarClave(M.get(unida.id), c.nombre, c.valor, src.name);
+    }
+    if (lineaDe(src.card, 'aniquilaX')) sumarClave(M.get(src.id), 'annihilator', contadoresDe(src)['+1/+1'] || 0, 'sus contadores +1/+1');
   }
   for (const x of S.hastaFin || []) {   // habilidades «hasta el fin del turno» (Hideous Taskmaster, capa 6)
     const q = x.claves && todos.find(y => y.id === x.id);
@@ -139,13 +135,9 @@ function calcularMesa() {
   };
   for (const src of todos) {
     if (M.get(src.id).anula) continue;
-    for (const par of pars(src)) {
-      const t = par.trim();
-      let m;
-      if ((m = t.match(RE_MEJORA))) {
-        for (const q of S.bf[src.ctrl]) if (!(m[1] && q === src) && coincide(q, palabrasFiltro(m[2]))) mod(q, +m[3], +m[4], src.name);
-      } else if ((m = t.match(RE_UNIDA)) && m[3] && M.get(src.id).unidaA) mod(M.get(src.id).unidaA, +m[3], +m[4], src.name);
-    }
+    for (const m of lineasDe(src.card, 'mejora')) for (const q of S.bf[src.ctrl]) if (!(m[1] && q === src) && coincide(q, palabrasFiltro(m[2]))) mod(q, +m[3], +m[4], src.name);
+    const unida = M.get(src.id).unidaA;
+    if (unida) for (const m of lineasDe(src.card, 'unida')) if (m[3]) mod(unida, +m[3], +m[4], src.name);
   }
   for (const x of S.hastaFin || []) { const q = todos.find(y => y.id === x.id); if (q && (x.dp || x.dt)) mod(q, x.dp || 0, x.dt || 0, x.fuente + ' (hasta el fin del turno)'); }
   for (const q of todos) {
@@ -238,7 +230,7 @@ const ptCambiado = q => { const v = ptVivo(q); return !!v && v !== `${q.card && 
 function habilidadesDePerm(q) {
   const C = caracteristicas(q);
   const propias = C.anula ? [] : habilidadesActivadas(q.card).filter(h => !/\bthis card from your (?:graveyard|hand)\b|\bdiscard this card\b/i.test(h.texto));   // esas funcionan solo desde el cementerio o la mano (CR 113.6)
-  const dadas = C.concedidas.flatMap(t => habilidadesActivadas({ n: q.name, ot: t, tl: '' }).map(h => ({ ...h, dada: true })));
+  const dadas = C.concedidas.flatMap(t => habilidadesActivadas(cartaDeTexto(t)).map(h => ({ ...h, dada: true })));
   return [...propias, ...dadas];
 }
 /** Para la hoja de la carta: «Ahora 15/14 (impresa 3/2): +2/+2 de Forsaken Monument… · Gana: arrolladora (Garruk's Uprising)…». */
@@ -263,10 +255,8 @@ function textoCaracteristicas(q) {
 const esAura = q => !!q && /\baura\b/i.test(fullTypes(q.card));
 const esEquipo = q => !!q && /\bequipment\b/i.test(fullTypes(q.card));
 /** «Enchant creature, land, or planeswalker» → ['creature', 'land', 'planeswalker']. */
-function encantaA(q) {
-  const par = paragraphs(q.card).find(t => /^enchant\b/i.test(t));
-  return par ? par.replace(/^enchant\s+/i, '').replace(/\.$/, '').split(/,\s*(?:or\s+)?|\s+or\s+/).map(s => s.trim().toLowerCase()).filter(Boolean) : [];
-}
+definirCampo('encanta', (card, x) => { const m = buscarEnFicha(x, /^enchant\s+(.+?)\.?$/i); return m ? m[1].split(/,\s*(?:or\s+)?|\s+or\s+/).map(s => s.trim().toLowerCase()).filter(Boolean) : []; });
+const encantaA = q => fichaDe(q.card).encanta;
 /** ¿Se puede unir a ese permanente? Devuelve el hallazgo de error, o null si sí. */
 function faltaParaUnir(a, t) {
   if (!a || !t) return F('err', 'Ese permanente ya no está en el campo', '608.2b');
@@ -293,10 +283,8 @@ function unirA(aId, tId, { manual = false } = {}) {
     manual ? 'Ajuste de la mesa: no usa la pila ni paga costes.' : '')]);
 }
 /** Coste de «Equip {N}» de un equipo, o null. */
-function costeEquipar(q) {
-  const par = paragraphs(q.card).find(t => /^equip\s*(\{[^}]+\})+/i.test(t));
-  return par ? par.match(/(\{[^}]+\})+/)[0] : null;
-}
+definirCampo('equipar', (card, x) => { const m = buscarEnFicha(x, /^equip\s*((?:\{[^}]+\})+)/i); return m ? m[1] : null; });
+const costeEquipar = q => fichaDe(q.card).equipar;
 /** Activa «Equipar»: velocidad de conjuro, a una criatura tuya; usa la pila (CR 702.6a). */
 function equipar(p, eqId, tId) {
   const a = buscarPerm(eqId), t = buscarPerm(tId);
@@ -314,6 +302,7 @@ function equipar(p, eqId, tId) {
   return e;
 }
 const RE_EQUIPAR = /^attach to target creature you control\.?$/i;
+registrarFrase({ id: 'equipar', re: RE_EQUIPAR, en: ['ability'], hacer: o => resolverEquipar(o) });
 /** Al resolverse «Equipar»: se une si la criatura sigue siendo un objetivo legal. */
 function resolverEquipar(o) {
   const a = buscarPerm(o.srcPerm), t = buscarPerm(o.objetivoId);

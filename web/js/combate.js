@@ -14,8 +14,8 @@ const PASOS_COMBATE = ['begin', 'attack', 'block', 'damage', 'endcbt'];
 const defensorDe = q => (q && q.atacaA) || (q && q.ctrl === 'opp' ? 'you' : 'opp');
 /** Oponentes a los que puede atacar el jugador activo (en mesa de 3 o 4 se elige, CR 506.2). */
 const oponentesAtacables = p => seatList().filter(s => (p === 'you' ? s !== 'you' : s === 'you'));
-const RE_ATACA_SIEMPRE = /^this creature attacks each combat if able\.?$/i;
-const debeAtacar = q => !caracteristicas(q).anula && paragraphs(q.card).some(t => RE_ATACA_SIEMPRE.test(t.trim()));
+registrarLinea('atacaSiempre', /^this creature attacks each combat if able\.?$/i);
+const debeAtacar = q => !!lineaViva(q, 'atacaSiempre');
 /** ¿Puede atacar ahora? (para «ataca cada combate si puede») */
 const puedeAtacar = q => tipoVivo(q, 'creature') && !q.tapped && (!q.sick || tieneClave(q, 'haste')) && !tieneClave(q, 'defender');
 

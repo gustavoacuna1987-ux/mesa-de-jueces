@@ -122,9 +122,7 @@ const step = () => STEPS[S.step];
 
 /* ---------- lectura de propiedades de carta ---------- */
 function has(card, kw) {
-  if (!card) return false;
-  const t = norm(fullText(card) + ' ' + (card.kw || []).join(' '));
-  return t.includes(norm(kw));
+  return !!card && fichaDe(card).busqueda.includes(norm(kw));
 }
 const isType = (card, t) => card && norm(fullTypes(card)).includes(norm(t));
 const isInstantSpeed = card => isType(card, 'instant') || has(card, 'flash');
@@ -132,12 +130,12 @@ const isInstantSpeed = card => isType(card, 'instant') || has(card, 'flash');
  * ¿El HECHIZO pide objetivos al lanzarlo? Solo instantáneos y conjuros cuyas instrucciones dicen «target», y las auras
  * (CR 601.2c, 303.4a). Un «target» dentro de un disparo o una habilidad se elige cuando esa habilidad va a la pila (CR 603.3d, 602.2b).
  */
-function needsTarget(card) {
-  if (!card) return false;
-  if (isType(card, 'instant') || isType(card, 'sorcery'))
-    return paragraphs(card).filter(t => !/^(?:[A-Z][\w' -]{2,24}\s+—\s+)?(whenever|when|at the beginning of)\b/i.test(t)).some(t => /\btarget\b/i.test(t.replace(/\([^)]*\)/g, ' ')));
-  return /\bAura\b/.test(String(card.tl || '')) && /^enchant\b/im.test(fullText(card));
-}
+const needsTarget = card => fichaDe(card).pideObjetivo;
+definirCampo('pideObjetivo', (card, x) => (isType(card, 'instant') || isType(card, 'sorcery')
+  ? x.instrucciones.some(t => /\btarget\b/i.test(t))
+  : /\bAura\b/.test(String(card.tl || '')) && x.parrafos.some(t => /^enchant\b/i.test(t))));
+registrarLinea('restriccionAtaque', /can't attack unless|attacks? only if|can't attack if/i, { mapa: false });   // solo se avisa
+registrarLinea('sinBloqueo', /^(.+?) can't be blocked(?: except by (\w+) or more creatures)?\.?$/i, { si: (m, card) => nombraA(m[1], card.n) });   // Pathrazer
 /** Mareo de invocación: esta criatura no puede pagar costes con {T} (CR 302.6). */
 const conMareo = q => !!q && !!q.sick && tipoVivo(q, 'creature') && !tieneClave(q, 'haste');
 
@@ -293,7 +291,7 @@ function actActivate(p, permId, kind, label) {
     else S.loyalty[perm.id] = S.turn;
   } else {
     if (S.priority !== p) f.push(F('warn', `${pname(p)} no tiene la prioridad`, '117.1b', 'Una habilidad activada requiere tener prioridad.'));
-    if ((card && /activate only as a sorcery|any time you could cast a sorcery/i.test(fullText(card))) || /: Equip\b/.test(desc))   // Equipar: velocidad de conjuro (CR 702.6a)
+    if (/activate only as a sorcery|any time you could cast a sorcery/i.test(desc) || /: Equip\b/.test(desc))   // Equipar: velocidad de conjuro (CR 702.6a)
       f.push(...sorceryWindow(p, 'Esta habilidad (restringida a velocidad de conjuro)'));
     else f.push(F('ok', 'Las habilidades activadas pueden usarse en cualquier ventana de prioridad', '117.1b', 'Salvo que su texto restrinja el momento.'));
   }
@@ -328,7 +326,7 @@ function actAttack(ids, destinos, { parcial = false } = {}) {
     if (q.sick && !tieneClave(q, 'haste')) f.push(F('err', `${q.name} tiene mareo de invocación`, '302.6', 'No ha estado bajo tu control desde el inicio de tu turno y no tiene Prisa.'));
     if (q.sick && tieneClave(q, 'haste') && !has(q.card, 'haste')) f.push(F('ok', `${q.name} puede atacar con mareo: tiene Prisa por ${origenClave(q, 'haste')}`, '702.10b'));
     if (tieneClave(q, 'defender')) f.push(F('err', `${q.name} tiene Defensor y no puede atacar`, '702.3b'));
-    if (/can't attack unless|attacks? only if|can't attack if/i.test(fullText(q.card) || '')) f.push(F('warn', `${q.name} tiene una restricción de ataque en su texto`, '506.4', 'Revisa la condición exacta antes de declararla.'));
+    if (lineaViva(q, 'restriccionAtaque')) f.push(F('warn', `${q.name} tiene una restricción de ataque en su texto`, '506.4', 'Revisa la condición exacta antes de declararla.'));
     if (worst(f) !== 'err' || true) {
       q.attacking = true; if (!tieneClave(q, 'vigilance')) q.tapped = true;
       if (destinos && destinos[q.id]) q.atacaA = destinos[q.id]; else delete q.atacaA;
@@ -365,10 +363,10 @@ function actBlock(pairs) {
       f.push(F('err', `${b.name} no puede bloquear a ${a.name}: tiene Volar y el bloqueador no tiene volar ni alcance`, '702.9b'));
     if (tieneClave(a, 'menace') && nBloq < 2)
       f.push(F('err', `${a.name} tiene Amenaza: necesita dos o más bloqueadores`, '702.111b'));
-    const sinBloqueo = (fullText(a.card) || '').replace(/\([^)]*\)/g, '').match(/can't be blocked(?: except by (\w+) or more creatures)?/i);   // sin el texto de ayuda: el de la protección también dice «can't be blocked»
-    if (sinBloqueo && !caracteristicas(a).anula) {
-      const minimo = sinBloqueo[1] ? (NUMW[sinBloqueo[1].toLowerCase()] || +sinBloqueo[1] || 0) : 0;
-      if (!sinBloqueo[1]) f.push(F('err', `${a.name} no puede ser bloqueada`, '509.1b'));
+    const sinBloqueo = lineaViva(a, 'sinBloqueo');
+    if (sinBloqueo) {
+      const minimo = sinBloqueo[2] ? (NUMW[sinBloqueo[2].toLowerCase()] || +sinBloqueo[2] || 0) : 0;
+      if (!sinBloqueo[2]) f.push(F('err', `${a.name} no puede ser bloqueada`, '509.1b'));
       else if (nBloq < minimo) f.push(F('err', `${a.name} solo puede ser bloqueada por ${minimo} o más criaturas (hay ${nBloq})`, '509.1b'));
     }
     const prBloq = protegidaDe(a, b);
@@ -452,6 +450,7 @@ function actResolve() {
       } else f.push(F('note', 'No quedaban otras habilidades tuyas en la pila que copiar', '707.10'));
     }
     f.push(F('note', 'Las copias quedan encima del original, así que se resuelven antes que él', '608.1'));
+    f.push(...applyEffects(o));   // lo que el disparo diga además de copiar
     S.tally.triggers++;
     S.passes = 0; S.priority = S.active;
     return push(`Se resuelve ${o.name}`, worst(f), f);

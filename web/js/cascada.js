@@ -10,7 +10,7 @@
 
 /* ---------- cascada ---------- */
 /** Cuántas veces tiene Cascada (cada una dispara aparte, CR 702.85c). */
-const vecesCascada = card => (card ? paragraphs(card).filter(t => /^cascade\b/i.test(t.trim())).length : 0);
+const vecesCascada = card => fichaDe(card).claves.filter(k => k.nombre === 'cascade').length;
 /** Al lanzar un hechizo con Cascada: un disparo por cada una, encima del hechizo (CR 702.85a, 603.3). */
 function dispararCascada(p, card, spellId) {
   const n = vecesCascada(card);
@@ -21,7 +21,7 @@ function dispararCascada(p, card, spellId) {
     const f = [F('note', `Va a la pila encima de ${card.n}: se resuelve antes que él`, '702.85a', `Buscará una carta que no sea tierra de valor de maná menor que ${mv}.`)];
     const rebaja = (S.stack.find(o => o.id === spellId) || {}).rebajas;
     if (rebaja) f.push(F('note', `Aunque pagaste menos, su valor de maná sigue siendo ${mv}: la Cascada cuenta eso`, '202.3', 'Las rebajas cambian lo que pagas, no el valor de maná de la carta.'));
-    if ((S.bf[p] || []).some(q => /copy all other activated and triggered abilities you control/i.test(fullText(q.card))))
+    if ((S.bf[p] || []).some(q => fichaDe(q.card).disparos.some(d => analyseEffect(d.effect).copyAbil)))
       f.push(F('note', 'Si Ulalek copia tus habilidades mientras la Cascada está en la pila, la copia también hace Cascada (con el mismo valor)', '707.10'));
     push(`⚡ Disparo: ${card.n} — cascada`, 'note', f);
   }
@@ -83,10 +83,10 @@ function cumplirCascada(id, lanzar) {
 
 /* ---------- +1 de Ugin, the Ineffable ---------- */
 const RE_UGIN_MAS = /^exile the top card of your library face down and look at it\. create a 2\/2 colorless spirit creature token\. when that token leaves the battlefield, put the exiled card into your hand\.?$/i;
-/** Al resolverse: exilia la de arriba boca abajo y crea la ficha unida a esa carta. null si no es esta frase. */
+registrarResolutor('cascadaMV', o => resolverCascada(o));
+registrarFrase({ id: 'exilioBocaAbajo', re: RE_UGIN_MAS, hacer: o => resolverExilioBocaAbajo(o) });
+/** Al resolverse: exilia la de arriba boca abajo y crea la ficha unida a esa carta. */
 function resolverExilioBocaAbajo(o) {
-  const t = textoPlano(effectSource(o));
-  if (!RE_UGIN_MAS.test(t)) return null;
   const p = o.ctrl, fuente = o.card ? o.card.n : o.name.split(' — ')[0], f = [];
   const a = parseEffects('Create a 2/2 colorless Spirit creature token.')[0];
   const ficha = { id: uid++, name: 'Spirit', card: tokenCard(a), ctrl: p, tapped: false, sick: true, token: true };
@@ -111,6 +111,7 @@ function alDejarElCampo(q) {
   S.passes = 0;
   push(`⚡ Disparo: ${x.fuente} — la ficha dejó el campo`, 'note', [F('note', `Al resolverse, la carta exiliada boca abajo (${x.p === 'you' ? x.nombre : 'una carta'}) va a tu mano`, '603.7c')]);
 }
+registrarResolutor('devolverExiliada', o => resolverDevolverExiliada(o));
 /** Resuelve ese disparo: la carta exiliada vuelve a la mano. */
 function resolverDevolverExiliada(o) {
   const x = (S.bocaAbajo || []).find(b => b.ficha === o.devolverExiliada);
@@ -129,9 +130,8 @@ const estaBocaAbajo = (p, n) => (S.bocaAbajo || []).some(b => b.p === p && norm(
 /** «target opponent exiles the top half of their library, rounded up» / «defending player exiles the top twenty cards…» */
 const RE_EXILIA_RIVAL = /(target opponent|defending player) exiles the top (half of their library, rounded up|(\w+) cards of their library)\.?/i;
 const NUM_EXILIO = { ...NUMW, nine: 9, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30 };
-function resolverExilioRival(o) {
-  const m = String(o.effect || '').match(RE_EXILIA_RIVAL);
-  if (!m) return null;
+registrarFrase({ id: 'exiliaRival', re: RE_EXILIA_RIVAL, hacer: (o, m) => resolverExilioRival(o, m) });
+function resolverExilioRival(o, m) {
   const mitad = /^half/i.test(m[2]), n = mitad ? null : (NUM_EXILIO[m[3].toLowerCase()] || +m[3] || 0);
   const def = o.defensor || OPP(o.ctrl);
   const queCosa = mitad ? 'la mitad de arriba de su biblioteca, redondeando hacia arriba' : `las ${n} cartas de arriba de su biblioteca`;
@@ -146,11 +146,10 @@ function resolverExilioRival(o) {
   return [F('warn', `${pname(def)} exilia ${queCosa}`, mitad ? '107.1a' : '701.13a', 'Playmat no lleva la biblioteca de los rivales: anota cuántas cartas tenía y, si quieres, la de mayor valor de maná que exilió.')];
 }
 /** «that player exiles the top two cards of their library» (Sire of Stagnation): el que jugó la tierra. */
-function exiliaEseJugador(o) {
-  const m = String(o.effect || '').match(/that player exiles the top (\w+) cards? of their library/i);
-  if (!m) return [];
+registrarFrase({ id: 'exiliaEseJugador', re: /that player exiles the top (\w+) cards? of their library/i, hacer: (o, m) => exiliaEseJugador(o, m) });
+function exiliaEseJugador(o, m) {
   const n = NUM_EXILIO[m[1].toLowerCase()] || +m[1] || numOf(m[1]) || 1, def = OPP(o.ctrl);
-  if (!hayBiblioteca(def)) return [F('note', `El rival que jugó la tierra exilia ${n} cartas de arriba de su biblioteca: hazlo en la mesa`, '701.13a', 'Playmat no lleva la biblioteca de los rivales. Si necesitas esas cartas (Ulamog, the Defiler las cuenta), anótalas en su exilio.')];
+  if (!hayBiblioteca(def)) return [F('note', `Ese rival exilia ${n} cartas de arriba de su biblioteca: hazlo en la mesa`, '701.13a', 'Playmat no lleva la biblioteca de los rivales. Si necesitas esas cartas (Ulamog, the Defiler las cuenta), anótalas en su exilio.')];
   const k = Math.min(n, S.lib[def].length);
   S.ex[def].push(...S.lib[def].splice(0, k));
   return [F('ok', `${pname(def)} exilia ${k} de arriba de su biblioteca (le quedan ${S.lib[def].length})`, '701.13a')];
@@ -176,7 +175,7 @@ function cumplirExilioRival(id, { biblioteca = null, carta = '', def = null } = 
 }
 
 /** «Ulamog enters with a number of +1/+1 counters on it equal to the greatest mana value among cards in exile.» */
-const RE_ENTRA_MAYOR_EXILIO = /^.+? enters with a number of \+1\/\+1 counters on it equal to the greatest mana value among cards in exile\.?$/i;
+registrarLinea('entraMayorExilio', /^(.+?) enters with a number of \+1\/\+1 counters on it equal to the greatest mana value among cards in exile\.?$/i, { si: (m, card) => nombraA(m[1], card.n) });
 /** La carta de mayor valor de maná en el exilio de todos; las boca abajo no tienen valor de maná (CR 406.3a). */
 function mayorValorEnExilio() {
   let max = 0, cual = null;
@@ -188,7 +187,7 @@ function mayorValorEnExilio() {
   return { max, cual };
 }
 function contadoresPorExilio(q) {
-  if (!q || !q.card || !paragraphs(q.card).some(t => RE_ENTRA_MAYOR_EXILIO.test(t.trim()))) return [];
+  if (!q || !lineaDe(q.card, 'entraMayorExilio')) return [];
   if (q.contExilio) return [];
   q.contExilio = true;
   const { max, cual } = mayorValorEnExilio();

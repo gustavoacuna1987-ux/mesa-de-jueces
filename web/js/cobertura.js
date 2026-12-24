@@ -8,52 +8,6 @@
    Es un módulo sin interfaz: solo lee texto y las reglas que ya conoce el motor.
    ========================================================================= */
 
-/** Oraciones que no son instrucciones (restricciones y conectores que el motor ya trata). */
-const RE_NO_ES_INSTRUCCION = [
-  /^activate only\b/i, /^spend this mana only\b/i, /^(?:,?\s*)?(?:then )?shuffle\.?$/i,
-  /^it'?s still a land\.?$/i, /^[\s.,;—-]*$/, /^(?:it|they) (?:has|have) "/i,   // habilidades de la ficha creada
-  /^add an additional \{C\}\.?$/i,   // Forsaken Monument: lo suma al girar para maná (mesa-estado.js, CR 605.1b)
-];
-/** Restos de una oración ya leída por otra regla («this way.»): menos de tres palabras. */
-const esResto = s => s.replace(/[^\w\s{}]/g, ' ').trim().split(/\s+/).filter(Boolean).length < 3;
-/** Efectos especiales que resuelve dinamicas.js (mismo orden y condiciones que efectosEspeciales). */
-function reglasEspeciales(kind, lealtad) {
-  const L = [];
-  if (kind === 'ability') L.push([RE_DOBLAR_PERM, 'si'], [RE_DOBLAR_JUGADOR, 'si']);   // contadores de jugador: mesa-estado.js
-  if (kind === 'ability' && lealtad) L.push([RE_MANA_LEALTAD, 'si']);
-  if (kind === 'ability') L.push([RE_EQUIPAR, 'si']);
-  L.push([RE_IMPRONTA, 'si'], [RE_DEVOLVER_IMPRONTA, 'si'], [RE_ADIVINAR, 'si'], [RE_BUSCAR_ARRIBA, 'si'],
-    [RE_BUSCAR_VARIAS, 'si'], [RE_BUSCAR, 'si'], [RE_CONTADORES, 'si']);
-  return L;
-}
-/** Parte un efecto en oraciones, sin el texto recordatorio. */
-const oracionesDe = efecto => String(efecto || '').replace(/\([^)]*\)/g, ' ').split(/(?<=\.)\s+/).map(s => s.trim()).filter(Boolean);
-/**
- * Lo que el motor NO sabe hacer de un efecto que se resuelve (disparo, habilidad o hechizo).
- * Devuelve { faltan: [oraciones], parcial: bool }. faltan vacío = lo hace todo.
- */
-function queNoEntiende(efecto, { kind = 'trigger', lealtad = false } = {}) {
-  let resto = String(efecto || '').replace(/\([^)]*\)/g, ' ');
-  if (kind !== 'spell') {
-    const a = analyseEffect(resto);
-    if (a.copy || a.copyAbil) return { faltan: [], parcial: false };   // copias: las maneja la pila (CR 707.10)
-  }
-  let parcial = false;
-  if (typeof RE_MIRAR_TODOS !== 'undefined') { resto = resto.replace(/[ \t]+/g, ' '); for (const re of RE_MIRAR_TODOS) resto = resto.replace(re, ' '); }   // mirar.js
-  if (typeof RE_UGIN_MAS !== 'undefined' && RE_UGIN_MAS.test(resto.trim())) resto = ' ';   // +1 de Ugin (cascada.js)
-  if (typeof RE_EXILIA_RIVAL !== 'undefined') resto = resto.replace(RE_EXILIA_RIVAL, ' ');   // los dos Ulamog (cascada.js)
-  if (typeof RE_DESDE_CEMENTERIO !== 'undefined') resto = resto.replace(/you may exile this card from your graveyard\. when you do, /i, ' ').replace(/return this card from your graveyard to your hand\.?/i, ' ');   // cementerio.js
-  if (kind !== 'spell') for (const [re, nivel] of reglasEspeciales(kind, lealtad)) {
-    const m = resto.match(re);
-    if (!m) continue;
-    resto = resto.replace(m[0], ' ');
-    if (nivel === 'parcial') parcial = true;
-  }
-  resto = resto.replace(RE_GASTO, ' ').replace(RE_ACTIVAR_SI, ' ');
-  const faltan = oracionesDe(resto).filter(s => !RE_NO_ES_INSTRUCCION.some(re => re.test(s)) && !esResto(s) && !parseEffects(s).length && !leerOracion(s));
-  return { faltan, parcial };
-}
-
 /* ---------- momentos: ¿el motor detecta cuándo se dispara? ---------- */
 /** { ok, parcial, motivo } para la condición de un disparo («Whenever you cast…»). */
 function momentoDe(cond) {
@@ -82,26 +36,12 @@ const CLAVE_SI = ['ward', 'evoke', 'devoid', 'flying', 'reach', 'menace', 'haste
 const CLAVE_AVISA = ['hexproof', 'shroud', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
 const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];
-/* PALABRAS_CLAVE y esLineaClave viven en caracteristicas.js (se cargan antes). */
-const RE_LINEA_CLAVE = { test: esLineaClave };
-/** Estáticas que el motor sí aplica (rebajas, entrar girada, elegir tipo, disparos extra, mano sin máximo). */
-function estaticaConocida(par) {
-  const t = par.trim();
-  if (RE_REBAJA.test(t) && !/\b(opponents?|that|this)\b/i.test((t.match(RE_REBAJA) || [])[1] || '')) return true;
-  if (RE_REBAJA_CEMENTERIO.test(t) || RE_ENTRA_GIRADA.test(t) || RE_ELEGIR_TIPO.test(t)) return true;
-  if (/triggers? an additional time/i.test(t) || /^you have no maximum hand size/i.test(t)) return true;
-  if (typeof RE_ATACA_SIEMPRE !== 'undefined' && RE_ATACA_SIEMPRE.test(t)) return true;   // combate.js (CR 508.1d)
-  if (esEstaticaDeCapas(t)) return true;   // con el aniquilador X de Ulamog: combate.js lo dispara
-  if (RE_NO_SE_ENDEREZA.test(t)) return true;
-  if (typeof RE_ENTRA_POR_KICKER !== 'undefined' && RE_ENTRA_POR_KICKER.test(t)) return true;   // multikicker (lanzar.js)
-  if (typeof RE_ENTRA_CON_CONTADORES !== 'undefined' && RE_ENTRA_CON_CONTADORES.test(t)) return true;   // Tendo Ice Bridge (lanzar.js)
-  if (typeof RE_ENTRA_MAYOR_EXILIO !== 'undefined' && RE_ENTRA_MAYOR_EXILIO.test(t)) return true;   // Ulamog, the Defiler (cascada.js)
-  if (/^[\w ,'-]+? enters tapped\.?$/i.test(t)) return true;   // «Timeless Lotus enters tapped.» (entraGirada, dinamicas.js)
-  if (/^(?:this \w+|[\w ,'-]+?) can't be blocked(?: except by \w+ or more creatures)?\.?$/i.test(t)) return true;   // Pathrazer (actBlock, motor-reglas.js)
-  if (typeof RE_REVELAR_INICIAL !== 'undefined' && RE_REVELAR_INICIAL.test(t) && RE_MIRAR_TODOS.some(re => re.test(t))) return true;   // mano inicial (mirar.js)   // características vivas (caracteristicas.js); aniquilador espera al combate
-  return false;
-}
 const nombreClave = k => { const m = k.trim().match(PALABRAS_CLAVE); return m ? m[0].toLowerCase().replace(/ from$/, '') : /^enchant\b/i.test(k) ? 'enchant' : k.toLowerCase(); };
+
+/** Entiende una parte o nada. */
+const estadoParcial = ef => (ef.faltan.length < ef.total ? 'parcial' : 'no');
+/** Junta los planes de una habilidad con modos. */
+const juntar = planes => ({ faltan: planes.flatMap(x => x.faltan), total: planes.reduce((n, x) => n + x.total, 0) });
 
 /* ---------- la carta completa ---------- */
 const COBERTURA = new Map();
@@ -115,25 +55,22 @@ function coberturaCarta(card) {
   const out = [];
   const habs = habilidadesActivadas(card);
   const esHechizo = /\b(instant|sorcery)\b/i.test(card.tl || '');
-  const pars = paragraphs(card);
+  const pars = fichaDe(card).parrafos;
   for (let i = 0; i < pars.length; i++) {
     const par = pars[i];
     if (/^[•●▪]/.test(par) && out.length && out[out.length - 1].modos) continue;   // viñeta de una habilidad con modos
-    const sinNombre = par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, '');
-    const cl = /^(whenever|when|at the beginning of)\b/i.test(sinNombre) ? splitClause(par) : null;
+    const sinNombre = par.replace(RE_PALABRA_HABILIDAD, '');
+    const cl = RE_EMPIEZA_DISPARO.test(sinNombre) ? splitClause(par) : null;
     if (cl) {
       const mo = momentoDe(cl.cond);
-      const ck = typeof condicionKicker === 'function' && /^when you cast this spell$/i.test(cl.cond.trim()) ? condicionKicker(cl.effect) : null;   // lanzar.js
-      const ef = queNoEntiende(ck ? ck.resto : cl.effect);
-      let estado;
-      if (!mo.ok) estado = 'no';
-      else if (ef.faltan.length) estado = ef.faltan.length < oracionesDe(cl.effect).length ? 'parcial' : 'no';
-      else estado = mo.parcial || ef.parcial ? 'parcial' : 'si';
-      const motivo = !mo.ok ? mo.motivo : ef.faltan.length ? `No sabe hacer: «${ef.faltan.join(' ')}»` : mo.motivo || '';
+      const ck = /^when you cast this spell$/i.test(cl.cond.trim()) ? condicionKicker(cl.effect) : null;   // lanzar.js
+      const ef = leerEfecto(ck ? ck.resto : cl.effect);
+      const estado = !mo.ok ? 'no' : ef.faltan.length ? estadoParcial(ef) : 'si';
+      const motivo = !mo.ok ? mo.motivo : ef.faltan.length ? `No sabe hacer: «${ef.faltan.join(' ')}»` : '';
       out.push({ tipo: 'disparo', texto: par, estado, motivo, enCampo: !/^when you cast this spell/i.test(cl.cond), momentoNo: !mo.ok });
       continue;
     }
-    const h = habs.find(x => par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, '') === x.texto || par.endsWith(x.texto));
+    const h = habs.find(x => sinNombre === x.texto || par.endsWith(x.texto));
     if (h) {
       const sinCobrar = partesDeCoste({ name: card.n, card }, h).filter(c => c.clase === 'otro').map(c => `«${c.texto}»`).join(' y ');   // costes.js
       const costeAMano = sinCobrar ? `El coste pide ${sinCobrar}: hazlo a mano` : '';
@@ -142,30 +79,25 @@ function coberturaCarta(card) {
         out.push({ tipo: 'activada', texto: par, estado: !ok ? 'no' : costeAMano ? 'parcial' : 'si', motivo: ok ? costeAMano : 'No sabe cuánto maná agrega: anótalo en la reserva' });
       } else {
         const efectos = h.modos ? h.modos : [h.efecto];
-        const r = efectos.map(e => queNoEntiende(e, { kind: 'ability', lealtad: h.tipo === 'loyalty' }));
-        const faltan = r.flatMap(x => x.faltan);
-        const todas = efectos.flatMap(oracionesDe).filter(s => !RE_NO_ES_INSTRUCCION.some(re => re.test(s))).length;
-        const estado = !faltan.length ? (costeAMano || r.some(x => x.parcial) ? 'parcial' : 'si') : faltan.length < todas ? 'parcial' : 'no';
-        out.push({ tipo: 'activada', texto: par, estado, motivo: faltan.length ? `No sabe hacer: «${faltan.join(' ')}»` : costeAMano || (r.some(x => x.parcial) ? 'Una parte se anota a mano' : ''), modos: !!h.modos });
+        const r = efectos.map(e => leerEfecto(e, { kind: 'ability', lealtad: h.tipo === 'loyalty' })), junto = juntar(r);
+        const estado = junto.faltan.length ? estadoParcial(junto) : costeAMano ? 'parcial' : 'si';
+        out.push({ tipo: 'activada', texto: par, estado, motivo: junto.faltan.length ? `No sabe hacer: «${junto.faltan.join(' ')}»` : costeAMano, modos: !!h.modos });
       }
       continue;
     }
-    const modal = esHechizo && typeof modosDeHechizo === 'function' && RE_MODOS_HECHIZO.test(par) ? modosDeHechizo(card) : null;   // lanzar.js
+    const modal = esHechizo && RE_MODOS_HECHIZO.test(par) ? modosDeHechizo(card) : null;   // lanzar.js
     if (modal) {   // «Choose three.» + viñetas: una sola habilidad, como las activadas con modos
-      const r = modal.opciones.map(e => queNoEntiende(e, { kind: 'spell' }));
-      const faltan = r.flatMap(x => x.faltan), todas = modal.opciones.flatMap(oracionesDe).length;
-      out.push({ tipo: 'hechizo', texto: par, estado: !faltan.length ? 'si' : faltan.length < todas ? 'parcial' : 'no', motivo: faltan.length ? `No sabe hacer: «${faltan.join(' ')}»` : '', modos: true });
+      const ef = juntar(modal.opciones.map(e => leerEfecto(e, { kind: 'spell' })));
+      out.push({ tipo: 'hechizo', texto: par, estado: ef.faltan.length ? estadoParcial(ef) : 'si', motivo: ef.faltan.length ? `No sabe hacer: «${ef.faltan.join(' ')}»` : '', modos: true });
       continue;
     }
-    if (esHechizo && !RE_LINEA_CLAVE.test(par)) {
-      const ef = queNoEntiende(par, { kind: 'spell' });
-      const total = oracionesDe(par).length;
-      out.push({ tipo: 'hechizo', texto: par, estado: !ef.faltan.length ? 'si' : ef.faltan.length < total ? 'parcial' : 'no', motivo: ef.faltan.length ? `No sabe hacer: «${ef.faltan.join(' ')}»` : '' });
+    if (esHechizo && !esLineaClave(par) && !lineaConocida(card, par)) {
+      const ef = fichaDe(card).dosMitades ? { faltan: [par], total: 1 } : leerEfecto(par, { kind: 'spell' });
+      out.push({ tipo: 'hechizo', texto: par, estado: ef.faltan.length ? estadoParcial(ef) : 'si', motivo: ef.faltan.length ? `No sabe hacer: «${ef.faltan.join(' ')}»` : '' });
       continue;
     }
     if (esLineaClave(par)) {
-      const piezas = /^enchant\b/i.test(par) ? [par.replace(/\.$/, '')] : par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/);
-      for (const k of piezas) {
+      for (const k of piezasClave(par)) {
         const nk = nombreClave(k);
         const estado = CLAVE_SI.includes(nk) || /cycling$/.test(nk) || (nk === 'protection' && proteccionConocida(k)) ? 'si' :   // ciclo: lanzar.js (paso 11); protección: caracteristicas.js (paso 16)
            CLAVE_AVISA.includes(nk) ? 'parcial' : 'no';
@@ -173,7 +105,7 @@ function coberturaCarta(card) {
       }
       continue;
     }
-    const ok = estaticaConocida(par);
+    const ok = lineaConocida(card, par);   // ficha.js
     out.push({ tipo: 'estática', texto: par, estado: ok ? 'si' : 'no', motivo: ok ? '' : 'No la aplica solo: tenla en cuenta', enCampo: !/^this spell\b/i.test(par) });
   }
   COBERTURA.set(card.n, out);
@@ -203,16 +135,7 @@ function avisoAlEntrar(q) {
 }
 /** Al resolverse: un aviso con lo que el motor no sabe hacer de este objeto. [] si lo hace todo. */
 function avisoNoEntiende(o) {
-  if (!o) return [];
-  let ef, kind;
-  if (o.kind === 'trigger' || o.kind === 'ability') { ef = o.effect || ''; kind = o.kind; }
-  else if (o.kind === 'spell' && o.card && /\b(instant|sorcery)\b/i.test(o.card.tl || '')) {
-    const modos = typeof textoDeModos === 'function' ? textoDeModos(o) : null;   // solo los modos elegidos (lanzar.js)
-    ef = modos != null ? modos.replace(/\n/g, ' ') : paragraphs(o.card).filter(p => !/^(whenever|when|at the beginning of)\b/i.test(p) && !RE_LINEA_CLAVE.test(p)).join(' ');
-    kind = 'spell';
-  } else return [];
-  if (typeof cumpleSiIntermedio === 'function' && cumpleSiIntermedio(o.ctrl, ef) === false) return [];   // no hace nada (CR 603.4)
-  const { faltan } = queNoEntiende(ef, { kind, lealtad: !!o.lealtad });
+  const { faltan } = planDe(o);
   if (!faltan.length) return [];
   return [F('warn', `Playmat no sabe hacer esto solo: «${faltan.join(' ').replace(/\.$/, '')}». Hazlo a mano en la mesa`, '608.2',
     'Al resolverse se siguen sus instrucciones en orden. Lo que Playmat no entiende queda para ti; si algo no calza, usa Deshacer.')];
