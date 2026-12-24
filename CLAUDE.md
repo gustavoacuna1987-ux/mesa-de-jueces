@@ -14,6 +14,9 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
   tras lanzar Fleshraker) debe dar 45 con el orden por defecto, 35 órdenes y 135 como mejor; con 4 de maná, 84 y 570
   (corregido el 05-12-2026: antes suponía pagar los tres Ulalek sin cobrar el maná).
 - Las cartas citan la regla (CR) cuando algo no se puede.
+- Todo coste se calcula, se revisa y se cobra en `web/js/costes.js`, en ningún otro archivo. Una clase de coste nueva es una
+  entrada en `CLASES_COSTE`. Las etapas que siguen están en PLAN.md, «Ordenar el motor».
+- Al reordenar el motor, comparar el viejo con el nuevo carta por carta antes de publicar (`mazos/comparar.js`, local).
 
 ## Publicación
 - Todo lo que entra a `main` sale en minutos a https://gustavoacuna1987-ux.github.io/mesa-de-jueces/

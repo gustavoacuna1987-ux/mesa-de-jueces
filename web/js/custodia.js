@@ -60,12 +60,17 @@ function pagarCustodia(d) {
     else { decisionPendiente({ ctrl: p, name: d.fuente }, { tipo: 'sacrificar', p, n, fuente: d.fuente, motivo: 'custodia' }); e.findings.push(F('warn', `${pname(p)} elige ${n} permanentes para sacrificar`, '701.21a')); }
     return e;
   }
+  const sinVida = (m = c.match(/^pay (\d+) life$/i)) ? faltaVida(p, +m[1]) : null;
+  if (sinVida) {
+    const e = quitarDeLaPila(d.stackId);
+    if (e) { e.findings.unshift({ ...sinVida, lvl: 'warn' }); e.lvl = worst(e.findings); }
+    return e;
+  }
   const e = push(`${d.nombre}: ${pname(p)} paga la custodia (${costeCustodiaES(c)})`, 'ok', [F('ok', 'Pagó: no se contrarresta', '702.21a')]);
-  if ((m = c.match(/^pay (\d+) life$/i))) {
-    S.life[p] = (S.life[p] || 0) - +m[1];
-    e.findings.push(F('ok', `${pname(p)} paga ${m[1]} vidas → ${S.life[p]}`, '119.4', 'Solo se puede pagar vida si tienes al menos esa cantidad (CR 119.4).'));
+  if (m) {
+    pagarVida(p, +m[1], e.findings);   // costes.js
   } else if (/^(\{[^}]+\})+$/.test(c)) {
-    if (typeof pagarYAnotar === 'function') pagarYAnotar(p, c, 0, e, null, 'habilidad');   // partida.js
+    pagarMana(p, c, e, null, 'habilidad');   // costes.js
   } else e.findings.push(F('note', 'Cóbralo en la mesa: Playmat no lleva ese coste', '702.21a'));
   e.lvl = worst(e.findings);
   return e;

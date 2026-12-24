@@ -806,7 +806,7 @@ function abrirSacrificioCoste(p, id, h) {
     if (!q || !sac) return cerrarHoja();
     const elegidos = MESA.sacrificio && MESA.sacrificio.id === id ? MESA.sacrificio.lista : (MESA.sacrificio = { id, lista: [] }).lista;
     const activar = ids => { MESA.sacrificio = null; return activarHabilidad(p, id, { ...h, sacrificados: ids }); };
-    const ops = candidatosSacrificio(p, sac).map((x, i) => sac.n === 1
+    const ops = candidatosSacrificio(p, sac, q).map((x, i) => sac.n === 1
       ? { id: 'sc' + x.id, grupo: i === 0 ? 'Es parte del coste' : '', titulo: `Sacrificar ${esc(x.name)}${x === q ? ' <span class="muted">(esta misma)</span>' : ''}`, v: probar(() => activarHabilidad(p, id, { ...h, sacrificados: [x.id] })), fn: () => activar([x.id]) }
       : { id: 'sc' + x.id, grupo: i === 0 ? `Elige ${sac.n}` : '', titulo: `${elegidos.includes(x.id) ? '✓ ' : ''}${esc(x.name)}`, cerrar: false, fn: () => { const k = elegidos.indexOf(x.id); if (k >= 0) elegidos.splice(k, 1); else if (elegidos.length < sac.n) elegidos.push(x.id); return null; } });
     if (sac.n > 1 && elegidos.length === sac.n) ops.unshift({ id: 'scOk', titulo: 'Sacrificar y activar', pri: true, fn: () => activar(elegidos.slice()) });
@@ -819,12 +819,12 @@ function abrirActivarCementerio(p, nombre, k = 0) {
   const card = cardByName(nombre), h = habilidadesDeCementerio(card)[k];
   if (!h) return;
   abrirHoja(`${esc(nombre)}: desde el cementerio`, cuerpo => {
-    const sac = costeSacrificio(h.coste);
+    const sac = sacrificioDe({ name: card.n, card }, h);
     const ops = [];
     if (!sac) ops.push({ id: 'acSin', grupo: 'Activar', titulo: `Activar: ${esc(h.texto)}`.replace(/(\{[^}]+\})+/g, m => manaHTML(m)), pri: true, v: probar(() => activarDesdeCementerio(p, nombre, k)), fn: () => activarDesdeCementerio(p, nombre, k) });
-    else (S.bf[p] || []).filter(q => sac.tipo === 'permanent' || tipoVivo(q, sac.tipo)).forEach((q, i) => ops.push({ id: 'ac' + q.id, grupo: i === 0 ? `Pagas ${manaDelCoste(h.coste)} y sacrificas ${sac.n === 1 ? 'una' : sac.n} ${TIPO_SAC_ES[sac.tipo] || sac.tipo}: ¿cuál?` : '',
+    else candidatosSacrificio(p, sac).forEach((q, i) => ops.push({ id: 'ac' + q.id, grupo: i === 0 ? `Pagas ${manaDelCoste(h.coste)} y sacrificas ${sac.n === 1 ? 'una' : sac.n} ${tipoSacES(sac)}: ¿cuál?` : '',
       titulo: `Sacrificar ${esc(q.name)}${q.tapped ? ' <span class="muted">(girada)</span>' : ''}`, pri: i === 0, v: probar(() => activarDesdeCementerio(p, nombre, k, [q.id])), fn: () => activarDesdeCementerio(p, nombre, k, [q.id]) }));
-    if (!ops.length) ops.push({ id: 'acNo', grupo: 'No se puede', titulo: `No tienes ${TIPO_SAC_ES[sac.tipo] || sac.tipo} para sacrificar`, sub: 'Sin pagar todo el coste no se puede activar (CR 602.2b)', fn: () => {} });
+    if (!ops.length) ops.push({ id: 'acNo', grupo: 'No se puede', titulo: `No tienes ${tipoSacES(sac)} para sacrificar`, sub: 'Sin pagar todo el coste no se puede activar (CR 602.2b)', fn: () => {} });
     pintarConOpciones(cuerpo, card, nombre, ops, { arriba: `<p class="chica" style="margin:0 0 10px">«${esc(h.texto)}». Funciona solo desde el cementerio porque saca la carta de ahí ${reglaHTML('113.6m')}. Gira antes las tierras que uses para el maná.</p>` });
   }, { nueva: true });
 }
@@ -1039,8 +1039,8 @@ function abrirCartaMano(p, i) {
         fn: () => lanzarDesdeMano(p, n, { kicker: kk }) }));
       const mk = costeMultikicker(c);   // multikicker (lanzar.js, CR 702.33c): cuántas veces
       if (mk) {
-        const alcanza = vecesMultikickerPosibles(p, c, c.mc || ''), hasta = Math.min(8, Math.max(3, alcanza));
-        const costeMk = k => { const total = (c.mc && c.mc !== '{0}' ? c.mc : '') + mk.repeat(k), r = rebajaAplicable(p, c, 0, null, total).efectiva; return r ? costeRebajado(total, r) : total; };
+        const alcanza = vecesMultikickerPosibles(p, c), hasta = Math.min(8, Math.max(3, alcanza));
+        const costeMk = k => costeDeLanzar(p, c, { multikicker: k }).coste;
         const sinPagar = ops.find(o => o.id === 'lanzar');
         if (sinPagar) { sinPagar.titulo = 'Lanzar sin pagar el multikicker' + quien; if (alcanza) sinPagar.pri = false; }
         for (let k = 1; k <= hasta; k++) ops.push({ id: 'mk' + k, grupo: k === 1 ? 'Multikicker (coste adicional: eliges cuántas veces)' : '',
@@ -1079,7 +1079,7 @@ function abrirMando(p) {
   const n = S.commander[p], c = cardByName(n);
   abrirHoja(`${esc(n)} · zona de mando`, cuerpo => {
     pintarConOpciones(cuerpo, c, n, [
-      { id: 'cmd', titulo: `Lanzar desde la zona de mando${S.cmdCast[p] ? ` (+{${S.cmdCast[p] * 2}} de impuesto)` : ''}`, v: probar(() => actCastCommander(p)), pri: true, sub: c ? esc(textoRebaja(p, c, (c.mc || '') + (S.cmdCast[p] ? `{${S.cmdCast[p] * 2}}` : ''))).replace(/(\{[^}]+\})+/g, m => manaHTML(m)) : '', fn: () => lanzarComandante(p) },
+      { id: 'cmd', titulo: `Lanzar desde la zona de mando${S.cmdCast[p] ? ` (+{${S.cmdCast[p] * 2}} de impuesto)` : ''}`, v: probar(() => actCastCommander(p)), pri: true, sub: c ? esc(textoRebaja(p, c, { impuesto: S.cmdCast[p] * 2 })).replace(/(\{[^}]+\})+/g, m => manaHTML(m)) : '', fn: () => lanzarComandante(p) },
       { id: 'cero', grupo: 'Ajustes', titulo: 'Reiniciar el impuesto de comandante', sub: `Lanzado ${S.cmdCast[p]} vez/veces desde la zona de mando (CR 903.8)`, fn: () => { S.cmdCast[p] = 0; } },
     ]);
   }, { nueva: true });
@@ -1147,9 +1147,9 @@ function abrirPermanente(ids) {
         }
         return;
       }
-      const sac = sacrificioDe(q1, h), seSacrifica = sac && sac.propio ? 'Se sacrifica al activarla (CR 602.2b)' : '';
-      if (sac && !sac.propio && !sac.raro) {   // «Sacrifice an artifact»: se elige en otra hoja
-        const cands = candidatosSacrificio(p, sac);
+      const sac = sacrificioDe(q1, h), alActivar = esc(avisoAlActivar(q1, h));   // costes.js
+      if (sac && !sac.propio) {   // «Sacrifice an artifact»: se elige en otra hoja
+        const cands = candidatosSacrificio(p, sac, q1);
         ops.push({ id: `h${k}sac`, grupo: k === 0 ? 'Habilidades' : '', titulo: `Activar: ${esc(h.texto)}`, sub: 'Eliges qué sacrificar', cerrar: false,
           v: probar(() => activarHabilidad(p, libreDe().id, { ...h, sacrificados: cands.slice(0, sac.n).map(x => x.id) })), fn: () => abrirSacrificioCoste(p, libreDe().id, h) });
         return;
@@ -1164,7 +1164,7 @@ function abrirPermanente(ids) {
       const subCond = cond ? `Solo para ${esc(condicionLarga({ cond, tipo: libreDe().tipo }))} (CR 106.6)` : '';
       if (opsMana.length > 1) {
         // lo que cuesta o duele vale para todos los colores: va en cada opción, no solo en la primera
-        const avisos = [seSacrifica, ...consecuenciasDeMana(p, h).map(t => esc(t).replace(/(?:\{[^}]+\})+/g, x => manaHTML(x))), subCond].filter(Boolean).join(' · ');
+        const avisos = [alActivar, ...consecuenciasDeMana(p, h, 1, q1).map(t => esc(t).replace(/(?:\{[^}]+\})+/g, x => manaHTML(x))), subCond].filter(Boolean).join(' · ');
         const queda = h.efecto.replace(/\s*[^.]*deals \d+ damage to you\.?/i, '');   // Opal Palace dice algo más: la primera opción conserva el texto
         const texto = !avisos || (!subCond && /\.\s+\S/.test(queda)) ? esc(h.texto) : '';
         opsMana.forEach((m, j) => ops.push({ id: `h${k}m${j}`, grupo: j === 0 ? grupo : '', titulo: `Maná: agregar ${manaHTML('{' + m.split('').join('}{') + '}')}`,
@@ -1178,12 +1178,12 @@ function abrirPermanente(ids) {
         v, fn: () => activarHabilidad(p, libreDe().id, h),
         sub: conImp ? `Con ${esc(libreDe().imprint)} exiliada agrega ${manaHTML('{' + conImp.split('').join('}{') + '}')} (CR 607.2a)` :
           h.tipo === 'mana' && RE_MANA_IMPRONTA.test(h.efecto) ? `Sin carta exiliada agrega ${manaHTML('{C}')}. Solo exilia una al entrar (CR 607.2a)` :
-          h.tipo === 'mana' && manaPorContadores(libreDe(), h.efecto) != null ? (manaPorContadores(libreDe(), h.efecto) ? `Agrega ${manaHTML('{' + manaPorContadores(libreDe(), h.efecto).split('').join('}{') + '}')}: uno por cada contador` : 'Sin contadores: no agrega nada') : subLealtad || [seSacrifica, subCond || (h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '')].filter(Boolean).join(' · ') });
-      if (h.tipo === 'mana' && seSacrifica && !h.gira && vivos.length > 1 && manaQueAgrega(h.efecto) && !manaDelCoste(h.coste))
+          h.tipo === 'mana' && manaPorContadores(libreDe(), h.efecto) != null ? (manaPorContadores(libreDe(), h.efecto) ? `Agrega ${manaHTML('{' + manaPorContadores(libreDe(), h.efecto).split('').join('}{') + '}')}: uno por cada contador` : 'Sin contadores: no agrega nada') : subLealtad || [alActivar, subCond || (h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '')].filter(Boolean).join(' · ') });
+      if (h.tipo === 'mana' && sac && sac.propio && !h.gira && vivos.length > 1 && manaQueAgrega(h.efecto) && !manaDelCoste(h.coste))
         ops.push({ id: 'hS' + k, titulo: `Sacrificar las ${vivos.length} para maná`, sub: `Agrega ${manaQueAgrega(h.efecto).repeat(vivos.length)} a la reserva`, fn: () => vivos.forEach(x => activarHabilidad(p, x.id, h)) });
       const enderezados = vivos.filter(x => !x.tapped && !conMareo(x));
       if (h.tipo === 'mana' && h.gira && enderezados.length > 1 && (manaQueAgrega(h.efecto) || opsMana.length === 1 || RE_MANA_POR_CONTADOR.test(h.efecto.trim())) && !manaDelCoste(h.coste))
-        ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${enderezados.map(x => manaConImpronta(x, h.efecto) || manaQueAgrega(h.efecto) || manaPorContadores(x, h.efecto) || opsMana[0] || '').join('') || 'nada'} a la reserva${consecuenciasDeMana(p, h, enderezados.length).map(t => ' · ' + esc(t)).join('')}`,
+        ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${enderezados.map(x => manaConImpronta(x, h.efecto) || manaQueAgrega(h.efecto) || manaPorContadores(x, h.efecto) || opsMana[0] || '').join('') || 'nada'} a la reserva${consecuenciasDeMana(p, h, enderezados.length, q1).map(t => ' · ' + esc(t)).join('')}`,
           fn: () => enderezados.forEach(x => activarHabilidad(p, x.id, h)) });
     });
     if (leyendasRepetidas() && leyendasRepetidas().qs.includes(q1)) ops.unshift({ id: 'leyenda', titulo: 'Regla de leyendas: elegir con cuál te quedas', pri: true, cerrar: false, fn: () => abrirLeyenda() });

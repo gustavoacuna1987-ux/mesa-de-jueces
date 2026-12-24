@@ -118,102 +118,6 @@ function manaConImpronta(q, efecto) {
   return m[1].replace(/\{(\d+)\}/g, (_, n) => 'C'.repeat(+n)).replace(/[{}]/g, '');
 }
 
-/* ---------- rebajas de coste (CR 601.2f) ---------- */
-const RE_REBAJA = /^(.*?)\bspells? (you cast )?(each turn )?(of the chosen type )?(with mana value (\d+) or greater )?costs? \{(\d+)\} less to cast\.?$/i;
-const RE_REBAJA_CEMENTERIO = /^this spell costs \{1\} less to cast for each card type among cards in your graveyard\.?$/i;
-const TIPOS_DE_CARTA = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
-/** Clave del turno en curso (para «each turn» y «this turn»). */
-const claveTurno = () => `${S.turn}|${S.active}`;
-/** Hechizos que p lanzó en este turno (nombres), según lo anotado al lanzar. */
-const lanzadosEsteTurno = p => (S.lanzados || []).filter(x => x.k === claveTurno() && x.p === p).map(x => x.n);
-/** Tipos de carta distintos entre las cartas del cementerio de p (Emrakul, the Promised End). */
-function tiposEnCementerio(p) {
-  const t = new Set();
-  for (const n of S.gy[p] || []) {
-    const tl = norm(fullTypes(cardByName(n) || { tl: '' })).replace('tribal', 'kindred');
-    for (const k of TIPOS_DE_CARTA) if (tl.includes(k)) t.add(k);
-  }
-  return [...t];
-}
-
-/** Qué rebaja el coste de esta carta para p: [{ fuente, n, texto }] (CR 601.2f). */
-function rebajasDeCoste(p, card) {
-  const out = [];
-  if (!card || isType(card, 'land')) return out;
-  const palabrasOk = f => f.split(/\s+/).filter(Boolean).every(w => descriptorMatches(card, w));
-  for (const q of [...S.bf.you, ...S.bf.opp]) {
-    if (!q.card) continue;
-    for (const par of paragraphs(q.card)) {
-      const m = par.trim().match(RE_REBAJA);
-      if (!m) continue;
-      let filtro = m[1].trim();
-      if (/\b(opponents?|that|this)\b/i.test(filtro)) continue;            // variantes que aún no se leen
-      if (m[2] && q.ctrl !== p) continue;                                   // «you cast»: solo los de su controlador
-      if (!m[2] && /\byou\b/i.test(filtro)) continue;
-      const primero = /^the first\b/i.test(filtro);
-      filtro = filtro.replace(/^the first\s+/i, '');
-      if (primero && !m[3]) continue;
-      if (!palabrasOk(filtro)) continue;
-      if (m[4] && (!q.tipo || !descriptorMatches(card, q.tipo))) continue;   // «of the chosen type»
-      if (m[6] && (card.cmc || 0) < +m[6]) continue;                       // «with mana value N or greater»
-      if (primero && lanzadosEsteTurno(p).some(n => { const c = cardByName(n); return c && filtro.split(/\s+/).every(w => descriptorMatches(c, w)); })) continue;
-      out.push({ fuente: q.name, n: +m[7], texto: par.trim() });
-    }
-  }
-  // la propia carta: «This spell costs {1} less to cast for each card type among cards in your graveyard»
-  if (paragraphs(card).some(t => RE_REBAJA_CEMENTERIO.test(t.trim()))) {
-    const tipos = tiposEnCementerio(p);
-    if (tipos.length) out.push({ fuente: `${card.n} (${tipos.length} tipo${tipos.length === 1 ? '' : 's'} en tu cementerio)`, n: tipos.length, texto: 'This spell costs {1} less…' });
-  }
-  // «The next spell you cast this turn costs {1} less…» (Mutated Cultist)
-  const sig = S.rebajaSig;
-  if (sig && sig.p === p && sig.k === claveTurno() && sig.n > 0) out.push({ fuente: sig.fuente, n: sig.n, texto: 'The next spell you cast this turn…' });
-  return out;
-}
-/** Al lanzar: anotar el hechizo del turno y gastar «el próximo hechizo cuesta menos». */
-function registrarLanzamiento(p, card) {
-  const k = claveTurno();
-  S.lanzados = (S.lanzados || []).filter(x => x.k === k);
-  S.lanzados.push({ k, p, n: card.n });
-  if (S.rebajaSig && S.rebajaSig.p === p) S.rebajaSig = null;
-}
-/** Parte genérica de un coste de maná ({3}{C} → 3). */
-const genericoDe = mc => (String(mc || '').match(/\{(\d+)\}/g) || []).reduce((s, t) => s + +t.slice(1, -1), 0);
-/** El coste con la parte genérica rebajada ({2}{C} − 2 → {C}). No baja de {0} (CR 601.2f). */
-function costeRebajado(mc, n) {
-  const simbolos = String(mc || '').match(/\{[^}]+\}/g) || [];
-  const gen = Math.max(0, genericoDe(mc) - n);
-  const resto = simbolos.filter(s => !/^\{\d+\}$/.test(s));
-  const out = (gen ? `{${gen}}` : '') + resto.join('');
-  return out || '{0}';
-}
-/** Total de la rebaja que de verdad se aplica (solo a la parte genérica, extra incluido). */
-function rebajaAplicable(p, card, extra = 0, fijadas = null, coste = card && card.mc) {
-  const rebajas = fijadas || rebajasDeCoste(p, card);
-  const total = rebajas.reduce((s, r) => s + r.n, 0);
-  return { rebajas, total, efectiva: Math.min(total, genericoDe(coste) + extra) };
-}
-/** Anota las rebajas en la entrada del registro y devuelve el genérico extra ya rebajado (puede ser negativo). */
-function anotarRebajas(p, card, extra, e, coste = card.mc) {
-  if (!e || e.lvl === 'err') return extra;
-  const enPila = e.spellId && S.stack.find(o => o.id === e.spellId);
-  const { rebajas, total, efectiva } = rebajaAplicable(p, card, extra, enPila && enPila.rebajas, coste);
-  if (!rebajas.length) return extra;
-  const quien = rebajas.map(r => `${r.fuente} (−{${r.n}})`).join(', ');
-  const gen = genericoDe(coste), deLaCarta = Math.min(efectiva, gen), deExtra = extra - (efectiva - deLaCarta);
-  const paga = costeRebajado(coste, deLaCarta) + (deExtra > 0 ? ` + {${deExtra}}` : '');
-  e.findings.push(F('ok', `Cuesta {${total}} menos por ${quien}: pagas ${paga} en vez de ${coste}${extra ? ` + {${extra}}` : ''}`, '601.2f',
-    'La rebaja se aplica al calcular el coste total, antes de pagar. Solo baja la parte genérica (el número): nunca los símbolos de color ni {C}.'));
-  if (efectiva < total) e.findings.push(F('note', `La rebaja sobra en {${total - efectiva}}: el coste no puede bajar de {0} ni tocar los símbolos de color`, '601.2f'));
-  return extra - efectiva;
-}
-/** Texto corto para la opción «Lanzar»: «Cuesta {C} (Ugin, the Ineffable −{2})». */
-function textoRebaja(p, card, coste = card.mc) {
-  const { rebajas, efectiva } = rebajaAplicable(p, card, 0, null, coste);
-  if (!rebajas.length || !efectiva) return '';
-  return `Cuesta ${costeRebajado(coste, efectiva)} en vez de ${coste}: ${rebajas.map(r => `${r.fuente} −{${r.n}}`).join(', ')} (CR 601.2f)`;
-}
-
 /* ---------- al entrar: girada y «as this enters, choose a creature type» (CR 614.1c, 614.12) ---------- */
 const RE_ENTRA_GIRADA = /^this \w+ enters tapped\.?$/i;
 const RE_NO_SE_ENDEREZA = /^this \w+ doesn't untap during (?:your|its controller's) untap step\.?$/i;
@@ -647,37 +551,6 @@ function agregarManaCondicionado(p, q, h, mana, e) {
   return true;
 }
 
-/** Cuenta símbolos de un texto de reserva. */
-const contarSimbolos = s => { const m = {}; for (const ch of String(s || '').toUpperCase()) if (/[WUBRGC]/.test(ch)) m[ch] = (m[ch] || 0) + 1; return m; };
-/**
- * Paga usando primero el maná con condición que sirve y después la reserva normal.
- * Devuelve { ok, resto, usados: [{ fuente, m }], noSirven: [r], conTodo } sin cambiar nada si !ok.
- */
-function pagarConCondiciones(p, mc, extra, card, uso = 'hechizo') {
-  const R = (S.poolR && S.poolR[p]) || [];
-  const sirven = R.filter(r => manaSirve(r, card, uso) !== false), noSirven = R.filter(r => manaSirve(r, card, uso) === false);
-  const N = S.pool[p] || '';
-  const total = sirven.map(r => r.m).join('') + N;
-  const resto = pagarConReserva(total, mc, extra, preferenciasDePago(p, card, uso, (sirven.map(r => r.m).join('').match(/C/g) || []).length));
-  if (resto == null) {
-    const conTodo = noSirven.length > 0 && pagarConReserva(R.map(r => r.m).join('') + N, mc, extra) != null;
-    return { ok: false, noSirven, conTodo };
-  }
-  const usado = contarSimbolos(total), quedan = contarSimbolos(resto);
-  for (const k of Object.keys(usado)) usado[k] -= quedan[k] || 0;
-  const usados = [];
-  for (const r of sirven) {
-    let nuevo = '', gasto = '';
-    for (const ch of r.m) { if (usado[ch] > 0) { usado[ch]--; gasto += ch; } else nuevo += ch; }
-    if (gasto) usados.push({ fuente: r.fuente, m: gasto, r });
-    r.m = nuevo;
-  }
-  const normal = contarSimbolos(N);
-  for (const k of Object.keys(usado)) normal[k] = (normal[k] || 0) - usado[k];
-  S.pool[p] = reservaEnTexto(normal);
-  S.poolR[p] = R.filter(r => r.m);
-  return { ok: true, resto: S.pool[p], usados, noSirven };
-}
 /** Texto de la reserva con lo condicionado: «C + CC (solo Eldrazi incoloros)». */
 function reservaCompleta(p) {
   const partes = [];
@@ -780,35 +653,6 @@ function contadoresIniciales(q) {
   if (l == null) return [];
   fijarContador(q, LEALTAD, l);
   return [F('ok', `${q.name} entra con ${l} contadores de lealtad`, '306.5b', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después.')];
-}
-/** Coste de lealtad de una habilidad: +2 → 2, 0 → 0, −11 → −11; null si es X o no es de lealtad. */
-function costeLealtad(h) {
-  if (!h || h.tipo !== 'loyalty') return null;
-  const m = String(h.coste).trim().match(/^([+−\-]?)(\d+)$/);
-  if (!m) return null;
-  return (m[1] === '−' || m[1] === '-' ? -1 : 1) * +m[2];
-}
-/** −N exige tener al menos N contadores de lealtad (CR 606.6). */
-function faltaLealtad(q, h) {
-  const n = costeLealtad(h), l = lealtadDe(q);
-  if (n == null || n >= 0 || l == null || l >= -n) return null;
-  return F('err', `${q.name} tiene ${l} de lealtad: no alcanza para ${h.coste}`, '606.6', 'Una habilidad con coste de lealtad negativo solo se activa si el permanente tiene al menos esa cantidad de contadores.');
-}
-/** Paga el coste de lealtad al activar (CR 606.4). Si queda en 0, va al cementerio (CR 704.5i). */
-function pagarLealtad(q, h, e) {
-  const n = costeLealtad(h), l = lealtadDe(q);
-  if (n == null || l == null || !e || e.lvl === 'err') return;
-  const nueva = fijarContador(q, LEALTAD, l + n);
-  e.findings.push(F('ok', `Pagas ${h.coste}: lealtad de ${q.name} ${l} → ${nueva}`, '606.4', 'El coste se paga al activar: los contadores se ponen o se quitan antes de que la habilidad se resuelva.'));
-  if (/^add\b/i.test(h.efecto))
-    e.findings.push(F('warn', `Es una habilidad de lealtad, no de maná: usa la pila y con ella ya usaste la habilidad de lealtad de ${q.name} este turno`, '605.1a',
-      'Las habilidades de lealtad nunca son de maná. Si la usas, no puedes activar otra de este planeswalker hasta tu próximo turno (CR 606.3).'));
-  if (!nueva) {
-    e.findings.push(F('warn', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i', 'La habilidad ya está en la pila y se resuelve igual (CR 113.7a).'));
-    e.lvl = worst(e.findings);
-    S.bf[q.ctrl] = S.bf[q.ctrl].filter(x => x !== q);
-    if (!q.token) S.gy[q.ctrl].push(q.name);
-  }
 }
 /** Ajuste a mano desde la hoja de la carta (daño a un planeswalker, efectos que Playmat no lee). */
 function ajustarContador(id, tipo, d) {

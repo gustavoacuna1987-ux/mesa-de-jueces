@@ -503,3 +503,44 @@ Orden: primero Ugin's Labyrinth y Ugin, the Ineffable (los dos casos del dueño)
   - Shrine solo da {C}{C} con 7 tierras e Inventors' Fair solo busca con 3 artefactos (CR 602.5b); el disparo de
     Inventors' Fair revisa los 3 artefactos al dispararse y al resolverse (CR 603.4).
   - Corrupted Crossroads descuenta la vida que pide su coste. Código en `web/js/dinamicas.js`.
+
+## Ordenar el motor para que sea fácil de cambiar (aprobado el 24-12-2026, en curso)
+
+El dueño pidió que el motor sea eficiente, falle lo menos posible y que un cambio futuro (un baneo, una mecánica o un
+efecto nuevo) no sea difícil de hacer. Se comparó con Magic Arena: su motor solo sabe las reglas generales, propone lo
+que va a pasar en una «pizarra», las reglas de cada carta la corrigen y recién entonces se ejecuta. El texto de las
+cartas lo lee un solo traductor. Playmat creció al revés: cada arreglo quedó donde apareció el error (el texto se
+interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
+
+**Principios**
+1. Cada cosa se decide en un solo lugar. Lo que se muestra, lo que se revisa y lo que se cobra salen del mismo cálculo.
+2. Agregar algo es sumar una entrada a una tabla, no tocar el resto.
+3. Lo que Playmat no sabe hacer, lo dice. Nunca en silencio.
+4. Se ordena por etapas, sin rehacer desde cero. En cada una se compara el motor viejo con el nuevo, carta por carta:
+   toda diferencia es una corrección buscada o es un error.
+5. Mientras dure, no se agregan funciones nuevas.
+
+**Etapas** (cada una se publica y se puede usar)
+1. [x] **Costes** (`web/js/costes.js`): un solo cálculo del coste total (carta, kicker, evocar, impuesto, rebajas) y una tabla
+   con cada clase de coste: cómo se lee, qué falta para pagarla y cómo se paga.
+   Hecho el 24-12-2026. Comparado con el motor anterior en unas 6.100 jugadas con el mazo del dueño (ninguna cambia lo que
+   pasa en la mesa, salvo una tierra puesta como comandante, que no es legal) y unas 41.700 con las demás cartas. Corregido
+   de paso: World Breaker avisaba que no alcanzaba con maná de Eldrazi Temple; el impuesto de comandante subía aunque no se
+   lanzara; la custodia se podía pagar con vida que no se tiene; exiliarse, volver a la mano, {Q}, energía, «sacrifica otra» y el
+   maná pirexiano no se cobraban. Lo que aún no se sabe cobrar (descartar, girar otras cartas…) se avisa y baja el mapa.
+   Si el maná anotado no alcanza se avisa, no se prohíbe: la reserva la escribe la persona.
+2. [ ] **Ficha de cada carta**: el texto se lee una vez y todo el motor usa esa ficha, en vez de volver a leerlo.
+3. [ ] **Pizarra**: daño, vida, cambios de zona, contadores y entradas al campo pasan por un mismo camino, donde los efectos
+   de reemplazo y los disparos los pueden modificar.
+4. [ ] **Una prueba por carta del mazo**: una jugada con su resultado esperado, además del mapa de cobertura.
+5. [ ] **Datos al día**: una herramienta que baje cartas, legalidad y reglas vigentes, muestre qué cambió y corra las pruebas.
+   Hoy los datos salen de la versión v5 y no se pueden actualizar solos.
+
+**Qué habría que tocar ante cada cambio, al terminar**
+
+| Cambio | Dónde |
+|---|---|
+| Baneo, carta nueva o texto corregido | Solo los datos (etapa 5). La legalidad ya se lee de ahí |
+| Una clase de coste nueva | Una entrada en la tabla de `costes.js` |
+| Un efecto nuevo | Una entrada en el lector de texto (etapa 2) y su acción en la pizarra (etapa 3) |
+| Un formato nuevo | Una entrada en `FORMATS` |

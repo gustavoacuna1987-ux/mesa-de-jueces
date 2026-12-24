@@ -237,7 +237,7 @@ const ptCambiado = q => { const v = ptVivo(q); return !!v && v !== `${q.card && 
 /** Habilidades activadas de un permanente: las suyas (si no las perdió) y las que le dan otras cartas. */
 function habilidadesDePerm(q) {
   const C = caracteristicas(q);
-  const propias = C.anula ? [] : habilidadesActivadas(q.card).filter(h => !/\bthis card from your graveyard\b/i.test(h.efecto));   // esas funcionan solo desde el cementerio (CR 113.6m)
+  const propias = C.anula ? [] : habilidadesActivadas(q.card).filter(h => !/\bthis card from your (?:graveyard|hand)\b|\bdiscard this card\b/i.test(h.texto));   // esas funcionan solo desde el cementerio o la mano (CR 113.6)
   const dadas = C.concedidas.flatMap(t => habilidadesActivadas({ n: q.name, ot: t, tl: '' }).map(h => ({ ...h, dada: true })));
   return [...propias, ...dadas];
 }

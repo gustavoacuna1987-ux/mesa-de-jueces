@@ -141,52 +141,6 @@ function needsTarget(card) {
 /** Mareo de invocación: esta criatura no puede pagar costes con {T} (CR 302.6). */
 const conMareo = q => !!q && !!q.sick && tipoVivo(q, 'creature') && !tieneClave(q, 'haste');
 
-/* ---------- maná ---------- */
-function parseCost(mc) {
-  const req = { gen: 0, W: 0, U: 0, B: 0, R: 0, G: 0, C: 0, hybrid: [], x: 0 };
-  (mc || '').replace(/\{([^}]+)\}/g, (_, s) => {
-    if (s === 'X' || s === 'Y') { req.x++; return ''; }
-    if (/^\d+$/.test(s)) { req.gen += +s; return ''; }
-    if (/^[WUBRGC]$/.test(s)) { req[s]++; return ''; }
-    if (s.includes('/')) { req.hybrid.push(s.split('/')); return ''; }
-    return '';
-  });
-  return req;
-}
-function parsePool(str) {
-  const p = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
-  (str || '').toUpperCase().replace(/\{|\}/g, '').replace(/(\d+|[WUBRGC])/g, (_, s) => {
-    if (/^\d+$/.test(s)) p.C += +s; else p[s]++; return '';
-  });
-  return p;
-}
-const poolTotal = p => p.W + p.U + p.B + p.R + p.G + p.C;
-/**
- * Reparte los símbolos híbridos ({C/W}, {2/U}, {G/P}) probando todas las combinaciones: con CCCC y U, Ulalek
- * ({C/W}{C/U}{C/B}{C/R}{C/G}) se paga usando U en {C/U} (CR 107.4e). orden(colores, pool) dice cuál probar primero.
- * Devuelve { pool, gen } con lo que queda y el genérico por pagar, o null si no alcanza.
- */
-function repartirHibridos(hybrid, pool, gen, orden = cs => cs) {
-  if (!hybrid.length) return poolTotal(pool) >= gen ? { pool, gen } : null;
-  const [h, ...resto] = hybrid;
-  for (const o of orden(h.filter(x => /^[WUBRGC]$/.test(x)), pool)) {
-    if (!(pool[o] > 0)) continue;
-    const r = repartirHibridos(resto, { ...pool, [o]: pool[o] - 1 }, gen, orden);
-    if (r) return r;
-  }
-  const num = h.find(x => /^\d+$/.test(x));
-  if (num) { const r = repartirHibridos(resto, pool, gen + +num, orden); if (r) return r; }
-  return h.includes('P') ? repartirHibridos(resto, pool, gen, orden) : null;   // fireja: se paga con 2 vidas (CR 107.4f)
-}
-/** ¿Alcanza el maná declarado para pagar este coste? null = sin datos. */
-function canPay(mc, poolStr) {
-  if (!poolStr || !poolStr.trim()) return null;
-  const req = parseCost(mc), pool = parsePool(poolStr);
-  for (const c of 'WUBRG') { if (pool[c] < req[c]) return false; pool[c] -= req[c]; }
-  if (pool.C < req.C) return false; pool.C -= req.C;
-  return !!repartirHibridos(req.hybrid, pool, req.gen);
-}
-
 /* ---------- helpers de hallazgos ---------- */
 const F = (lvl, msg, rule, why) => ({ lvl, msg, rule, why });
 const worst = fs => fs.some(f => f.lvl === 'err') ? 'err' : fs.some(f => f.lvl === 'warn') ? 'warn' : fs.some(f => f.lvl === 'note') ? 'note' : 'ok';
@@ -230,7 +184,7 @@ function actLand(p, name) {
 function actCast(p, name, opts = {}) {
   const card = cardByName(name);
   const f = [];
-  let infoRebaja = null;
+  let total = null;   // costeDeLanzar()
   if (!card) f.push(F('warn', `"${name}" no está en la base de datos`, null, 'Revisa el nombre exacto en inglés; la búsqueda de cartas te ayuda.'));
   const fast = card ? isInstantSpeed(card) : opts.instant;
 
@@ -252,12 +206,9 @@ function actCast(p, name, opts = {}) {
     const evocar = opts.evocar && typeof costeEvocar === 'function' ? costeEvocar(card) : null;   // lanzar.js (CR 702.74a): coste alternativo
     if (opts.evocar && !evocar) f.push(F('err', `${card.n} no tiene evocar`, '702.74a'));
     if (opts.evocar && opts.gratis) f.push(F('err', 'No se puede usar evocar al lanzarla sin pagar su coste: son dos costes alternativos', '118.9a'));
-    const base = evocar || card.mc;
     if (evocar) f.push(F('ok', `Lanzas por evocar: pagas ${evocar} en vez de ${card.mc}`, '702.74a', 'Es un coste alternativo (CR 118.9): al entrar se sacrifica. Lo que dispara «cuando la lanzas» igual ocurre.'));
-    const entero = (base || '') + kicker.join('') + (mk ? mk.repeat(veces) : '');
-    infoRebaja = !opts.gratis && typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0, null, entero) : null;   // dinamicas.js
-    const rebaja = infoRebaja ? infoRebaja.efectiva : 0;   // rebaja el coste total, con los adicionales incluidos (CR 601.2f)
-    const coste = (rebaja ? costeRebajado(entero, rebaja) : entero).replace(/^\{0\}(?=\{)/, '');   // «{0}{2}{2}» → «{2}{2}»
+    total = costeDeLanzar(p, card, opts);   // costes.js: lo que se revisa aquí es lo mismo que después se cobra
+    const coste = total.coste;
     if (veces) f.push(!mk ? F('err', `${card.n} no tiene multikicker`, '702.33c')
       : F('ok', `Pagas el multikicker ${mk} ${vecesEnTexto(veces)}: el coste total es ${coste}`, '702.33c', 'Es un coste adicional opcional: eliges cuántas veces al lanzar y se paga todo junto (CR 601.2b, 601.2f).'));
     if (kicker.length) {
@@ -266,9 +217,8 @@ function actCast(p, name, opts = {}) {
       f.push(malos.length ? F('err', `${card.n} no tiene kicker ${malos.join(' ')}`, '702.33a')
         : F('ok', `Pagas el kicker ${kicker.join(' y ')}: el coste total es ${coste}`, '702.33a', 'Es un coste adicional opcional: se elige y se paga al lanzar (CR 601.2b, 601.2f).'));
     }
-    const condR = typeof manaCondicionadoPara === 'function' ? manaCondicionadoPara(p, card) : '';   // dinamicas.js
-    const pay = canPay(coste, (S.pool[p] || '') + condR);
-    if (pay === false && !opts.gratis) f.push(F('warn', `El maná declarado (${(S.pool[p] || '') + condR}) no alcanza para ${coste || 'este coste'}${rebaja ? ` (ya rebajado en {${rebaja}})` : ''}`, '601.2f', 'Los costes se pagan al final del proceso de lanzar; si no puedes pagar, el lanzamiento se revierte.'));
+    const sinMana = faltaMana(p, coste, card, 'hechizo', total.efectiva ? ` (ya rebajado en {${total.efectiva}})` : '');
+    if (sinMana) f.push(sinMana);
     if (needsTarget(card)) {
       f.push(F('note', 'Este hechizo requiere objetivos: decláralos al ponerlo en la pila', '601.2c', 'Los objetivos se eligen al lanzar, no al resolver. No puedes cambiarlos después salvo que un efecto lo diga.'));
       const shields = [];
@@ -290,7 +240,7 @@ function actCast(p, name, opts = {}) {
   if (lvl !== 'err') {
     spellId = uid++;
     S.stack.push({ id: spellId, kind: 'spell', name: card ? card.n : name, card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd,
-      rebajas: infoRebaja && infoRebaja.rebajas.length ? infoRebaja.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined, multikicker: opts.multikicker || undefined, evocado: opts.evocar && card && typeof costeEvocar === 'function' && costeEvocar(card) ? true : undefined });
+      rebajas: total && total.rebajas.length ? total.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined, multikicker: opts.multikicker || undefined, evocado: opts.evocar && card && typeof costeEvocar === 'function' && costeEvocar(card) ? true : undefined });
     if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
     { const z = opts.desde === 'ex' ? S.ex[p] : S.hand[p], i = z.findIndex(x => norm(x) === norm(name)); if (i >= 0) z.splice(i, 1); }   // solo una copia
     S.priority = p; S.passes = 0;
@@ -298,6 +248,7 @@ function actCast(p, name, opts = {}) {
   }
   const entry = push(`${pname(p)} lanza ${name}`, lvl, f);
   entry.spellId = spellId;
+  if (total) COSTE_LANZADO.set(entry, total);
   if (spellId && card) fireTriggers({ type: 'cast', card, ctrl: p }, spellId);
   if (spellId && card && typeof dispararAlLanzar === 'function') dispararAlLanzar(p, card, spellId);   // «When you cast this spell»
   if (spellId && card && typeof dispararCascada === 'function') dispararCascada(p, card, spellId);   // Cascada (cascada.js)
@@ -315,30 +266,15 @@ function actCastCommander(p) {
   const tax = S.cmdCast[p] * 2;
   f.push(F('note', `Impuesto de comandante: +{${tax}} (lo has lanzado ${S.cmdCast[p]} vez/veces antes desde la zona de mando)`, '903.8', 'El impuesto solo cuenta los lanzamientos desde la zona de mando, no desde la mano ni el cementerio.'));
   if (card && !isType(card, 'legendary')) f.push(F('err', `${card.n} no es legendaria y no puede ser comandante`, '903.3'));
-  const rebajaCmd = card && typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, tax).efectiva : 0;
-  const total = (card ? (card.cmc || 0) : 0) + tax - rebajaCmd;
-  const reservaCmd = (S.pool[p] || '') + (card && typeof manaCondicionadoPara === 'function' ? manaCondicionadoPara(p, card) : '');
-  if (reservaCmd.trim()) {
-    const avail = poolTotal(parsePool(reservaCmd));
-    if (avail < total) f.push(F('warn', `Necesitas al menos ${total} maná en total (coste ${card ? card.cmc : '?'} + impuesto ${tax}${rebajaCmd ? ` − rebaja ${rebajaCmd}` : ''}) y declaraste ${avail}`, '601.2f'));
-  }
-  S.cmdCast[p]++;
-  const e = actCast(p, name, { fromCmd: true });
+  const e = actCast(p, name, { fromCmd: true, impuesto: tax });
+  if (e.lvl !== 'err') S.cmdCast[p]++;   // solo cuenta si de verdad se lanzó (CR 903.8)
   e.findings.unshift(...f);
   e.text = `${pname(p)} lanza su comandante ${name} desde la zona de mando`;
   e.lvl = worst(e.findings);
   return e;
 }
 
-/** Lo que impide pagar {T}: estar girado o el mareo de invocación. Si no conozco el coste (sin texto), solo avisa. */
-function faltaParaGirar(perm, desc, conTexto) {
-  const f = [], pideGirar = /\{[TQ]\}[^:]*:/.test(desc);
-  if (conTexto && !pideGirar) return f;   // «{3}: Untap this artifact» o Adaptar se pueden usar girada o con mareo
-  const lvl = conTexto ? 'err' : 'warn';
-  if (perm.tapped) f.push(F(lvl, conTexto ? `${perm.name} ya está girado` : `${perm.name} está girado: si el coste incluye {T} no puedes pagarlo`, '107.5', 'El símbolo {T} exige que el permanente esté enderezado.'));
-  if (conMareo(perm)) f.push(F(lvl, `${perm.name} tiene mareo de invocación: no puede pagar costes con {T}`, '302.6', 'Debe haber estado bajo tu control desde el inicio de tu turno, salvo Prisa. También vale para las habilidades de maná.'));
-  return f;
-}
+/** Pone en la pila una habilidad activada (o anota la de maná). El coste lo revisa y lo cobra costes.js. */
 function actActivate(p, permId, kind, label) {
   const perm = S.bf[p].find(x => x.id === +permId);
   const f = [];
@@ -348,8 +284,6 @@ function actActivate(p, permId, kind, label) {
 
   if (kind === 'mana') {
     f.push(F('ok', 'Las habilidades de maná no usan la pila y no pueden ser respondidas', '605.3a', 'Se resuelven inmediatamente; nadie recibe prioridad. Puedes activarlas incluso mientras pagas un coste.'));
-    f.push(...faltaParaGirar(perm, desc, !!label));
-    if (worst(f) !== 'err') perm.tapped = true;
     return push(`${pname(p)} activa ${desc} (maná)`, worst(f), f);
   }
 
@@ -362,7 +296,6 @@ function actActivate(p, permId, kind, label) {
     if ((card && /activate only as a sorcery|any time you could cast a sorcery/i.test(fullText(card))) || /: Equip\b/.test(desc))   // Equipar: velocidad de conjuro (CR 702.6a)
       f.push(...sorceryWindow(p, 'Esta habilidad (restringida a velocidad de conjuro)'));
     else f.push(F('ok', 'Las habilidades activadas pueden usarse en cualquier ventana de prioridad', '117.1b', 'Salvo que su texto restrinja el momento.'));
-    f.push(...faltaParaGirar(perm, desc, !!label));
   }
   const lvl = worst(f);
   if (lvl !== 'err') {

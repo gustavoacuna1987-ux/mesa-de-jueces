@@ -135,16 +135,18 @@ function coberturaCarta(card) {
     }
     const h = habs.find(x => par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, '') === x.texto || par.endsWith(x.texto));
     if (h) {
+      const sinCobrar = partesDeCoste({ name: card.n, card }, h).filter(c => c.clase === 'otro').map(c => `«${c.texto}»`).join(' y ');   // costes.js
+      const costeAMano = sinCobrar ? `El coste pide ${sinCobrar}: hazlo a mano` : '';
       if (h.tipo === 'mana') {
-        const ok = (typeof opcionesDeMana === 'function' && opcionesDeMana(h.efecto, 'you').length) || (typeof manaCombinacion === 'function' && manaCombinacion(h.efecto)) || manaQueAgrega(h.efecto) || RE_MANA_IMPRONTA.test(h.efecto) || RE_MANA_POR_CONTADOR.test(h.efecto.trim());
-        out.push({ tipo: 'activada', texto: par, estado: ok ? 'si' : 'no', motivo: ok ? '' : 'No sabe cuánto maná agrega: anótalo en la reserva' });
+        const ok = /commander's color identity/i.test(h.efecto) || (typeof opcionesDeMana === 'function' && opcionesDeMana(h.efecto, 'you').length) || (typeof manaCombinacion === 'function' && manaCombinacion(h.efecto)) || manaQueAgrega(h.efecto) || RE_MANA_IMPRONTA.test(h.efecto) || RE_MANA_POR_CONTADOR.test(h.efecto.trim());
+        out.push({ tipo: 'activada', texto: par, estado: !ok ? 'no' : costeAMano ? 'parcial' : 'si', motivo: ok ? costeAMano : 'No sabe cuánto maná agrega: anótalo en la reserva' });
       } else {
         const efectos = h.modos ? h.modos : [h.efecto];
         const r = efectos.map(e => queNoEntiende(e, { kind: 'ability', lealtad: h.tipo === 'loyalty' }));
         const faltan = r.flatMap(x => x.faltan);
         const todas = efectos.flatMap(oracionesDe).filter(s => !RE_NO_ES_INSTRUCCION.some(re => re.test(s))).length;
-        const estado = !faltan.length ? (r.some(x => x.parcial) ? 'parcial' : 'si') : faltan.length < todas ? 'parcial' : 'no';
-        out.push({ tipo: 'activada', texto: par, estado, motivo: faltan.length ? `No sabe hacer: «${faltan.join(' ')}»` : r.some(x => x.parcial) ? 'Una parte se anota a mano' : '', modos: !!h.modos });
+        const estado = !faltan.length ? (costeAMano || r.some(x => x.parcial) ? 'parcial' : 'si') : faltan.length < todas ? 'parcial' : 'no';
+        out.push({ tipo: 'activada', texto: par, estado, motivo: faltan.length ? `No sabe hacer: «${faltan.join(' ')}»` : costeAMano || (r.some(x => x.parcial) ? 'Una parte se anota a mano' : ''), modos: !!h.modos });
       }
       continue;
     }

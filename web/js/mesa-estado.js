@@ -174,75 +174,63 @@ function doblarContJug(o) {
   if ((c.poison || 0) >= 10) f.push(F('err', `${pname(o.ctrl)} tiene ${c.poison} contadores de veneno y pierde la partida`, '704.5c'));
   return f;
 }
-/** Activa una habilidad y paga todo su coste, incluido «Sacrifice …» (cementerio.js). */
+/** Activa una habilidad leída del texto: revisa que se pueda, paga el coste (costes.js) y agrega el maná o la pone en la pila. */
 function activarHabilidad(p, id, h, eleccion = null) {
-  const q = buscarPerm(id), sac = q ? sacrificioDe(q, h) : null, falta = sac ? faltaSacrificio(p, h, sac) : null;
-  if (falta) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [falta]);
-  const e = activarSinSacrificar(p, id, h, eleccion);
-  if (sac && e.lvl !== 'err') pagarSacrificio(q, h, sac, e);
-  return e;
-}
-function activarSinSacrificar(p, id, h, eleccion = null) {
   const q = buscarPerm(id);
-  const yaGirado = q && q.tapped;
-  const falta = typeof faltaRequisito === 'function' ? faltaRequisito(p, h) : null;   // dinamicas.js
-  if (falta) return push(`${pname(p)} activa ${q ? q.name : ''}: ${h.texto}`, 'err', [falta]);
-  const sinLealtad = typeof faltaLealtad === 'function' && q ? faltaLealtad(q, h) : null;   // CR 606.6
-  if (sinLealtad) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [sinLealtad]);
-  const sinContador = typeof faltaContadorCoste === 'function' ? faltaContadorCoste(q, h) : null;   // lanzar.js (CR 602.2b)
-  if (sinContador) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [sinContador]);
-  const comb = h.tipo === 'mana' && typeof manaCombinacion === 'function' ? manaCombinacion(h.efecto) : 0;   // Cascading Cataracts (partida.js)
-  if (comb && !(typeof eleccion === 'string' && new RegExp(`^[WUBRG]{${comb}}$`).test(eleccion)))
-    return push(`${pname(p)} activa ${q ? q.name : ''}: ${h.texto}`, 'err', [F('err', `Elige ${comb} manás de colores (W, U, B, R o G)`, '106.1a', 'El incoloro no es un color: «any combination of colors» solo da maná de color.')]);
-  const vida = String(h.coste).match(/pay (\d+) life/i);
-  if (vida && S.life[p] < +vida[1]) return push(`${pname(p)} activa ${q ? q.name : ''}: ${h.texto}`, 'err', [F('err', `No tienes ${vida[1]} de vida para pagar (tienes ${S.life[p]})`, '119.4')]);
-  const tObj = h.objetivoId != null ? buscarPerm(h.objetivoId) : null, prObj = tObj && q ? protegidaDe(tObj, q) : null;
-  if (prObj) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [F('err', `${tObj.name} tiene protección contra ${calidadES(prObj)}: no puede ser objetivo de ${q.name}`, '702.16b')]);
-  const e = actActivate(p, id, h.tipo, `${q ? q.name : ''}: ${h.texto}`);
+  if (!q) return push('Habilidad activada', 'err', [F('err', 'No encontré ese permanente en el campo de batalla', '113.3b')]);
+  const falta = faltaRequisito(p, h) || faltaCoste(p, q, h) || faltaEleccion(q, h, eleccion);
+  if (falta) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [falta]);
+  const e = actActivate(p, id, h.tipo, `${q.name}: ${h.texto}`);
   if (e.lvl === 'err') return e;
-  const condRival = faltaRequisitoRival(p, h);   // Tectonic Edge (dinamicas.js)
-  if (condRival) { e.findings.push(condRival); e.lvl = worst(e.findings); }
-  if (h.tipo !== 'mana' && RE_DEVOLVER_IMPRONTA.test(h.efecto) && q && !cartaImpronta(q)) { e.findings.push(F('warn', `${q.name} no tiene ninguna carta exiliada: se puede activar, pero no devuelve nada`, '607.2a')); e.lvl = worst(e.findings); }
-  if (typeof pagarLealtad === 'function' && q && h.tipo === 'loyalty') pagarLealtad(q, h, e);   // CR 606.4
-  if (typeof pagarContadorCoste === 'function') pagarContadorCoste(q, h, e);   // Tendo Ice Bridge (lanzar.js)
-  if (typeof pagarYAnotar === 'function') pagarYAnotar(p, manaDelCoste(h.coste), 0, e, q && q.card, 'habilidad');   // partida.js
-  if (vida) { S.life[p] -= +vida[1]; e.findings.push(F('ok', `Pagas ${vida[1]} vida${vida[1] === '1' ? '' : 's'} → ${S.life[p]}`, '119.4')); avisarSinVidas(p, e); }
-  if (h.tipo === 'mana') {
-    if (q) q.tapped = yaGirado || h.gira;
-    const ops = typeof opcionesDeMana === 'function' ? opcionesDeMana(h.efecto, p) : [];
-    const conImpronta = typeof manaConImpronta === 'function' ? manaConImpronta(q, h.efecto) : null;   // dinamicas.js
-    const porContadores = typeof manaPorContadores === 'function' ? manaPorContadores(q, h.efecto) : null;   // Everflowing Chalice (lanzar.js)
-    let mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || porContadores || (ops.length === 1 ? ops[0] : null);
-    if (porContadores === '') e.findings.push(F('warn', `${q ? q.name : 'Este permanente'} no tiene contadores: no agrega maná`, '106.4'));
-    if (conImpronta) e.findings.push(F('ok', `Con ${q.imprint} exiliada, ${q.name} agrega ${conImpronta} en vez de lo normal`, '607.2a'));
-    const extra = mana && /C/.test(mana) && h.gira ? (S.bf[p] || []).filter(x => !caracteristicas(x).anula && paragraphs(x.card).some(t => /^whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(t.trim()))) : [];
-    if (extra.length) { S.pool[p] = (S.pool[p] || '') + 'C'.repeat(extra.length);   /* aparte: sin la condición de gasto del maná original */ e.findings.push(F('ok', `${extra.map(x => x.name).join(', ')}: agrega {C} adicional`, '605.1b', 'Es una habilidad disparada de maná: no usa la pila y se resuelve al instante.')); }
-    if (mana && typeof agregarManaCondicionado === 'function' && agregarManaCondicionado(p, q, h, mana, e)) return e;   // dinamicas.js
-    if (mana) {
-      S.pool[p] = (S.pool[p] || '') + mana;
-      marcarMana(p, q, h, mana, e);   // Path of Ancestry, Opal Palace (dinamicas.js)
-      const deRival = faltaManaRival(p, h, mana);   // Exotic Orchard (partida.js)
-      if (deRival) { e.findings.push(deRival); e.lvl = worst(e.findings); }
-      e.findings.push(F('ok', `Se agrega ${mana} a la reserva de maná (ahora: ${S.pool[p]})`, '106.4', 'El maná que no se usa se vacía al terminar cada paso y fase (CR 106.4).'));
-      const dolor = h.efecto.match(/deals (\d+) damage to you/i);   // tierras de dolor: Caves of Koilos, Battlefield Forge…
-      if (dolor) { S.life[p] -= +dolor[1]; anotarDano(p, +dolor[1]); e.findings.push(F('ok', `${q ? q.name : 'La tierra'} te hace ${dolor[1]} de daño → ${S.life[p]} vidas`, '120.3')); avisarSinVidas(p, e); }
-    }
-    return e;
-  }
-  if (q && h.gira && !q.tapped) q.tapped = true;
-  const top = S.stack[S.stack.length - 1];
-  if (top && top.kind === 'ability') { top.effect = typeof efectoSinCondiciones === 'function' ? efectoSinCondiciones(h.efecto) : h.efecto;
-    if (h.tipo === 'loyalty') top.lealtad = true;
-    if (h.objetivoId) { top.objetivoId = h.objetivoId; const t = buscarPerm(h.objetivoId); if (t) top.targets = t.name; if (typeof dispararCustodia === 'function') e.findings.push(...dispararCustodia(top, [h.objetivoId])); } top.card = top.card || (q && q.card); if (q) top.srcPerm = q.id; }
+  const n0 = e.findings.length, condRival = faltaRequisitoRival(p, h);   // Tectonic Edge (dinamicas.js)
+  if (condRival) e.findings.push(condRival);
+  if (h.tipo !== 'mana' && RE_DEVOLVER_IMPRONTA.test(h.efecto) && !cartaImpronta(q)) e.findings.push(F('warn', `${q.name} no tiene ninguna carta exiliada: se puede activar, pero no devuelve nada`, '607.2a'));
+  const enPila = h.tipo === 'mana' ? null : S.stack[S.stack.length - 1];   // antes de pagar: pagar puede disparar otras cosas
+  pagarCoste(p, q, h, e);
+  if (enPila) prepararEnPila(enPila, q, h, e); else producirMana(p, q, h, eleccion, e);
+  pagarCoste(p, q, h, e, true);
+  subirNivel(e, n0);   // costes.js
   return e;
 }
-
-/** Quedar con 0 vidas o menos hace perder: se avisa en la misma entrada. */
-function avisarSinVidas(p, e) {
-  if (S.life[p] > 0) return;
-  e.findings.push(F('warn', `${quien(p, 'Quedas', 'queda')} con ${S.life[p]} vidas: ${p === 'you' ? 'pierdes' : 'pierde'} la partida`, '704.5a'));
-  e.lvl = worst(e.findings);
+/** Lo que hay que elegir al activar y no es parte del coste: los colores de una combinación y un objetivo legal. */
+function faltaEleccion(q, h, eleccion) {
+  const comb = h.tipo === 'mana' ? manaCombinacion(h.efecto) : 0;   // Cascading Cataracts (partida.js)
+  if (comb && !(typeof eleccion === 'string' && new RegExp(`^[WUBRG]{${comb}}$`).test(eleccion)))
+    return F('err', `Elige ${comb} manás de colores (W, U, B, R o G)`, '106.1a', 'El incoloro no es un color: «any combination of colors» solo da maná de color.');
+  const obj = h.objetivoId != null ? buscarPerm(h.objetivoId) : null, prot = obj ? protegidaDe(obj, q) : null;
+  return prot ? F('err', `${obj.name} tiene protección contra ${calidadES(prot)}: no puede ser objetivo de ${q.name}`, '702.16b') : null;
 }
+/** La habilidad ya está en la pila: se le anota su efecto, su fuente y su objetivo. */
+function prepararEnPila(o, q, h, e) {
+  o.effect = efectoSinCondiciones(h.efecto);
+  o.card = o.card || q.card;
+  o.srcPerm = q.id;
+  if (h.tipo === 'loyalty') o.lealtad = true;
+  if (!h.objetivoId) return;
+  o.objetivoId = h.objetivoId;
+  const t = buscarPerm(h.objetivoId);
+  if (t) o.targets = t.name;
+  e.findings.push(...dispararCustodia(o, [h.objetivoId]));
+}
+/** Agrega a la reserva el maná de una habilidad de maná, con sus condiciones y consecuencias (CR 605.3). */
+function producirMana(p, q, h, eleccion, e) {
+  const ops = opcionesDeMana(h.efecto, p), conImpronta = manaConImpronta(q, h.efecto), porContadores = manaPorContadores(q, h.efecto);   // Ugin's Labyrinth, Everflowing Chalice
+  const mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || porContadores || (ops.length === 1 ? ops[0] : null);
+  if (porContadores === '') e.findings.push(F('warn', `${q.name} no tiene contadores: no agrega maná`, '106.4'));
+  if (conImpronta) e.findings.push(F('ok', `Con ${q.imprint} exiliada, ${q.name} agrega ${conImpronta} en vez de lo normal`, '607.2a'));
+  const extra = mana && /C/.test(mana) && h.gira ? (S.bf[p] || []).filter(x => !caracteristicas(x).anula && paragraphs(x.card).some(t => /^whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(t.trim()))) : [];
+  if (extra.length) { S.pool[p] = (S.pool[p] || '') + 'C'.repeat(extra.length);   /* aparte: sin la condición de gasto del maná original */ e.findings.push(F('ok', `${extra.map(x => x.name).join(', ')}: agrega {C} adicional`, '605.1b', 'Es una habilidad disparada de maná: no usa la pila y se resuelve al instante.')); }
+  if (!mana || agregarManaCondicionado(p, q, h, mana, e)) return;   // dinamicas.js
+  S.pool[p] = (S.pool[p] || '') + mana;
+  marcarMana(p, q, h, mana, e);   // Path of Ancestry, Opal Palace (dinamicas.js)
+  const deRival = faltaManaRival(p, h, mana);   // Exotic Orchard (partida.js)
+  if (deRival) e.findings.push(deRival);
+  e.findings.push(F('ok', `Se agrega ${mana} a la reserva de maná (ahora: ${S.pool[p]})`, '106.4', 'El maná que no se usa se vacía al terminar cada paso y fase (CR 106.4).'));
+  const dolor = h.efecto.match(/deals (\d+) damage to you/i);   // tierras de dolor: Caves of Koilos, Battlefield Forge…
+  if (dolor) { S.life[p] -= +dolor[1]; anotarDano(p, +dolor[1]); e.findings.push(F('ok', `${q.name} te hace ${dolor[1]} de daño → ${S.life[p]} vidas`, '120.3')); if (S.life[p] <= 0) e.findings.push(avisoSinVidas(p)); }
+}
+/** Quedar con 0 vidas o menos hace perder: se avisa en la misma entrada. */
+const avisoSinVidas = p => F('warn', `${quien(p, 'Quedas', 'queda')} con ${S.life[p]} vidas: ${p === 'you' ? 'pierdes' : 'pierde'} la partida`, '704.5a');
 /* ---------- probar sin hacer: ¿qué diría el juez si lo intento? ---------- */
 /** Ejecuta fn sobre una copia del estado y devuelve el veredicto, sin cambiar nada. */
 /** Foto de los objetos de la mesa que conserva su identidad (las hojas guardan referencias a ellos). */

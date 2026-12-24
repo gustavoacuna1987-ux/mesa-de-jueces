@@ -2194,6 +2194,104 @@ prueba('Avisos: Sire of Stagnation dice qué exilia el rival; Labyrinth sin cart
   conPool(''); S.life.you = 0; igual(usar(agregarAlCampo('you', 'Bloodstained Mire')).lvl, 'err', 'no se paga vida que no se tiene (CR 119.4)');
 });
 
+/* =========================================================================
+   COSTES (costes.js, etapa 1 de «Ordenar el motor»): un solo lugar calcula, revisa y cobra
+   ========================================================================= */
+const clases = (n, k = 0) => { const card = cardByName(n); return partesDeCoste({ name: card.n, card }, habilidadesActivadas(card)[k]).map(c => c.clase); };
+function mesaCostes(pool = '') { S.fmt = 'commander'; mesaNueva(); S.pool.you = pool; }
+function ponerLista(n) { const q = agregarAlCampo('you', n); q.sick = false; return q; }
+
+prueba('Costes: lo que se muestra, lo que se revisa y lo que se cobra es el mismo número', () => {
+  const cartas = ['Ulalek, Fused Atrocity', 'Glaring Fleshraker', 'Everflowing Chalice', 'Matter Reshaper', 'Eldrazi Confluence', 'Sowing Mycospawn', 'Cultivate', 'Forsaken Monument'];
+  for (const mesa of [[], ['Ugin, the Ineffable'], ["Herald's Horn", 'Ugin, the Ineffable']]) for (const n of cartas) for (const opts of [{}, { multikicker: 2 }, { kicker: ['x'] }]) {
+    const c = cardByName(n);
+    if (opts.multikicker && !costeMultikicker(c)) continue;
+    if (opts.kicker && !(opts.kicker = costesKicker(c).slice(0, 1)).length) continue;
+    mesaCostes('WWWUUUBBBRRRGGGCCCCCCCCC');
+    mesa.forEach(x => { const q = ponerLista(x); if (x === "Herald's Horn") q.tipo = 'Eldrazi'; });
+    agregarAMano('you', n);
+    const dice = costeDeLanzar('you', c, opts).coste, antes = poolTotal(parsePool(S.pool.you));
+    const e = lanzarDesdeMano('you', n, opts), gastado = antes - poolTotal(parsePool(S.pool.you)), req = parseCost(dice);
+    igual(gastado, req.gen + req.W + req.U + req.B + req.R + req.G + req.C + req.hybrid.length, `${n} dice ${dice}: ` + e.findings.map(f => f.msg).join(' | '));
+  }
+});
+prueba('Costes: cada parte de un coste tiene su clase y se paga en orden', () => {
+  igual(clases('Hedron Archive', 1), ['mana', 'girar', 'sacrificar']);
+  igual(clases('Tendo Ice Bridge', 1), ['contador', 'girar']);
+  igual(clases('Corrupted Crossroads', 1), ['vida', 'girar']);
+  igual(clases('Ugin, the Ineffable'), ['lealtad']);
+  igual(clases('Quest for the Holy Relic'), ['contador', 'sacrificar'], '«remove … and sacrifice it»');
+  igual(clases('Patchwork Gnomes'), ['otro']);
+});
+prueba('Costes: ninguna clase de coste se queda en silencio, en todas las cartas', () => {
+  let partes = 0, otras = 0;
+  for (const card of DB.cards) for (const h of habilidadesActivadas(card)) for (const c of partesDeCoste({ name: card.n, card }, h)) {
+    partes++; if (c.clase === 'otro') { otras++; cierto(c.texto, card.n); }
+  }
+  cierto(partes > 14000, 'pocas partes: ' + partes);
+  cierto(otras / partes < 0.08, `las que se avisan «a mano» subieron a ${otras} de ${partes}`);
+});
+prueba('Costes: lo que Playmat no sabe cobrar se avisa y el mapa lo dice', () => {
+  mesaCostes();
+  const e = activarHabilidad('you', ponerLista('Patchwork Gnomes').id, habilidadesActivadas(cardByName('Patchwork Gnomes'))[0]);
+  igual(e.lvl, 'warn'); cierto(e.findings.some(f => /Discard a card.*a mano/.test(f.msg)));
+  cierto(coberturaCarta(cardByName('Skirge Familiar')).some(h => h.estado === 'parcial' && /Discard a card/.test(h.motivo)), 'el mapa');
+});
+prueba('Mapa: Command Tower y Arcane Signet se entienden aunque no haya comandante designado', () => {
+  mesaCostes(); S.commander.you = '';
+  for (const n of ['Command Tower', 'Arcane Signet', 'Path of Ancestry', 'Opal Palace']) { COBERTURA.delete(n); cierto(coberturaCarta(cardByName(n)).every(h => h.estado === 'si'), n); }
+});
+prueba('Costes: World Breaker vuelve del cementerio con el maná de Eldrazi Temple, sin avisos falsos (CR 106.6)', () => {
+  mesaCostes('C');
+  const t = ponerLista('Eldrazi Temple'), w = ponerLista('Wastes');
+  activarHabilidad('you', t.id, habilidadesActivadas(t.card)[1]);
+  igual(S.poolR.you.map(r => r.m), ['CC'], 'maná con condición');
+  S.gy.you = ['World Breaker'];
+  const e = activarDesdeCementerio('you', 'World Breaker', 0, [w.id]);
+  cierto(e.lvl !== 'warn' && e.lvl !== 'err', e.findings.map(f => f.msg).join(' | '));
+  igual([S.pool.you, S.poolR.you.length], ['', 0], 'se gastó todo');
+});
+prueba('Costes: exiliarse, volver a la mano, {Q}, energía y sacrificar «otra» se cobran', () => {
+  const activa = (q, k, extra = {}) => activarHabilidad('you', q.id, { ...habilidadesActivadas(q.card)[k], ...extra });
+  mesaCostes(); let q = ponerLista('Relic of Progenitus');
+  activa(q, 1); igual(S.ex.you, ['Relic of Progenitus']);
+  mesaCostes('RRR'); q = ponerLista('Rootha, Mercurial Artist');
+  activa(q, 0); igual([S.bf.you.length, S.hand.you], [0, ['Rootha, Mercurial Artist']]);
+  mesaCostes('WW'); q = ponerLista('Puresight Merrow');
+  igual(activa(q, 0).lvl, 'err', '{Q} enderezada'); q.tapped = true; cierto(activa(q, 0).lvl !== 'err'); igual(q.tapped, false);
+  mesaCostes(); q = ponerLista('Solstice Zealot');
+  igual(activa(q, 0).lvl, 'err', 'sin energía'); igual(q.tapped, false, 'si falta algo, no se cobra nada');
+  contJug('you').energy = 3; activa(q, 0); igual(contJug('you').energy, 2);
+  mesaCostes('CCC'); q = ponerLista('Thraxodemon'); const r = ponerLista('Matter Reshaper');
+  igual(activa(q, 0, { sacrificados: [q.id] }).lvl, 'err', 'pide otra'); cierto(activa(q, 0, { sacrificados: [r.id] }).lvl !== 'err'); igual(S.gy.you, ['Matter Reshaper']);
+});
+prueba('Costes: el maná pirexiano se paga con color o con 2 vidas, si las hay (CR 107.4f)', () => {
+  igual(calcularPago('U', '{U/P}', { vida: 40 }), { resto: '', vidas: 0 });
+  igual(calcularPago('', '{U/P}', { vida: 40 }), { resto: '', vidas: 2 });
+  igual(calcularPago('', '{U/P}', { vida: 1 }), null, 'con 1 vida no se puede');
+  mesaCostes('CCC'); agregarAMano('you', 'Dismember');
+  lanzarDesdeMano('you', 'Dismember'); igual([S.pool.you, S.life.you], ['CC', 36], '{1}{B/P}{B/P}');
+});
+prueba('Costes: con X se cobra lo conocido y se pide el resto a mano', () => {
+  mesaCostes('RCCC'); agregarAMano('you', 'Fireball');
+  const e = lanzarDesdeMano('you', 'Fireball');
+  igual(S.pool.you, 'CCC'); cierto(e.findings.some(f => /tiene X/.test(f.msg))); cierto(!e.findings.some(f => /no alcanza/.test(f.msg)));
+});
+prueba('Costes: el impuesto de comandante entra en el coste y solo sube si se lanza (CR 903.8)', () => {
+  mesaCostes('WUBRGC'); S.commander.you = 'Ulalek, Fused Atrocity'; S.cmdCast.you = 1;
+  let e = lanzarComandante('you');
+  igual(e.lvl, 'warn', 'con 6 no alcanza: 5 + 2'); igual(S.pool.you, 'WUBRGC', 'no se descontó nada');
+  mesaCostes('WUBRGCC'); S.cmdCast.you = 1;
+  e = lanzarComandante('you'); igual([S.pool.you, S.cmdCast.you], ['', 2], e.findings.map(f => f.msg).join(' | '));
+  mesaCostes('WUBRGCC'); S.cmdCast.you = 1; S.step = 0;
+  igual(lanzarComandante('you').lvl, 'err', 'en Enderezar no se lanza'); igual(S.cmdCast.you, 1, 'el impuesto no sube');
+});
+prueba('Costes: la custodia no se paga con vida que no se tiene (CR 119.4)', () => {
+  mesaCostes(); S.life.opp = 5; S.stack.push({ id: 9001, kind: 'spell', name: 'Bolt', card: cardByName('Lightning Bolt'), ctrl: 'opp', targets: '' });
+  const e = pagarCustodia({ costeEn: 'Pay 7 life', quien: 'opp', nombre: 'Bolt', stackId: 9001, fuente: 'Sire of Seven Deaths' });
+  igual([S.life.opp, S.stack.length], [5, 0], e && e.text);
+});
+
 async function pruebaPagina() {
   const f = document.createElement('iframe');
   document.body.appendChild(f);

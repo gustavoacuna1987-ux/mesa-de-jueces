@@ -78,13 +78,12 @@ function costeMultikicker(card) {
   const m = card && fullText(card).match(/^Multikicker ((?:\{[^}]+\})+)/im);
   return m ? m[1] : null;
 }
-/** Cuántas veces alcanza la reserva para pagar el multikicker además de `base` (0 si no sabe: reserva vacía). */
-function vecesMultikickerPosibles(p, card, base) {
-  const mk = costeMultikicker(card), pool = (S.pool[p] || '') + manaCondicionadoPara(p, card);
-  const conRebaja = coste => costeRebajado(coste, rebajaAplicable(p, card, 0, null, coste).efectiva);
-  if (!mk || !pool.trim()) return 0;
+/** Cuántas veces alcanza la reserva para pagar el multikicker además del coste (0 si no sabe: reserva vacía). */
+function vecesMultikickerPosibles(p, card) {
+  const pool = reservaPara(p, card);   // costes.js
+  if (!costeMultikicker(card) || !pool.trim()) return 0;
   let n = 0;
-  while (n < 20 && canPay(conRebaja(base + mk.repeat(n + 1)), pool) === true) n++;
+  while (n < 20 && canPay(costeDeLanzar(p, card, { multikicker: n + 1 }).coste, pool) === true) n++;
   return n;
 }
 const vecesEnTexto = n => (n === 1 ? 'una vez' : n === 2 ? 'dos veces' : n === 3 ? 'tres veces' : `${n} veces`);
@@ -134,8 +133,8 @@ function actCiclo(p, nombre, k = 0) {
   const f = [];
   if (!step().prio) f.push(F('err', `En "${step().n}" nadie recibe prioridad: no se puede activar`, step().r));
   else if (S.priority !== p) f.push(F('warn', `${pname(p)} no tiene la prioridad`, '117.1b'));
-  const pay = canPay(c.coste, S.pool[p] || '');
-  if (pay === false) f.push(F('warn', `El maná declarado (${S.pool[p]}) no alcanza para ${c.coste}`, '602.2b'));
+  const sinMana = faltaMana(p, c.coste, card, 'habilidad');   // costes.js
+  if (sinMana) f.push(sinMana);
   if (f.some(x => x.lvl === 'err')) return push(titulo, 'err', f);
   S.hand[p].splice(i, 1);
   S.gy[p].push(nombre);
@@ -144,7 +143,7 @@ function actCiclo(p, nombre, k = 0) {
   f.push(F('note', c.tipo ? `Al resolverse buscas una carta ${c.tipo === 'basic land' ? 'de tierra básica' : c.tipo} y va a tu mano` : 'Al resolverse robas una carta', '602.2', 'Usa la pila: se puede responder.'));
   S.priority = p; S.passes = 0;
   const e = push(titulo, worst(f), f);
-  if (typeof pagarYAnotar === 'function') pagarYAnotar(p, c.coste, 0, e, card, 'habilidad');   // partida.js
+  pagarMana(p, c.coste, e, card, 'habilidad');   // costes.js
   return e;
 }
 
@@ -174,27 +173,6 @@ function contadoresPorSed(q) {
   fijarContador(q, '+1/+1', (contadoresDe(q)['+1/+1'] || 0) + total);
   return [F('ok', `Sed de sangre${quien}: ${q.name} entra con ${total} contadores +1/+1 porque ${rivales.map(pname).join(' y ')} recibió daño este turno`, '702.54a', ns.length > 1 ? 'Cada sed de sangre se aplica por separado (CR 702.54c).' : 'Es un efecto de reemplazo: entra con ellos, no se le ponen después.')];
 }
-/** «{T}, Remove a charge counter from this land: …» → { n, tipo } (null si el coste no quita contadores). */
-const RE_COSTE_CONTADOR = /remove (a|an|one|two|three|four|five|\d+) ([\w+/-]+) counters? from [^,:]+/i;
-function costeContador(h) {
-  const m = String((h && h.coste) || '').match(RE_COSTE_CONTADOR);
-  return m ? { n: cantidadEn(m[1]), tipo: contadorDe(m[2]) } : null;
-}
-/** Sin los contadores del coste no se puede activar (CR 602.2b, 118.3). */
-function faltaContadorCoste(q, h) {
-  const c = costeContador(h);
-  if (!c || !q) return null;
-  const tiene = contadoresDe(q)[c.tipo] || 0;
-  return tiene >= c.n ? null : F('err', `${q.name} no tiene ${c.n === 1 ? 'un contador' : c.n + ' contadores'} de ${c.tipo} para quitar (tiene ${tiene})`, '602.2b', 'Quitar el contador es parte del coste: si no puedes pagarlo entero, no puedes activar la habilidad (CR 118.3).');
-}
-function pagarContadorCoste(q, h, e) {
-  const c = costeContador(h);
-  if (!c || !q) return;
-  const queda = Math.max(0, (contadoresDe(q)[c.tipo] || 0) - c.n);
-  fijarContador(q, c.tipo, queda);
-  e.findings.push(F('ok', `Quitas ${c.n === 1 ? 'un contador' : c.n + ' contadores'} de ${c.tipo} de ${q.name} (le ${queda === 1 ? 'queda 1' : `quedan ${queda}`})`, '602.2b'));
-}
-
 /** «Evoke {2}{U}» → '{2}{U}' (null si no tiene). */
 function costeEvocar(card) {
   const m = card && paragraphs(card).map(t => t.trim().match(/^evoke ((?:\{[^}]+\})+)/i)).find(Boolean);
