@@ -390,6 +390,9 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
      búsqueda baraja y se pierde la carta que dejó la primera, CR 701.24a), pero no lo avisaba. Ahora la hoja de la
      segunda búsqueda lo dice y ofrece «No buscar» para conservarla. Ugin's Labyrinth sin carta de 7+ también estaba
      bien; su opción de maná ahora dice que sin carta exiliada da {C}.
+   - *Revisión del 24-12-2026, tras jugar*: las tierras de dolor y los Talismanes cobraban el daño con los dos colores,
+     pero la hoja solo lo decía en el primero. Ahora cada opción de color dice lo que cuesta («Recibes 1 de daño: 40 → 39»),
+     y también la vida de Corrupted Crossroads, el {1} de Opal Palace y el contador de Tendo Ice Bridge.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

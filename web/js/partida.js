@@ -262,6 +262,23 @@ function opcionesDeMana(efecto, p) {
   }
   return [];
 }
+/**
+ * Lo que pasa además de agregar el maná: «Pagas 1 vida: 40 → 39», «Recibes 1 de daño: 40 → 39»… Vale para cualquier
+ * color que se elija, así que la hoja lo repite en cada opción. veces: cuántas se giran a la vez.
+ */
+function consecuenciasDeMana(p, h, veces = 1) {
+  const coste = String((h && h.coste) || ''), yo = p === 'you', r = [];
+  let vida = S.life[p];
+  const baja = n => { const antes = vida; vida -= n; return `${antes} → ${vida}`; };
+  const mana = manaDelCoste(coste), pv = coste.match(/pay (\d+) life/i);
+  if (mana) r.push(`${yo ? 'Pagas' : 'Paga'} ${mana.repeat(veces)}`);
+  if (pv) r.push(`${yo ? 'Pagas' : 'Paga'} ${pv[1] * veces} de vida: ${baja(pv[1] * veces)}`);
+  const ct = typeof costeContador === 'function' ? costeContador(h) : null;   // Tendo Ice Bridge (lanzar.js)
+  if (ct) r.push(`${yo ? 'Quitas' : 'Quita'} ${ct.n === 1 ? 'un contador' : ct.n + ' contadores'} de ${ct.tipo}`);
+  const dano = String((h && h.efecto) || '').match(/deals (\d+) damage to you/i);
+  if (dano) r.push(`${yo ? 'Recibes' : 'Recibe'} ${dano[1] * veces} de daño: ${baja(dano[1] * veces)}`);
+  return r;
+}
 const reservaEnTexto = pool => ('WUBRGC'.split('').map(c => c.repeat(pool[c] || 0)).join(''));
 /**
  * Intenta pagar un coste de maná con la reserva (texto como «WUCC»). Devuelve la reserva que queda (texto)

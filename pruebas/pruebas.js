@@ -1872,6 +1872,24 @@ prueba("Ugin's Labyrinth sin carta de 7+ en la mano: el disparo no exilia nada y
   igual(S.pool.you, 'C'); igual(S.hand.you, ['Matter Reshaper']);
 });
 
+prueba('Tierras de dolor y Talismanes: los dos colores hacen 1 de daño, y el aviso coincide con lo que pasa (CR 120.3)', () => {
+  for (const n of ['Llanowar Wastes', 'Adarkar Wastes', 'Shivan Reef', 'Talisman of Dominance', 'Corrupted Crossroads']) {
+    const h = habilidadesActivadas(cardByName(n)).find(x => opcionesDeMana(x.efecto, 'you').length > 1);
+    for (const m of opcionesDeMana(h.efecto, 'you')) {
+      mesaConBiblioteca([]);
+      const q = agregarAlCampo('you', n);
+      const aviso = consecuenciasDeMana('you', h).join(' · ');
+      cierto(/: 40 → 39$/.test(aviso), `${n}: ${aviso}`);
+      activarHabilidad('you', q.id, h, m);
+      igual(S.life.you, 39, `${n} por ${m}`);
+    }
+  }
+  mesaConBiblioteca([]);
+  igual(consecuenciasDeMana('you', habilidadesActivadas(cardByName('Llanowar Wastes'))[0]), [], '{C} no duele');
+  igual(consecuenciasDeMana('you', habilidadesActivadas(cardByName('Command Tower'))[0]), [], 'Command Tower no duele');
+  igual(consecuenciasDeMana('you', habilidadesActivadas(cardByName('Ancient Tomb'))[0], 2), ['Recibes 4 de daño: 40 → 36'], 'dos a la vez');
+});
+
 /* ---------- maná con condición (CR 106.6) y requisitos para activar (CR 602.5b) ---------- */
 const hab = (nombre, k) => habilidadesActivadas(cardByName(nombre))[k];
 prueba('Eldrazi Temple: {C}{C} va aparte y solo paga hechizos Eldrazi incoloros (CR 106.6)', () => {
@@ -2105,6 +2123,19 @@ async function pruebaPagina() {
   cierto(/Ulalek/.test(d.querySelector('#estPag .est-claves').textContent), 'el comandante aparece en cartas clave');
   w.mostrarVista('mesa');
   localStorage.removeItem('mdj.mesa.v1'); localStorage.removeItem('mdj.mazos.v1');
+  // Llanowar Wastes: el daño se dice en los dos colores, no solo en el primero
+  W(`mesaNueva(); S.step = 3; abrirPermanente([agregarAlCampo('you', 'Llanowar Wastes').id])`);
+  await hasta(() => !d.querySelector('#hoja').hidden);
+  const mana = [...d.querySelectorAll('#hoja [data-op^="h"]')].filter(b => /Maná/.test(b.textContent));
+  igual(mana.map(b => /Recibes 1 de daño: 40 → 39/.test(b.textContent)), [false, true, true], mana.map(b => b.textContent).join(' | '));
+  mana[2].click();
+  igual([W('S').life.you, W('S').pool.you], [39, 'G'], 'el bosque también cuesta 1');
+  // Opal Palace: el {1} en los cinco colores, y la primera opción conserva el resto del texto
+  W(`mesaNueva(); S.step = 3; S.commander.you = 'Ulalek, Fused Atrocity'; abrirPermanente([agregarAlCampo('you', 'Opal Palace').id])`);
+  const opal = [...d.querySelectorAll('#hoja [data-op^="h"]')].filter(b => /Maná: agregar/.test(b.textContent)).map(b => b.textContent);
+  igual(opal.map(t => /Pagas 1/.test(t)), [true, true, true, true, true]);
+  igual(opal.map(t => /\+1\/\+1 counters/.test(t)), [true, false, false, false, false], opal[0]);
+  W('cerrarHoja()');
   f.remove();
 }
 

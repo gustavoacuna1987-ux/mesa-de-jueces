@@ -1125,8 +1125,12 @@ function abrirPermanente(ids) {
       const cond = h.tipo === 'mana' ? condicionDeGasto(h.efecto) : null;
       const subCond = cond ? `Solo para ${esc(condicionLarga({ cond, tipo: libreDe().tipo }))} (CR 106.6)` : '';
       if (opsMana.length > 1) {
+        // lo que cuesta o duele vale para todos los colores: va en cada opción, no solo en la primera
+        const avisos = [...consecuenciasDeMana(p, h).map(t => esc(t).replace(/(?:\{[^}]+\})+/g, x => manaHTML(x))), subCond].filter(Boolean).join(' · ');
+        const queda = h.efecto.replace(/\s*[^.]*deals \d+ damage to you\.?/i, '');   // Opal Palace dice algo más: la primera opción conserva el texto
+        const texto = !avisos || (!subCond && /\.\s+\S/.test(queda)) ? esc(h.texto) : '';
         opsMana.forEach((m, j) => ops.push({ id: `h${k}m${j}`, grupo: j === 0 ? grupo : '', titulo: `Maná: agregar ${manaHTML('{' + m.split('').join('}{') + '}')}`,
-          v, fn: () => activarHabilidad(p, libreDe().id, h, m), sub: j === 0 ? (subCond || esc(h.texto)) : '' }));
+          v, fn: () => activarHabilidad(p, libreDe().id, h, m), sub: [avisos, j === 0 ? texto : ''].filter(Boolean).join(' · ') }));
         return;
       }
       const conImp = h.tipo === 'mana' ? manaConImpronta(libreDe(), h.efecto) : null;
@@ -1139,7 +1143,7 @@ function abrirPermanente(ids) {
           h.tipo === 'mana' && manaPorContadores(libreDe(), h.efecto) != null ? (manaPorContadores(libreDe(), h.efecto) ? `Agrega ${manaHTML('{' + manaPorContadores(libreDe(), h.efecto).split('').join('}{') + '}')}: uno por cada contador` : 'Sin contadores: no agrega nada') : subLealtad || subCond || (h.tipo === 'mana' ? 'No usa la pila (CR 605.3a)' : '') });
       const enderezados = vivos.filter(x => !x.tapped);
       if (h.tipo === 'mana' && h.gira && enderezados.length > 1 && (manaQueAgrega(h.efecto) || opsMana.length === 1 || RE_MANA_POR_CONTADOR.test(h.efecto.trim())) && !manaDelCoste(h.coste))
-        ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${enderezados.map(x => manaConImpronta(x, h.efecto) || manaQueAgrega(h.efecto) || manaPorContadores(x, h.efecto) || opsMana[0] || '').join('') || 'nada'} a la reserva`,
+        ops.push({ id: 'hT' + k, titulo: `Girar las ${enderezados.length} para maná`, sub: `Agrega ${enderezados.map(x => manaConImpronta(x, h.efecto) || manaQueAgrega(h.efecto) || manaPorContadores(x, h.efecto) || opsMana[0] || '').join('') || 'nada'} a la reserva${consecuenciasDeMana(p, h, enderezados.length).map(t => ' · ' + esc(t)).join('')}`,
           fn: () => enderezados.forEach(x => activarHabilidad(p, x.id, h)) });
     });
     // estado
