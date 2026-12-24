@@ -1148,7 +1148,8 @@ function abrirPermanente(ids) {
     });
     // estado
     const girados = vivos.filter(x => x.tapped).length;
-    ops.push({ id: 'gir', grupo: 'Ajustes del tablero', titulo: q1.tapped ? 'Enderezar' : 'Girar', fn: () => girar(q1.id) });
+    ops.push({ id: 'gir', grupo: 'Ajustes del tablero', titulo: q1.tapped ? 'Enderezar' : 'Girar',
+      sub: !q1.tapped && habs.some(h => h.tipo === 'mana' && h.gira) ? 'No agrega maná: para eso usa «Maná», más arriba' : '', fn: () => girar(q1.id) });
     ops.push({ id: 'cont', titulo: resumenContadores(q1) ? `Contadores: ${esc(resumenContadores(q1))}` : 'Contadores', sub: 'Poner o quitar a mano (daño a un planeswalker, efectos que Playmat no lee)', cerrar: false, fn: () => abrirContadoresPerm(q1.id) });
     if (n > 1) ops.push({ id: 'girN', titulo: girados === n ? `Enderezar las ${n}` : `Girar las ${n}`, fn: () => vivos.forEach(x => girar(x.id, girados !== n)) });
     if (q1.sick && criatura) ops.push({ id: 'mareo', titulo: 'Quitar el mareo de invocación', sub: 'Si ya estaba desde el inicio de tu turno (CR 302.6)', fn: () => vivos.forEach(x => { x.sick = false; }) });

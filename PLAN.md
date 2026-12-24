@@ -393,6 +393,9 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    - *Revisión del 24-12-2026, tras jugar*: las tierras de dolor y los Talismanes cobraban el daño con los dos colores,
      pero la hoja solo lo decía en el primero. Ahora cada opción de color dice lo que cuesta («Recibes 1 de daño: 40 → 39»),
      y también la vida de Corrupted Crossroads, el {1} de Opal Palace y el contador de Tendo Ice Bridge.
+   - *Segunda revisión del 24-12-2026*: Plains, Island, Swamp, Mountain y Forest no ofrecían maná, solo «Girar» (su
+     texto va entre paréntesis y Playmat lo saltaba). Ahora lo dan por su tipo (CR 305.6), igual que las duales tipo
+     Bayou, y «Girar» avisa que no agrega maná. El mapa de cobertura no lo veía: solo mide habilidades escritas.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

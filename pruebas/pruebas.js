@@ -1872,6 +1872,26 @@ prueba("Ugin's Labyrinth sin carta de 7+ en la mano: el disparo no exilia nada y
   igual(S.pool.you, 'C'); igual(S.hand.you, ['Matter Reshaper']);
 });
 
+prueba('Tierras básicas: dan su color por el tipo, aunque el texto vaya entre paréntesis (CR 305.6)', () => {
+  const mana = n => habilidadesActivadas(cardByName(n)).filter(h => h.tipo === 'mana').map(h => manaQueAgrega(h.efecto)).join('');
+  igual(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Snow-Covered Island', 'Wastes', 'Bayou', 'Dryad Arbor'].map(mana),
+    ['W', 'U', 'B', 'R', 'G', 'U', 'C', 'BG', 'G']);
+  igual(mana('Bloodstained Mire'), '', 'nombrar Swamp en el texto no la hace Pantano');
+});
+prueba("Mountain + Ugin's Labyrinth con carta exiliada + Battlefield Forge = 4 de maná: Everflowing Chalice con dos multikickers", () => {
+  mesaConBiblioteca(['Wastes']);
+  S.hand.you = ["Ugin's Labyrinth", 'World Breaker', 'Everflowing Chalice'];
+  lanzarDesdeMano('you', "Ugin's Labyrinth");
+  S.passes = passesNeeded(); actResolve();
+  const lab = S.bf.you.find(q => q.name === "Ugin's Labyrinth");
+  imprimir(lab.id, 'World Breaker');
+  const girarPor = q => activarHabilidad('you', q.id, habilidadesDePerm(q).find(h => h.tipo === 'mana'));
+  girarPor(lab); igual(S.pool.you, 'CC', 'el Laberinto da dos');
+  girarPor(agregarAlCampo('you', 'Battlefield Forge')); girarPor(agregarAlCampo('you', 'Mountain'));
+  igual(S.pool.you.split('').sort().join(''), 'CCCR');
+  const e = lanzarDesdeMano('you', 'Everflowing Chalice', { multikicker: 2 });
+  igual([e.lvl, S.pool.you], ['ok', ''], e.findings.map(x => x.msg).join(' | '));
+});
 prueba('Tierras de dolor y Talismanes: los dos colores hacen 1 de daño, y el aviso coincide con lo que pasa (CR 120.3)', () => {
   for (const n of ['Llanowar Wastes', 'Adarkar Wastes', 'Shivan Reef', 'Talisman of Dominance', 'Corrupted Crossroads']) {
     const h = habilidadesActivadas(cardByName(n)).find(x => opcionesDeMana(x.efecto, 'you').length > 1);

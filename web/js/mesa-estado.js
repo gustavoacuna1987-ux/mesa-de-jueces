@@ -112,10 +112,18 @@ function moverEnPila(id, delta) {
 }
 
 /* ---------- habilidades activadas leídas del texto ---------- */
+/** Plains, Island, Swamp, Mountain y Forest dan su maná por el tipo, aunque el texto venga vacío o entre paréntesis (CR 305.6). */
+const MANA_DE_TIPO = [['Plains', 'W'], ['Island', 'U'], ['Swamp', 'B'], ['Mountain', 'R'], ['Forest', 'G']];
+function manaPorTipo(card) {
+  const tl = String(card.tl || '').split('//')[0];
+  if (!/\bLand\b/.test(tl)) return [];
+  return MANA_DE_TIPO.filter(([t]) => new RegExp(`\\b${t}\\b`).test(tl))
+    .map(([, c]) => ({ coste: '{T}', efecto: `Add {${c}}.`, tipo: 'mana', texto: `{T}: Add {${c}}.`, gira: true }));
+}
 /** Lista las habilidades «coste: efecto» de una carta, clasificadas como el motor las espera. */
 function habilidadesActivadas(card) {
   if (!card) return [];
-  const out = [];
+  const out = manaPorTipo(card);
   const pars = paragraphs(card);
   for (let ip = 0; ip < pars.length; ip++) {
     const par = pars[ip];
