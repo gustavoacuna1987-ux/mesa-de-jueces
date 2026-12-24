@@ -80,10 +80,11 @@ function costeMultikicker(card) {
 }
 /** Cuántas veces alcanza la reserva para pagar el multikicker además de `base` (0 si no sabe: reserva vacía). */
 function vecesMultikickerPosibles(p, card, base) {
-  const mk = costeMultikicker(card), pool = S.pool[p] || '';
+  const mk = costeMultikicker(card), pool = (S.pool[p] || '') + manaCondicionadoPara(p, card);
+  const conRebaja = coste => costeRebajado(coste, rebajaAplicable(p, card, 0, null, coste).efectiva);
   if (!mk || !pool.trim()) return 0;
   let n = 0;
-  while (n < 20 && canPay(base + mk.repeat(n + 1), pool) === true) n++;
+  while (n < 20 && canPay(conRebaja(base + mk.repeat(n + 1)), pool) === true) n++;
   return n;
 }
 const vecesEnTexto = n => (n === 1 ? 'una vez' : n === 2 ? 'dos veces' : n === 3 ? 'tres veces' : `${n} veces`);

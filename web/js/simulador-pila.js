@@ -31,6 +31,7 @@ function snapS() {
     stack: S.stack.map(o => ({ ...o })), pend: (S.pend || []).map(d => ({ ...d })), lanzados: (S.lanzados || []).slice(), gratis: (S.gratis || []).map(g => ({ ...g })), hastaFin: (S.hastaFin || []).map(x => ({ ...x })), noBloquean: S.noBloquean ? { ...S.noBloquean } : null, controlHastaFin: (S.controlHastaFin || []).map(x => ({ ...x })), controlJugador: S.controlJugador ? { ...S.controlJugador } : null, bocaAbajo: (S.bocaAbajo || []).map(x => ({ ...x })), rebajaSig: S.rebajaSig ? { ...S.rebajaSig } : null,
     log: S.log, tally: JSON.parse(JSON.stringify(S.tally)),
     life: { ...S.life }, lands: { ...S.lands }, loyalty: { ...S.loyalty }, pool: { ...S.pool }, poolR: { you: ((S.poolR || {}).you || []).map(r => ({ ...r })), opp: ((S.poolR || {}).opp || []).map(r => ({ ...r })) },
+    marcas: { you: ((S.marcas || {}).you || []).map(r => ({ ...r })), opp: ((S.marcas || {}).opp || []).map(r => ({ ...r })) },
     turn: S.turn, active: S.active, step: S.step, priority: S.priority, passes: S.passes,
     seats: S.seats, autoTriggers: S.autoTriggers, fmt: S.fmt, audit: S.audit,
   };

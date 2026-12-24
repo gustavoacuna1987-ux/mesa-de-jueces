@@ -174,7 +174,15 @@ function doblarContJug(o) {
   if ((c.poison || 0) >= 10) f.push(F('err', `${pname(o.ctrl)} tiene ${c.poison} contadores de veneno y pierde la partida`, '704.5c'));
   return f;
 }
+/** Activa una habilidad y paga todo su coste, incluido «Sacrifice …» (cementerio.js). */
 function activarHabilidad(p, id, h, eleccion = null) {
+  const q = buscarPerm(id), sac = q ? sacrificioDe(q, h) : null, falta = sac ? faltaSacrificio(p, h, sac) : null;
+  if (falta) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [falta]);
+  const e = activarSinSacrificar(p, id, h, eleccion);
+  if (sac && e.lvl !== 'err') pagarSacrificio(q, h, sac, e);
+  return e;
+}
+function activarSinSacrificar(p, id, h, eleccion = null) {
   const q = buscarPerm(id);
   const yaGirado = q && q.tapped;
   const falta = typeof faltaRequisito === 'function' ? faltaRequisito(p, h) : null;   // dinamicas.js
@@ -186,15 +194,19 @@ function activarHabilidad(p, id, h, eleccion = null) {
   const comb = h.tipo === 'mana' && typeof manaCombinacion === 'function' ? manaCombinacion(h.efecto) : 0;   // Cascading Cataracts (partida.js)
   if (comb && !(typeof eleccion === 'string' && new RegExp(`^[WUBRG]{${comb}}$`).test(eleccion)))
     return push(`${pname(p)} activa ${q ? q.name : ''}: ${h.texto}`, 'err', [F('err', `Elige ${comb} manás de colores (W, U, B, R o G)`, '106.1a', 'El incoloro no es un color: «any combination of colors» solo da maná de color.')]);
+  const vida = String(h.coste).match(/pay (\d+) life/i);
+  if (vida && S.life[p] < +vida[1]) return push(`${pname(p)} activa ${q ? q.name : ''}: ${h.texto}`, 'err', [F('err', `No tienes ${vida[1]} de vida para pagar (tienes ${S.life[p]})`, '119.4')]);
   const tObj = h.objetivoId != null ? buscarPerm(h.objetivoId) : null, prObj = tObj && q ? protegidaDe(tObj, q) : null;
   if (prObj) return push(`${pname(p)} activa ${q.name}: ${h.texto}`, 'err', [F('err', `${tObj.name} tiene protección contra ${calidadES(prObj)}: no puede ser objetivo de ${q.name}`, '702.16b')]);
   const e = actActivate(p, id, h.tipo, `${q ? q.name : ''}: ${h.texto}`);
   if (e.lvl === 'err') return e;
+  const condRival = faltaRequisitoRival(p, h);   // Tectonic Edge (dinamicas.js)
+  if (condRival) { e.findings.push(condRival); e.lvl = worst(e.findings); }
+  if (h.tipo !== 'mana' && RE_DEVOLVER_IMPRONTA.test(h.efecto) && q && !cartaImpronta(q)) { e.findings.push(F('warn', `${q.name} no tiene ninguna carta exiliada: se puede activar, pero no devuelve nada`, '607.2a')); e.lvl = worst(e.findings); }
   if (typeof pagarLealtad === 'function' && q && h.tipo === 'loyalty') pagarLealtad(q, h, e);   // CR 606.4
   if (typeof pagarContadorCoste === 'function') pagarContadorCoste(q, h, e);   // Tendo Ice Bridge (lanzar.js)
   if (typeof pagarYAnotar === 'function') pagarYAnotar(p, manaDelCoste(h.coste), 0, e, q && q.card, 'habilidad');   // partida.js
-  const vida = String(h.coste).match(/pay (\d+) life/i);
-  if (vida) { S.life[p] -= +vida[1]; e.findings.push(F('ok', `Pagas ${vida[1]} vida${vida[1] === '1' ? '' : 's'} → ${S.life[p]}`, '119.4')); }
+  if (vida) { S.life[p] -= +vida[1]; e.findings.push(F('ok', `Pagas ${vida[1]} vida${vida[1] === '1' ? '' : 's'} → ${S.life[p]}`, '119.4')); avisarSinVidas(p, e); }
   if (h.tipo === 'mana') {
     if (q) q.tapped = yaGirado || h.gira;
     const ops = typeof opcionesDeMana === 'function' ? opcionesDeMana(h.efecto, p) : [];
@@ -208,9 +220,12 @@ function activarHabilidad(p, id, h, eleccion = null) {
     if (mana && typeof agregarManaCondicionado === 'function' && agregarManaCondicionado(p, q, h, mana, e)) return e;   // dinamicas.js
     if (mana) {
       S.pool[p] = (S.pool[p] || '') + mana;
+      marcarMana(p, q, h, mana, e);   // Path of Ancestry, Opal Palace (dinamicas.js)
+      const deRival = faltaManaRival(p, h, mana);   // Exotic Orchard (partida.js)
+      if (deRival) { e.findings.push(deRival); e.lvl = worst(e.findings); }
       e.findings.push(F('ok', `Se agrega ${mana} a la reserva de maná (ahora: ${S.pool[p]})`, '106.4', 'El maná que no se usa se vacía al terminar cada paso y fase (CR 106.4).'));
       const dolor = h.efecto.match(/deals (\d+) damage to you/i);   // tierras de dolor: Caves of Koilos, Battlefield Forge…
-      if (dolor) { S.life[p] -= +dolor[1]; anotarDano(p, +dolor[1]); e.findings.push(F('ok', `${q ? q.name : 'La tierra'} te hace ${dolor[1]} de daño → ${S.life[p]} vidas`, '120.3')); }
+      if (dolor) { S.life[p] -= +dolor[1]; anotarDano(p, +dolor[1]); e.findings.push(F('ok', `${q ? q.name : 'La tierra'} te hace ${dolor[1]} de daño → ${S.life[p]} vidas`, '120.3')); avisarSinVidas(p, e); }
     }
     return e;
   }
@@ -222,6 +237,12 @@ function activarHabilidad(p, id, h, eleccion = null) {
   return e;
 }
 
+/** Quedar con 0 vidas o menos hace perder: se avisa en la misma entrada. */
+function avisarSinVidas(p, e) {
+  if (S.life[p] > 0) return;
+  e.findings.push(F('warn', `${quien(p, 'Quedas', 'queda')} con ${S.life[p]} vidas: ${p === 'you' ? 'pierdes' : 'pierde'} la partida`, '704.5a'));
+  e.lvl = worst(e.findings);
+}
 /* ---------- probar sin hacer: ¿qué diría el juez si lo intento? ---------- */
 /** Ejecuta fn sobre una copia del estado y devuelve el veredicto, sin cambiar nada. */
 /** Foto de los objetos de la mesa que conserva su identidad (las hojas guardan referencias a ellos). */
@@ -318,7 +339,7 @@ function mesaNueva() {
   Object.assign(S, {
     contJug: {}, danoTurno: null, arribaConocida: {},
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
-    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
+    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, marcas: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
     stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null,

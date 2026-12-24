@@ -309,7 +309,7 @@ function resolverGramatica(o) {
       case 'enderezarse': if (src) { src.tapped = false; f.push(F('ok', `Se endereza ${src.name}`, '701.26b')); } else f.push(F('note', 'El permanente ya no está: no se endereza nada', '608.2b')); break;
       case 'contadores': {
         const blancos = g.objetivo ? perms : g.si ? (src ? [src] : []) : [...S.bf.you, ...S.bf.opp].filter(q => cumpleFiltroPerm(q, g.cada, o.ctrl));
-        if (!blancos.length) f.push(F('note', g.cada ? `No hay ningún ${filtroAlEspanol(g.cada)}: no se ponen contadores` : 'No hay dónde poner los contadores', '608.2b'));
+        if (!blancos.length) f.push(F('note', g.cada ? `No tienes nada que cumpla (${filtroAlEspanol(g.cada)}): no se ponen contadores` : 'No hay dónde poner los contadores', '608.2b'));
         blancos.forEach(q => ponerContadores(q, g.tipo, g.n, f));
         break;
       }

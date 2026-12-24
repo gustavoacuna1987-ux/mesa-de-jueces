@@ -128,7 +128,18 @@ function has(card, kw) {
 }
 const isType = (card, t) => card && norm(fullTypes(card)).includes(norm(t));
 const isInstantSpeed = card => isType(card, 'instant') || has(card, 'flash');
-const needsTarget = card => card && /\btarget\b/i.test(fullText(card));
+/**
+ * ¿El HECHIZO pide objetivos al lanzarlo? Solo instantáneos y conjuros cuyas instrucciones dicen «target», y las auras
+ * (CR 601.2c, 303.4a). Un «target» dentro de un disparo o una habilidad se elige cuando esa habilidad va a la pila (CR 603.3d, 602.2b).
+ */
+function needsTarget(card) {
+  if (!card) return false;
+  if (isType(card, 'instant') || isType(card, 'sorcery'))
+    return paragraphs(card).filter(t => !/^(?:[A-Z][\w' -]{2,24}\s+—\s+)?(whenever|when|at the beginning of)\b/i.test(t)).some(t => /\btarget\b/i.test(t.replace(/\([^)]*\)/g, ' ')));
+  return /\bAura\b/.test(String(card.tl || '')) && /^enchant\b/im.test(fullText(card));
+}
+/** Mareo de invocación: esta criatura no puede pagar costes con {T} (CR 302.6). */
+const conMareo = q => !!q && !!q.sick && tipoVivo(q, 'creature') && !tieneClave(q, 'haste');
 
 /* ---------- maná ---------- */
 function parseCost(mc) {
@@ -150,19 +161,30 @@ function parsePool(str) {
   return p;
 }
 const poolTotal = p => p.W + p.U + p.B + p.R + p.G + p.C;
+/**
+ * Reparte los símbolos híbridos ({C/W}, {2/U}, {G/P}) probando todas las combinaciones: con CCCC y U, Ulalek
+ * ({C/W}{C/U}{C/B}{C/R}{C/G}) se paga usando U en {C/U} (CR 107.4e). orden(colores, pool) dice cuál probar primero.
+ * Devuelve { pool, gen } con lo que queda y el genérico por pagar, o null si no alcanza.
+ */
+function repartirHibridos(hybrid, pool, gen, orden = cs => cs) {
+  if (!hybrid.length) return poolTotal(pool) >= gen ? { pool, gen } : null;
+  const [h, ...resto] = hybrid;
+  for (const o of orden(h.filter(x => /^[WUBRGC]$/.test(x)), pool)) {
+    if (!(pool[o] > 0)) continue;
+    const r = repartirHibridos(resto, { ...pool, [o]: pool[o] - 1 }, gen, orden);
+    if (r) return r;
+  }
+  const num = h.find(x => /^\d+$/.test(x));
+  if (num) { const r = repartirHibridos(resto, pool, gen + +num, orden); if (r) return r; }
+  return h.includes('P') ? repartirHibridos(resto, pool, gen, orden) : null;   // fireja: se paga con 2 vidas (CR 107.4f)
+}
 /** ¿Alcanza el maná declarado para pagar este coste? null = sin datos. */
 function canPay(mc, poolStr) {
   if (!poolStr || !poolStr.trim()) return null;
   const req = parseCost(mc), pool = parsePool(poolStr);
   for (const c of 'WUBRG') { if (pool[c] < req[c]) return false; pool[c] -= req[c]; }
   if (pool.C < req.C) return false; pool.C -= req.C;
-  for (const h of req.hybrid) {
-    const opt = h.find(o => /^[WUBRGC]$/.test(o) && pool[o] > 0);
-    if (opt) pool[opt]--;
-    else if (h.some(o => o === 'P')) continue;                 // fireja: puede pagarse con vidas
-    else { const n = h.find(o => /^\d+$/.test(o)); if (n && poolTotal(pool) >= +n) { let k = +n; for (const c of 'WUBRGC') while (k > 0 && pool[c] > 0) { pool[c]--; k--; } } else return false; }
-  }
-  return poolTotal(pool) >= req.gen;
+  return !!repartirHibridos(req.hybrid, pool, req.gen);
 }
 
 /* ---------- helpers de hallazgos ---------- */
@@ -189,7 +211,7 @@ function actLand(p, name) {
   if (!card) f.push(F('warn', `"${name}" no está en la base de datos`, null, 'Revisa el nombre exacto en inglés.'));
   else if (!isType(card, 'land')) f.push(F('err', `${card.n} no es una tierra`, '305.1', 'Jugar una tierra es una acción especial reservada a las cartas de tipo Land.'));
   f.push(...sorceryWindow(p, 'Jugar una tierra'));
-  if (S.lands[p] >= 1) f.push(F('err', `${pname(p)} ya jugó su tierra del turno (${S.lands[p]})`, '305.2', 'Un jugador solo puede jugar una tierra por turno salvo que un efecto lo permita.'));
+  if (S.lands[p] >= 1) f.push(F('err', `${quien(p, 'Ya jugaste tu', 'ya jugó su')} tierra del turno (${S.lands[p]})`, '305.2', 'Un jugador solo puede jugar una tierra por turno salvo que un efecto lo permita.'));
   const lvl = worst(f);
   let entered = null;
   if (lvl !== 'err') {
@@ -225,8 +247,6 @@ function actCast(p, name, opts = {}) {
   }
 
   if (card) {
-    infoRebaja = !opts.gratis && typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0) : null;   // dinamicas.js
-    const rebaja = infoRebaja ? infoRebaja.efectiva : 0;
     const kicker = (opts.kicker || []).filter(Boolean);   // lanzar.js (CR 702.33a): coste adicional
     const veces = Math.max(0, opts.multikicker || 0), mk = veces && typeof costeMultikicker === 'function' ? costeMultikicker(card) : null;   // lanzar.js (CR 702.33c)
     const evocar = opts.evocar && typeof costeEvocar === 'function' ? costeEvocar(card) : null;   // lanzar.js (CR 702.74a): coste alternativo
@@ -234,7 +254,10 @@ function actCast(p, name, opts = {}) {
     if (opts.evocar && opts.gratis) f.push(F('err', 'No se puede usar evocar al lanzarla sin pagar su coste: son dos costes alternativos', '118.9a'));
     const base = evocar || card.mc;
     if (evocar) f.push(F('ok', `Lanzas por evocar: pagas ${evocar} en vez de ${card.mc}`, '702.74a', 'Es un coste alternativo (CR 118.9): al entrar se sacrifica. Lo que dispara «cuando la lanzas» igual ocurre.'));
-    const coste = ((rebaja ? costeRebajado(base, rebaja) : base) + kicker.join('') + (mk ? mk.repeat(veces) : '')).replace(/^\{0\}(?=\{)/, '');   // «{0}{2}{2}» → «{2}{2}»
+    const entero = (base || '') + kicker.join('') + (mk ? mk.repeat(veces) : '');
+    infoRebaja = !opts.gratis && typeof rebajaAplicable === 'function' ? rebajaAplicable(p, card, 0, null, entero) : null;   // dinamicas.js
+    const rebaja = infoRebaja ? infoRebaja.efectiva : 0;   // rebaja el coste total, con los adicionales incluidos (CR 601.2f)
+    const coste = (rebaja ? costeRebajado(entero, rebaja) : entero).replace(/^\{0\}(?=\{)/, '');   // «{0}{2}{2}» → «{2}{2}»
     if (veces) f.push(!mk ? F('err', `${card.n} no tiene multikicker`, '702.33c')
       : F('ok', `Pagas el multikicker ${mk} ${vecesEnTexto(veces)}: el coste total es ${coste}`, '702.33c', 'Es un coste adicional opcional: eliges cuántas veces al lanzar y se paga todo junto (CR 601.2b, 601.2f).'));
     if (kicker.length) {
@@ -307,6 +330,15 @@ function actCastCommander(p) {
   return e;
 }
 
+/** Lo que impide pagar {T}: estar girado o el mareo de invocación. Si no conozco el coste (sin texto), solo avisa. */
+function faltaParaGirar(perm, desc, conTexto) {
+  const f = [], pideGirar = /\{[TQ]\}[^:]*:/.test(desc);
+  if (conTexto && !pideGirar) return f;   // «{3}: Untap this artifact» o Adaptar se pueden usar girada o con mareo
+  const lvl = conTexto ? 'err' : 'warn';
+  if (perm.tapped) f.push(F(lvl, conTexto ? `${perm.name} ya está girado` : `${perm.name} está girado: si el coste incluye {T} no puedes pagarlo`, '107.5', 'El símbolo {T} exige que el permanente esté enderezado.'));
+  if (conMareo(perm)) f.push(F(lvl, `${perm.name} tiene mareo de invocación: no puede pagar costes con {T}`, '302.6', 'Debe haber estado bajo tu control desde el inicio de tu turno, salvo Prisa. También vale para las habilidades de maná.'));
+  return f;
+}
 function actActivate(p, permId, kind, label) {
   const perm = S.bf[p].find(x => x.id === +permId);
   const f = [];
@@ -316,8 +348,8 @@ function actActivate(p, permId, kind, label) {
 
   if (kind === 'mana') {
     f.push(F('ok', 'Las habilidades de maná no usan la pila y no pueden ser respondidas', '605.3a', 'Se resuelven inmediatamente; nadie recibe prioridad. Puedes activarlas incluso mientras pagas un coste.'));
-    if (perm.tapped && /\{T\}/i.test(desc)) f.push(F('err', `${perm.name} ya está girado`, '107.5', 'El símbolo {T} exige que el permanente esté enderezado.'));
-    if (perm.tapped) perm.tapped = true; else perm.tapped = true;
+    f.push(...faltaParaGirar(perm, desc, !!label));
+    if (worst(f) !== 'err') perm.tapped = true;
     return push(`${pname(p)} activa ${desc} (maná)`, worst(f), f);
   }
 
@@ -330,9 +362,7 @@ function actActivate(p, permId, kind, label) {
     if ((card && /activate only as a sorcery|any time you could cast a sorcery/i.test(fullText(card))) || /: Equip\b/.test(desc))   // Equipar: velocidad de conjuro (CR 702.6a)
       f.push(...sorceryWindow(p, 'Esta habilidad (restringida a velocidad de conjuro)'));
     else f.push(F('ok', 'Las habilidades activadas pueden usarse en cualquier ventana de prioridad', '117.1b', 'Salvo que su texto restrinja el momento.'));
-    if (perm.tapped) f.push(F('warn', `${perm.name} está girado: si el coste incluye {T} no puedes pagarlo`, '302.6', 'Un coste con {T} exige que el permanente esté enderezado.'));
-    if (perm.sick && tipoVivo(perm, 'creature') && !tieneClave(perm, 'haste'))   // como está ahora: una criatura vuelta tierra no tiene mareo (CR 302.6)
-      f.push(F('warn', `${perm.name} tiene mareo de invocación: no puede pagar costes con {T} o {Q}`, '302.6', 'Debe haber estado bajo tu control desde el inicio de tu turno, salvo Prisa.'));
+    f.push(...faltaParaGirar(perm, desc, !!label));
   }
   const lvl = worst(f);
   if (lvl !== 'err') {
@@ -500,13 +530,14 @@ function actResolve() {
     return push(`Se resuelve ${o.name} — sin pagar`, worst(f), f);
   }
 
-  if (o.card && needsTarget(o.card) && !o.isCopy)
+  if (o.card && !o.isCopy && (o.kind === 'spell' ? needsTarget(o.card) : /\btarget\b/i.test(o.effect || '')))
     f.push(F('note', 'Al resolver se comprueban los objetivos: si todos son ilegales, el hechizo no se resuelve y no hace nada', '608.2b', 'Esto se llama "fizzle". No es lo mismo que ser contrarrestado.'));
 
   let entered = null;
   if (o.kind === 'spell' && isPermanentSpell(o.card)) {
     entered = { id: uid++, name: o.isCopy ? o.card.n + ' (ficha)' : o.name, card: o.card, ctrl: o.ctrl, tapped: false, sick: true, token: !!o.isCopy };
     entered.pateado = (o.multikicker || 0) + (o.kicker || []).length;   // veces que se pagó el kicker (CR 702.33d)
+    if (o.contadoresCmd) entered.contadoresCmd = o.contadoresCmd;   // Opal Palace (dinamicas.js)
     if (o.evocado) entered.evocado = true;   // evocar (lanzar.js, CR 702.74a)
     S.bf[o.ctrl].push(entered);
     if (o.isCopy) S.tally.tokens++;

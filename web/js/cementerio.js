@@ -11,6 +11,31 @@ function costeSacrificio(coste) {
   const m = String(coste || '').match(/sacrifice (a|an|one|two|three) ([a-z ]+?)s?(?:,|$)/i);
   return m ? { n: NUMW[m[1].toLowerCase()] || 1, tipo: m[2].trim().toLowerCase() } : null;
 }
+/** Qué sacrifica el coste de una habilidad de q: { propio } (se sacrifica a sí misma), { n, tipo } (se elige), { raro } o null. */
+function sacrificioDe(q, h) {
+  const m = String((h && h.coste) || '').match(/\bsacrifice (.+)$/i);
+  if (!m) return null;
+  const que = norm(m[1]), nombre = norm((q.card && q.card.n) || q.name), corto = nombre.split(',')[0];
+  if (/^(this|it)\b/.test(que) || que.startsWith(nombre) || que.startsWith(corto)) return { propio: true };
+  return costeSacrificio(h.coste) || { raro: m[1] };
+}
+const sirveParaSacrificar = (q, p, sac) => !!q && q.ctrl === p && sac.tipo.split(' ').every(w => w === 'permanent' || (w === 'token' ? !!q.token : descriptorVivo(q, w)));
+const candidatosSacrificio = (p, sac) => (S.bf[p] || []).filter(q => sirveParaSacrificar(q, p, sac));
+const textoSacrificio = sac => `${sac.n === 1 ? 'un permanente' : sac.n + ' permanentes'} de tipo ${TIPO_SAC_ES[sac.tipo] || sac.tipo}`;
+function faltaSacrificio(p, h, sac) {
+  if (sac.propio || sac.raro) return null;
+  const ids = [...new Set(h.sacrificados || [])];
+  if (ids.length === sac.n && ids.every(i => sirveParaSacrificar(buscarPerm(i), p, sac))) return null;
+  return F('err', `Hay que sacrificar ${textoSacrificio(sac)}${candidatosSacrificio(p, sac).length < sac.n ? ' y no tienes' : ': elige cuál'}`, '602.2b', 'Sacrificar es parte del coste: se elige y se hace al activarla.');
+}
+/** Paga el «Sacrifice …»: ocurre al activar, antes de que alguien pueda responder. */
+function pagarSacrificio(q, h, sac, e) {
+  if (sac.raro) { e.findings.push(F('warn', `El coste también pide sacrificar «${sac.raro}»: hazlo a mano`, '602.2b')); e.lvl = worst(e.findings); return; }
+  const qs = sac.propio ? [q] : h.sacrificados.map(buscarPerm);
+  e.findings.push(F('ok', `Sacrificas ${qs.map(x => x.name).join(', ')}: es parte del coste`, '602.2b', 'Se sacrifica al activar, no al resolver: aunque contrarresten la habilidad, no vuelve.'));
+  e.destacar = true;
+  qs.forEach(x => moverPermanente(x.id, 'gy'));
+}
 const TIPO_SAC_ES = { land: 'tierra', creature: 'criatura', artifact: 'artefacto', permanent: 'permanente' };
 /** Activa la habilidad k de una carta de tu cementerio, sacrificando esos permanentes si el coste lo pide. */
 function activarDesdeCementerio(p, nombre, k = 0, sacrificados = []) {

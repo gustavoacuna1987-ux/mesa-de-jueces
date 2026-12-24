@@ -199,7 +199,7 @@ function danoDeCombate() {
       moverPermanente(q.id, 'gy');
     }
   }
-  for (const s of seatList()) if (S.life[s] <= 0) f.push(F('warn', `${pname(s)} queda con ${S.life[s]} vidas y pierde la partida`, '704.5a'));
+  for (const s of seatList()) if (S.life[s] <= 0) f.push(F('warn', `${quien(s, 'Quedas', 'queda')} con ${S.life[s]} vidas: ${s === 'you' ? 'pierdes' : 'pierde'} la partida`, '704.5a'));
   if (!f.some(x => /daño/.test(x.msg))) f.push(F('note', 'Ninguna criatura hace daño', '510.1'));
   e.lvl = worst(f);
   return e;

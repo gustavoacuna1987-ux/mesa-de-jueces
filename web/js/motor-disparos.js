@@ -14,11 +14,15 @@ function paragraphs(card) {
 }
 
 /* Divide "Whenever X, Y" en condición y efecto. */
+const PALABRA_LISTA = '(?:\\d+|artifact|instant|sorcery|creature|enchantment|planeswalker|land|battle|white|blue|black|red|green)';
+const RE_LISTA = new RegExp(`\\b${PALABRA_LISTA}(?:, ${PALABRA_LISTA})+,? or ${PALABRA_LISTA}\\b`, 'gi');
 function splitClause(par) {
   const p = par.replace(/^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/, '');   // quita "Landfall — "
-  const m = p.match(/^((?:whenever|when|at the beginning of)\b[^,]*(?:,[^,]*?)??),\s*(.+)$/i);
+  // las comas de una lista («mana value 4, 5, or 6», «an artifact, instant, or sorcery spell») no terminan la condición
+  const tapado = p.replace(RE_LISTA, s => s.replace(/,/g, '\u0001')), abrir = s => s.replace(/\u0001/g, ',').trim();
+  const m = tapado.match(/^((?:whenever|when|at the beginning of)\b[^,]*(?:,[^,]*?)??),\s*(.+)$/i);
   if (!m) return null;
-  return { cond: m[1].trim(), effect: m[2].trim(), raw: p };
+  return { cond: abrir(m[1]), effect: abrir(m[2]), raw: p };
 }
 function triggerClauses(card) {
   if (!card) return [];
@@ -86,11 +90,16 @@ function spellMatchesFilter(card, filter) {
     if (!(greater ? (card.cmc || 0) >= n : (card.cmc || 0) <= n)) return { ok: false, sure };
     f = f.replace(/with mana value \d+ or (greater|less)/, '');
   }
+  const lista = !mv && f.match(/mana value ((?:\d+, )*\d+(?:,? or \d+)?)(?![\w ]*(?:greater|less))/);   // «mana value 4, 5, or 6»
+  if (lista) {
+    if (!lista[1].match(/\d+/g).includes(String(card.cmc || 0))) return { ok: false, sure };
+    f = f.replace(/with mana value [\d, or]+/, '');
+  }
   f = f.replace(/\bspells?\b/g, ' ').replace(/\bwith\b[\s\S]*$/, '').trim();
   if (!f) return { ok: true, sure };
 
   // grupos separados por "or" → basta con que uno encaje
-  for (const group of f.split(/\s+or\s+/)) {
+  for (const group of f.split(/,?\s+or\s+|,\s*/)) {
     const words = group.split(/\s+/).filter(w => !['a', 'an', 'the', 'another', 'other', 'any'].includes(w));
     if (!words.length) return { ok: true, sure };
     if (words.every(w => descriptorMatches(card, w))) return { ok: true, sure };

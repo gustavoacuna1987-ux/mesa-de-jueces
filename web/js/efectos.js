@@ -15,13 +15,19 @@ function parseEffects(text) {
   const acts = [];
   let m;
 
+  // «… for each colorless creature you control»: se multiplica al resolverse; otro «for each» no se sabe contar
+  const poner = (m, acto) => {
+    const cada = t.slice(m.index + m[0].length).match(/^\s*for each ([^.,]+)/i);
+    if (!cada) acts.push(acto);
+    else if (/^[\w -]+ you control$/i.test(cada[1].trim())) acts.push({ ...acto, porCada: cada[1].trim() });
+  };
   // daño / pérdida de vida a cada oponente
-  if ((m = t.match(/deals?\s+(\d+)\s+damage\s+to\s+each\s+(?:of\s+your\s+)?opponents?/i))) acts.push({ k: 'dmgOpp', n: +m[1] });
-  else if ((m = t.match(/each\s+opponent\s+loses\s+(\d+)\s+life/i))) acts.push({ k: 'dmgOpp', n: +m[1], loss: true });
-  if ((m = t.match(/deals?\s+(\d+)\s+damage\s+to\s+each\s+player/i))) acts.push({ k: 'dmgAll', n: +m[1] });
-  if ((m = t.match(/you\s+gain\s+(\d+)\s+life/i))) acts.push({ k: 'gain', n: +m[1] });
-  if ((m = t.match(/you\s+lose\s+(\d+)\s+life/i))) acts.push({ k: 'lose', n: +m[1] });
-  if ((m = t.match(/\bdraws?\s+(a|two|three|four|five|\d+)\s+cards?/i))) acts.push({ k: 'draw', n: numOf(m[1]) });
+  if ((m = t.match(/deals?\s+(\d+)\s+damage\s+to\s+each\s+(?:of\s+your\s+)?opponents?/i))) poner(m, { k: 'dmgOpp', n: +m[1] });
+  else if ((m = t.match(/each\s+opponent\s+loses\s+(\d+)\s+life/i))) poner(m, { k: 'dmgOpp', n: +m[1], loss: true });
+  if ((m = t.match(/deals?\s+(\d+)\s+damage\s+to\s+each\s+player/i))) poner(m, { k: 'dmgAll', n: +m[1] });
+  if ((m = t.match(/you\s+gain\s+(\d+)\s+life/i))) poner(m, { k: 'gain', n: +m[1] });
+  if ((m = t.match(/you\s+lose\s+(\d+)\s+life/i))) poner(m, { k: 'lose', n: +m[1] });
+  if ((m = t.match(/\bdraws?\s+(a|two|three|four|five|\d+)\s+cards?/i))) poner(m, { k: 'draw', n: numOf(m[1]) });
 
   // fichas de criatura:  create a 0/1 colorless Eldrazi Spawn creature token
   const re = /creates?\s+(a|an|one|two|three|four|five|\d+)\s+([\dX*+\-]+\/[\dX*+\-]+)\s+(.+?)\s+creature\s+tokens?/gi;
@@ -71,6 +77,7 @@ function applyEffects(obj) {
   if (typeof resolverExilioBocaAbajo === 'function') { const fx = resolverExilioBocaAbajo(obj); if (fx) return fx; }   // +1 de Ugin, the Ineffable
   if (typeof resolverExilioRival === 'function') { const fx = resolverExilioRival(obj); if (fx) return fx; }   // los dos Ulamog (cascada.js)
   const falta = typeof avisoNoEntiende === 'function' ? avisoNoEntiende(obj) : [];   // nunca en silencio (cobertura.js)
+  if (typeof exiliaEseJugador === 'function') falta.unshift(...exiliaEseJugador(obj));   // Sire of Stagnation (cascada.js)
   if (typeof resolverMirar === 'function') { const fx = resolverMirar(obj); if (fx) return fx.concat(falta); }   // mirar las de arriba (mirar.js)
   if (typeof efectosEspeciales === 'function') { const fx = efectosEspeciales(obj); if (fx) return fx.concat(falta); }   // dinamicas.js
   const g = typeof resolverGramatica === 'function' ? resolverGramatica(obj) : null;   // verbos y objetivos (gramatica.js)
@@ -81,7 +88,14 @@ function applyEffects(obj) {
   const ctrl = obj.ctrl, opps = seatList().filter(s => s !== ctrl);
   const born = [];
 
-  for (const a of acts) {
+  for (const a0 of acts) {
+    let a = a0;
+    if (a0.porCada) {
+      const F0 = leerFiltro(a0.porCada), hay = S.bf[ctrl].filter(q => cumpleFiltroPerm(q, F0, ctrl)).length;
+      f.push(F('note', `Cuenta ${hay} (${filtroAlEspanol(F0)}): ${a0.n} por cada una`, '608.2i', 'Se cuenta al resolverse, no al activar.'));
+      if (!hay) continue;
+      a = { ...a0, n: a0.n * hay };
+    }
     if (a.k === 'dmgOpp') {
       for (const s of opps) { S.life[s] -= a.n; S.tally.dmg[s] = (S.tally.dmg[s] || 0) + a.n; if (!a.loss) anotarDano(s, a.n); }
       f.push(F('ok', `${a.loss ? 'Cada oponente pierde' : 'Hace'} ${a.n} ${a.loss ? 'vida(s)' : 'de daño a cada oponente'} → ${opps.map(s => `${pname(s)} ${S.life[s]}`).join(', ')}`,
@@ -105,6 +119,7 @@ function applyEffects(obj) {
         a.n > 1 ? 'Entran SIMULTÁNEAMENTE: cada una ve entrar a las otras y dispara las habilidades de "otra criatura entra".' : ''));
     }
   }
+  for (const q of born) f.push(...contadoresPorSed(q).filter(x => x.lvl === 'ok'));   // Twins of Discord les da sed de sangre (lanzar.js)
   // las fichas entran a la vez: se disparan los "entra" ya con todas en mesa (CR 603.6)
   for (const q of born) fireTriggers({ type: 'etb', perm: q, ctrl }, null);
   return f.concat(falta);

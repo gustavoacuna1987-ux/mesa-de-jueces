@@ -188,30 +188,30 @@ function costeRebajado(mc, n) {
   return out || '{0}';
 }
 /** Total de la rebaja que de verdad se aplica (solo a la parte genérica, extra incluido). */
-function rebajaAplicable(p, card, extra = 0, fijadas = null) {
+function rebajaAplicable(p, card, extra = 0, fijadas = null, coste = card && card.mc) {
   const rebajas = fijadas || rebajasDeCoste(p, card);
   const total = rebajas.reduce((s, r) => s + r.n, 0);
-  return { rebajas, total, efectiva: Math.min(total, genericoDe(card && card.mc) + extra) };
+  return { rebajas, total, efectiva: Math.min(total, genericoDe(coste) + extra) };
 }
 /** Anota las rebajas en la entrada del registro y devuelve el genérico extra ya rebajado (puede ser negativo). */
-function anotarRebajas(p, card, extra, e) {
+function anotarRebajas(p, card, extra, e, coste = card.mc) {
   if (!e || e.lvl === 'err') return extra;
   const enPila = e.spellId && S.stack.find(o => o.id === e.spellId);
-  const { rebajas, total, efectiva } = rebajaAplicable(p, card, extra, enPila && enPila.rebajas);
+  const { rebajas, total, efectiva } = rebajaAplicable(p, card, extra, enPila && enPila.rebajas, coste);
   if (!rebajas.length) return extra;
   const quien = rebajas.map(r => `${r.fuente} (−{${r.n}})`).join(', ');
-  const gen = genericoDe(card.mc), deLaCarta = Math.min(efectiva, gen), deExtra = extra - (efectiva - deLaCarta);
-  const paga = costeRebajado(card.mc, deLaCarta) + (deExtra > 0 ? ` + {${deExtra}}` : '');
-  e.findings.push(F('ok', `Cuesta {${total}} menos por ${quien}: pagas ${paga} en vez de ${card.mc}${extra ? ` + {${extra}}` : ''}`, '601.2f',
+  const gen = genericoDe(coste), deLaCarta = Math.min(efectiva, gen), deExtra = extra - (efectiva - deLaCarta);
+  const paga = costeRebajado(coste, deLaCarta) + (deExtra > 0 ? ` + {${deExtra}}` : '');
+  e.findings.push(F('ok', `Cuesta {${total}} menos por ${quien}: pagas ${paga} en vez de ${coste}${extra ? ` + {${extra}}` : ''}`, '601.2f',
     'La rebaja se aplica al calcular el coste total, antes de pagar. Solo baja la parte genérica (el número): nunca los símbolos de color ni {C}.'));
   if (efectiva < total) e.findings.push(F('note', `La rebaja sobra en {${total - efectiva}}: el coste no puede bajar de {0} ni tocar los símbolos de color`, '601.2f'));
   return extra - efectiva;
 }
 /** Texto corto para la opción «Lanzar»: «Cuesta {C} (Ugin, the Ineffable −{2})». */
-function textoRebaja(p, card) {
-  const { rebajas, efectiva } = rebajaAplicable(p, card, 0);
-  if (!rebajas.length) return '';
-  return `Cuesta ${costeRebajado(card.mc, efectiva)} en vez de ${card.mc}: ${rebajas.map(r => `${r.fuente} −{${r.n}}`).join(', ')} (CR 601.2f)`;
+function textoRebaja(p, card, coste = card.mc) {
+  const { rebajas, efectiva } = rebajaAplicable(p, card, 0, null, coste);
+  if (!rebajas.length || !efectiva) return '';
+  return `Cuesta ${costeRebajado(coste, efectiva)} en vez de ${coste}: ${rebajas.map(r => `${r.fuente} −{${r.n}}`).join(', ')} (CR 601.2f)`;
 }
 
 /* ---------- al entrar: girada y «as this enters, choose a creature type» (CR 614.1c, 614.12) ---------- */
@@ -229,6 +229,7 @@ function alEntrar(q) {
   if (q && entraGirada(q.card)) { q.tapped = true; f.push(F('ok', `${q.name} entra girada`, '614.1c', 'Es un efecto de reemplazo: entra así, no se gira después.')); }
   if (q && pideTipo(q.card)) f.push(F('warn', `Al entrar eliges un tipo de criatura para ${q.name}`, '614.12', 'Se elige mientras entra: no usa la pila y nadie puede responder antes.'));
   f.push(...contadoresIniciales(q));
+  f.push(...contadoresPorPalacio(q));   // Opal Palace
   if (typeof contadoresPorKicker === 'function') f.push(...contadoresPorKicker(q));   // multikicker (lanzar.js)
   if (typeof contadoresAlEntrar === 'function') f.push(...contadoresAlEntrar(q));   // Tendo Ice Bridge (lanzar.js)
   if (typeof contadoresPorExilio === 'function') f.push(...contadoresPorExilio(q));   // Ulamog, the Defiler (cascada.js)
@@ -426,6 +427,8 @@ function cumplirAdivinar(id, lista) {
 }
 /** La siguiente decisión que espera a un jugador (o null): { clave, tipo, ... }. */
 function siguienteDecision() {
+  const ley = leyendasRepetidas();
+  if (ley) return { clave: 'ley' + ley.qs.map(q => q.id).join('-'), tipo: 'leyenda', ...ley };
   for (const p of ['you', 'opp']) {
     for (const q of S.bf[p] || []) {
       if (q.imprintPend) return { clave: 'imp' + q.id, tipo: 'impronta', q };
@@ -511,6 +514,85 @@ function faltaRequisito(p, h) {
     'Es una restricción de la habilidad: mientras no se cumpla, no se puede activar.');
 }
 
+/** «Activate only if an opponent controls four or more lands» (Tectonic Edge): aviso si en la mesa no se ven. */
+function faltaRequisitoRival(p, h) {
+  const m = String((h && h.efecto) || '').match(/Activate only if an opponent controls (\w+) or more (lands?|artifacts?|creatures?|enchantments?)\./i);
+  if (!m) return null;
+  const n = numeroEn(m[1]), tipo = tipoSingular(m[2]), hay = cuantosControla(OPP(p), tipo);
+  return hay >= n ? null : F('warn', `Solo se puede activar si un oponente controla ${n} o más ${TIPO_ES[tipo] || m[2]} (en la mesa tiene ${hay}): confírmalo`, '602.5b');
+}
+
+/* ---------- maná que hace algo cuando se gasta: Path of Ancestry y Opal Palace (CR 106.6) ---------- */
+const RE_MARCA_ADIVINAR = /when that mana is spent to cast a creature spell that shares a creature type with your commander, scry (\d+)/i;
+const RE_MARCA_COMANDANTE = /if you spend this mana to cast your commander, it enters with a number of additional \+1\/\+1 counters/i;
+/** Al agregar ese maná se anota de dónde salió; va en la reserva normal. */
+function marcarMana(p, q, h, mana, e) {
+  const adiv = String(h.efecto).match(RE_MARCA_ADIVINAR), cmd = RE_MARCA_COMANDANTE.test(h.efecto);
+  if (!adiv && !cmd) return;
+  S.marcas = S.marcas || { you: [], opp: [] };
+  for (const m of mana) (S.marcas[p] = S.marcas[p] || []).push({ m, tipo: adiv ? 'adivinar' : 'comandante', n: adiv ? +adiv[1] : 0, fuente: q ? q.name : '' });
+  e.findings.push(F('note', adiv ? `Si lo gastas en una criatura que comparte tipo con tu comandante, adivinas ${adiv[1]}` : 'Si lo gastas en tu comandante, entra con contadores +1/+1', '106.6'));
+}
+function marcaSirve(p, r, card) {
+  const cmd = cardByName(S.commander[p]);
+  if (!card || !cmd) return false;
+  if (r.tipo === 'comandante') return norm(cmd.n) === norm(card.n);
+  if (!isType(card, 'creature')) return false;
+  return has(card, 'changeling') || has(cmd, 'changeling') || subtiposDe(card).some(s => subtiposDe(cmd).some(x => norm(x) === norm(s)));
+}
+const marcasUtiles = (p, card) => ((S.marcas && S.marcas[p]) || []).filter(r => marcaSirve(p, r, card));
+/** Al pagar: cuáles de esos manás se gastaron (los que sirven se cuentan primero) y qué provocan. */
+function gastarMarcas(p, card, antes, despues, e, uso) {
+  const lista = (S.marcas && S.marcas[p]) || [];
+  if (!lista.length) return;
+  const a = contarSimbolos(antes), d = contarSimbolos(despues), quedan = [], usadas = [];
+  for (const c of 'WUBRGC') {
+    let gasto = (a[c] || 0) - (d[c] || 0), sinMarca = Math.max(0, (a[c] || 0) - lista.filter(r => r.m === c).length);
+    const sirve = r => uso === 'hechizo' && marcaSirve(p, r, card);
+    for (const r of lista.filter(x => x.m === c).sort((x, y) => sirve(y) - sirve(x))) {
+      if (gasto > 0 && sirve(r)) { gasto--; usadas.push(r); }
+      else if (gasto > sinMarca) gasto--;
+      else quedan.push(r);
+    }
+  }
+  S.marcas[p] = quedan;
+  for (const r of usadas) {
+    const enPila = e && S.stack.find(o => o.id === e.spellId);
+    if (r.tipo === 'comandante') { if (enPila) enPila.contadoresCmd = r.fuente; e.findings.push(F('ok', `Gastas maná de ${r.fuente} en tu comandante: entrará con contadores +1/+1`, '106.6')); continue; }
+    S.stack.push({ id: uid++, kind: 'trigger', name: `${r.fuente} — al gastar su maná`, card: cardByName(r.fuente), ctrl: p, targets: '', effect: `Scry ${r.n}.`, optional: false, cost: '', pay: true, auto: true });
+    push(`⚡ Disparo: ${r.fuente} — adivinar ${r.n}`, 'note', [F('note', `Gastaste su maná en ${card.n}, que comparte tipo con tu comandante`, '603.2', 'Va a la pila encima del hechizo: se resuelve antes.')]);
+    S.passes = 0;
+  }
+}
+/** Opal Palace: el comandante entra con un contador +1/+1 por cada vez que se lanzó desde la zona de mando. */
+function contadoresPorPalacio(q) {
+  const n = q && q.contadoresCmd ? S.cmdCast[q.ctrl] || 0 : 0;
+  if (!n) return [];
+  fijarContador(q, '+1/+1', (contadoresDe(q)['+1/+1'] || 0) + n);
+  return [F('ok', `${q.contadoresCmd}: ${q.name} entra con ${n} contador${n === 1 ? '' : 'es'} +1/+1 (veces que se lanzó desde la zona de mando)`, '614.1c')];
+}
+
+/* ---------- regla de leyendas (CR 704.5j) ---------- */
+/** Dos o más legendarios con el mismo nombre de un jugador: { p, nombre, qs } o null. */
+function leyendasRepetidas() {
+  for (const p of ['you', 'opp']) {
+    const por = new Map();
+    for (const q of S.bf[p] || []) if (q.card && isType(q.card, 'legendary')) por.set(norm(q.card.n), [...(por.get(norm(q.card.n)) || []), q]);
+    for (const qs of por.values()) if (qs.length > 1) return { p, nombre: qs[0].card.n, qs };
+  }
+  return null;
+}
+/** Te quedas con uno; los demás van al cementerio (no es sacrificar ni destruir). */
+function cumplirLeyenda(id) {
+  const q = buscarPerm(id);
+  if (!q) return null;
+  const otros = S.bf[q.ctrl].filter(x => x !== q && x.card && norm(x.card.n) === norm(q.card.n));
+  const e = push(`Regla de leyendas: ${quien(q.ctrl, 'conservas', 'conserva')} ${q.name}`, 'ok', [F('ok', `${otros.map(x => x.name).join(', ')} va al cementerio`, '704.5j', 'Con dos legendarios del mismo nombre eliges uno. No se sacrifica ni se destruye: indestructible no lo salva. No usa la pila.')]);
+  e.destacar = true;
+  otros.forEach(x => moverPermanente(x.id, 'gy'));
+  return e;
+}
+
 /** Cómo se dice la condición en la mesa, corto: «Eldrazi incoloros», «criaturas Elf»… */
 function condicionCorta(r) {
   const c = String(r.cond || '').toLowerCase();
@@ -576,7 +658,7 @@ function pagarConCondiciones(p, mc, extra, card, uso = 'hechizo') {
   const sirven = R.filter(r => manaSirve(r, card, uso) !== false), noSirven = R.filter(r => manaSirve(r, card, uso) === false);
   const N = S.pool[p] || '';
   const total = sirven.map(r => r.m).join('') + N;
-  const resto = pagarConReserva(total, mc, extra);
+  const resto = pagarConReserva(total, mc, extra, preferenciasDePago(p, card, uso, (sirven.map(r => r.m).join('').match(/C/g) || []).length));
   if (resto == null) {
     const conTodo = noSirven.length > 0 && pagarConReserva(R.map(r => r.m).join('') + N, mc, extra) != null;
     return { ok: false, noSirven, conTodo };

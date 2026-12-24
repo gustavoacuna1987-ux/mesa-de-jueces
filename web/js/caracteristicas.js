@@ -305,6 +305,8 @@ function equipar(p, eqId, tId) {
   const f = [...sorceryWindow(p, 'Equipar')];
   const falta = faltaParaUnir(a, t);
   if (falta) f.push(falta);
+  const manto = a && t && noSePuedeApuntar(t, p, a);   // gramatica.js: equipar apunta (CR 702.6a)
+  if (manto) f.push(F('err', `${t.name} ${manto}: no puede ser objetivo de equipar`, /manto/.test(manto) ? '702.18b' : '702.16b', 'Para mover un equipo que da manto, primero quítalo de ahí equipando a otra criatura.'));
   if (f.some(x => x.lvl === 'err')) return push(`${a.name}: equipar`, 'err', f);
   const h = { coste, efecto: 'Attach to target creature you control.', tipo: 'normal', texto: `Equip ${coste}`, gira: false, objetivoId: t.id };
   const e = activarHabilidad(p, a.id, h);

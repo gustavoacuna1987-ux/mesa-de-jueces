@@ -145,6 +145,16 @@ function resolverExilioRival(o) {
   decisionPendiente(o, { tipo: 'exilioRival', def, n, mitad, elegir: /^target/i.test(m[1]) });
   return [F('warn', `${pname(def)} exilia ${queCosa}`, mitad ? '107.1a' : '701.13a', 'Playmat no lleva la biblioteca de los rivales: anota cuántas cartas tenía y, si quieres, la de mayor valor de maná que exilió.')];
 }
+/** «that player exiles the top two cards of their library» (Sire of Stagnation): el que jugó la tierra. */
+function exiliaEseJugador(o) {
+  const m = String(o.effect || '').match(/that player exiles the top (\w+) cards? of their library/i);
+  if (!m) return [];
+  const n = NUM_EXILIO[m[1].toLowerCase()] || +m[1] || numOf(m[1]) || 1, def = OPP(o.ctrl);
+  if (!hayBiblioteca(def)) return [F('note', `El rival que jugó la tierra exilia ${n} cartas de arriba de su biblioteca: hazlo en la mesa`, '701.13a', 'Playmat no lleva la biblioteca de los rivales. Si necesitas esas cartas (Ulamog, the Defiler las cuenta), anótalas en su exilio.')];
+  const k = Math.min(n, S.lib[def].length);
+  S.ex[def].push(...S.lib[def].splice(0, k));
+  return [F('ok', `${pname(def)} exilia ${k} de arriba de su biblioteca (le quedan ${S.lib[def].length})`, '701.13a')];
+}
 /** Anota lo que exilió el rival: con cuántas cartas tenía calcula cuántas exilia; la carta queda en su exilio. */
 function cumplirExilioRival(id, { biblioteca = null, carta = '', def = null } = {}) {
   const d = (S.pend || []).find(x => x.id === id);

@@ -396,6 +396,18 @@ pero se resuelve sin hacer nada y sin avisar. Errores encontrados al medir:
    - *Segunda revisión del 24-12-2026*: Plains, Island, Swamp, Mountain y Forest no ofrecían maná, solo «Girar» (su
      texto va entre paréntesis y Playmat lo saltaba). Ahora lo dan por su tipo (CR 305.6), igual que las duales tipo
      Bayou, y «Girar» avisa que no agrega maná. El mapa de cobertura no lo veía: solo mide habilidades escritas.
+   - *Auditoría del 24-12-2026*: se jugaron las cartas del mazo con ~95 jugadas de prueba y se comparó con su texto y las
+     reglas. Corregido, cada cosa con su prueba:
+     - Pagar: sacrificar como coste (tierras buscadoras, Hedrons, World Map, Tectonic Edge, Spawn y Scion; Ingenuity Engine
+       pregunta cuál); híbridos (Ulalek con CCCC y un color); la rebaja también baja kicker y multikicker; no se paga vida
+       que no se tiene. Con Ulalek en la mesa, lo genérico se paga dejando {C}{C} para su disparo.
+     - Maná: mareo de invocación en habilidades de maná; Exotic Orchard avisa los colores que ninguna tierra rival da;
+       Path of Ancestry adivina 1 y Opal Palace pone contadores al comandante.
+     - Efectos: Kozilek's Unsealing solo con 4, 5 o 6; Tomb of the Spirit Dragon cuenta criaturas incoloras; las fichas entran
+       con la sed de sangre de Twins; regla de leyendas (se elige con cuál quedarse); no se equipa a una criatura con manto.
+     - Avisos: «requiere objetivos» solo si los pide el hechizo; Sire of Stagnation; Labyrinth sin carta exiliada; Tectonic Edge.
+     - Lección: el mapa de cobertura dice si se entiende el texto, no si el resultado es correcto. Eso solo se ve jugando.
+     - Límite: Playmat no lleva las tierras de los oponentes 2 y 3 ni las bibliotecas rivales; ahí avisa en vez de decidir.
 
 Orden sugerido: 1 → 2 → 3 (por familias de verbos, midiendo el mapa en cada una) → 4. La lista real del mazo no se
 sube al repo: el mapa lee el mazo cargado en el navegador; las pruebas usan cartas sueltas.

@@ -2051,6 +2051,149 @@ prueba('Simulación: el comandante y las cartas clave se pueden lanzar cuando al
   cierto(probLanzarHasta(r, 'Glaring Fleshraker', 10) <= ver + 0.03, 'no se puede lanzar más seguido de lo que se ve');
 });
 
+/* ---------- auditoría del 24-12-2026: errores encontrados jugando las cartas del mazo ---------- */
+const conPool = (pool, lib = ['Wastes', 'Wastes', 'Wastes', 'Forest']) => { mesaConBiblioteca(lib); S.pool.you = pool; };
+const ficha = nombre => { const c = tokenCard({ name: nombre, pt: '0/1', colorless: true }), q = { id: uid++, name: c.n, card: c, ctrl: 'you', tapped: false, sick: true, token: true }; S.bf.you.push(q); return q; };
+const usar = (q, k = 0, mas = {}) => activarHabilidad('you', q.id, { ...habilidadesDePerm(q)[k], ...mas }, mas.color || null);
+const mensajes = e => e.findings.map(f => f.msg).join(' | ');
+const lanza = (n, o) => { S.hand.you.push(n); return lanzarDesdeMano('you', n, o); };
+const resolver1 = () => { S.passes = passesNeeded(); return actResolve(); };
+
+prueba('Sacrificar es parte del coste: la carta se va al activarla, no al resolverse (CR 602.2b)', () => {
+  for (const [n, k, pool] of [['Bloodstained Mire', 0, ''], ['Tranquil Landscape', 1, ''], ['Hedron Archive', 1, 'CC'], ['Dreamstone Hedron', 1, 'CCC'], ['World Map', 0, 'C'], ['World Map', 1, 'CCC'], ['Tectonic Edge', 1, 'C'], ['Spawning Bed', 1, 'CCCCCC']]) {
+    conPool(pool);
+    const q = agregarAlCampo('you', n); q.tapped = false;
+    const e = usar(q, k);
+    cierto(e.lvl !== 'err', `${n}: ${mensajes(e)}`);
+    igual(S.bf.you.length, 0, `${n} sale del campo`); igual(S.gy.you, [n]);
+    igual(S.stack.length, 1, `${n}: su habilidad sigue en la pila`); igual(S.pool.you, '');
+  }
+});
+prueba('Eldrazi Spawn: da {C} sacrificándose, aunque tenga mareo, y solo una vez (CR 605.1a, 302.6)', () => {
+  conPool('');
+  const s = ficha('Eldrazi Spawn');
+  igual(usar(s).lvl, 'ok'); igual(S.pool.you, 'C'); igual(S.bf.you.length, 0);
+});
+prueba('Ingenuity Engine: hay que elegir un artefacto; puede ser ella misma', () => {
+  conPool('CC');
+  const q = agregarAlCampo('you', 'Ingenuity Engine'), sol = agregarAlCampo('you', 'Sol Ring'), w = agregarAlCampo('you', 'Wastes');
+  igual(usar(q).lvl, 'err', 'sin elegir'); igual(usar(q, 0, { sacrificados: [w.id] }).lvl, 'err', 'una tierra no es artefacto');
+  cierto(!q.tapped && S.bf.you.length === 3 && S.pool.you === 'CC', 'el intento ilegal no cambia nada');
+  igual(candidatosSacrificio('you', { n: 1, tipo: 'artifact' }).map(x => x.name), ['Ingenuity Engine', 'Sol Ring']);
+  cierto(usar(q, 0, { sacrificados: [sol.id] }).lvl !== 'err');
+  igual(S.gy.you, ['Sol Ring']); igual(S.pool.you, 'C'); cierto(q.tapped);
+});
+prueba('Mareo y girada: solo impiden los costes con {T}, también los de maná (CR 302.6, 107.5)', () => {
+  conPool('CCCCCCG');
+  const v = agregarAlCampo('you', 'Snapping Voidcraw', { sick: true });
+  igual(usar(v).lvl, 'err', 'maná con mareo'); cierto(!v.tapped, 'no queda girada'); igual(usar(v, 1).lvl, 'err');
+  v.sick = false; igual(usar(v).lvl, 'ok'); igual(usar(v, 1).lvl, 'err', 'ya girada');
+  const b = agregarAlCampo('you', 'Basking Broodscale', { sick: true }), e = usar(b);
+  cierto(e.lvl !== 'err' && !/mareo/.test(mensajes(e)), 'Adaptar no gira: sirve con mareo');
+  const m = agregarAlCampo('you', 'Basalt Monolith'); m.tapped = true;
+  cierto(!/girado/.test(mensajes(usar(m, 1))), 'enderezar el Monolith girado es legal');
+  conPool('');
+  const g = agregarAlCampo('you', 'Lightning Greaves'), v2 = agregarAlCampo('you', 'Snapping Voidcraw', { sick: true });
+  unirA(g.id, v2.id); igual(usar(v2).lvl, 'ok', 'con prisa sí');
+});
+prueba('Tomb of the Spirit Dragon: 1 vida por cada criatura incolora tuya', () => {
+  for (const n of [0, 3]) {
+    conPool('CC');
+    const t = agregarAlCampo('you', 'Tomb of the Spirit Dragon');
+    for (let i = 0; i < n; i++) agregarAlCampo('you', 'Matter Reshaper');
+    agregarAlCampo('you', 'Grizzly Bears'); agregarAlCampo('opp', 'Matter Reshaper');
+    usar(t, 1); resolver1();
+    igual(S.life.you, 40 + n);
+  }
+  igual(parseEffects('You gain 2 life for each card in your hand.'), [], 'lo que no sabe contar no lo inventa');
+});
+prueba("Kozilek's Unsealing: 4, 5 o 6 crea dos Spawn; 7 o más roba tres; 3 no hace nada", () => {
+  for (const [n, espera] of [['Matter Reshaper', []], ['Solemn Simulacrum', ['spawn']], ['Conduit of Ruin', ['spawn']], ['Sire of Seven Deaths', ['roba']]]) {
+    conPool('CCCCCCCCCC'); agregarAlCampo('you', "Kozilek's Unsealing"); lanza(n);
+    igual(S.stack.filter(o => /Unsealing/.test(o.name)).map(o => (/draw/.test(o.effect) ? 'roba' : 'spawn')), espera, n);
+  }
+  igual(splitClause('Whenever you cast an artifact, instant, or sorcery spell, draw a card.'), { cond: 'Whenever you cast an artifact, instant, or sorcery spell', effect: 'draw a card.', raw: 'Whenever you cast an artifact, instant, or sorcery spell, draw a card.' });
+  igual(['Sol Ring', 'Ancient Stirrings', 'Grizzly Bears'].map(n => spellMatchesFilter(cardByName(n), 'an artifact, instant, or sorcery spell').ok), [true, true, false]);
+});
+prueba('Exotic Orchard: avisa los colores que ninguna tierra del rival en la mesa puede dar (CR 106.7)', () => {
+  conPool('');
+  const o = agregarAlCampo('you', 'Exotic Orchard');
+  agregarAlCampo('opp', 'Island'); agregarAlCampo('opp', 'Llanowar Wastes');
+  igual([...coloresDelRival('you')].sort(), ['B', 'G', 'U']);
+  igual(usar(o, 0, { color: 'U' }).lvl, 'ok'); o.tapped = false; igual(usar(o, 0, { color: 'R' }).lvl, 'warn');
+});
+prueba('Híbridos: Ulalek se paga con CCCC y un color, sea cual sea (CR 107.4e)', () => {
+  const mc = cardByName('Ulalek, Fused Atrocity').mc;
+  for (const c of 'WUBRG') { cierto(canPay(mc, 'CCCC' + c), c); igual(pagarConReserva('CCCC' + c, mc), '', c); }
+  igual(canPay(mc, 'CCCUU'), false, 'dos azules no sirven'); igual(canPay('{2/W}{2/W}', 'WCC'), true); igual(canPay('{2/W}{2/W}', 'WC'), false);
+});
+prueba('Con Ulalek en la mesa, lo genérico se paga dejando {C}{C} para su disparo; sin él, como siempre', () => {
+  conPool('CCCGG'); agregarAlCampo('you', 'Ulalek, Fused Atrocity');
+  const e = lanza('Matter Reshaper');   // {2}{C}
+  igual(S.pool.you, 'CC'); cierto(/para Ulalek/.test(mensajes(e)));
+  conPool('CCCGG'); lanza('Matter Reshaper'); igual(S.pool.you, 'GG');
+  conPool('CCCCC'); agregarAlCampo('you', 'Ulalek, Fused Atrocity'); lanza('Matter Reshaper'); igual(S.pool.you, 'CC');
+  conPool('CCG'); agregarAlCampo('you', 'Ulalek, Fused Atrocity'); lanza('Matter Reshaper'); igual(S.pool.you, '', 'si no sobra, igual paga');
+});
+prueba('Ulalek con Eldrazi Temple: el maná con condición se gasta antes que los colores', () => {
+  conPool('CCGG'); agregarAlCampo('you', 'Ulalek, Fused Atrocity');
+  usar(agregarAlCampo('you', 'Eldrazi Temple'), 1);
+  lanza('Matter Reshaper');
+  igual(S.pool.you, 'GCC'); igual(S.poolR.you, []);
+});
+prueba('La rebaja también baja el kicker y el multikicker (CR 601.2f)', () => {
+  conPool('CCCC'); agregarAlCampo('you', 'Ugin, the Ineffable');
+  igual(vecesMultikickerPosibles('you', cardByName('Everflowing Chalice'), '{0}'), 3);
+  lanza('Everflowing Chalice', { multikicker: 2 }); igual(S.pool.you, 'CC');
+  conPool('CCCU'); agregarAlCampo('you', 'Ugin, the Ineffable');
+  const e = lanza('Wastescape Battlemage', { kicker: ['{1}{U}'] }); cierto(e.lvl !== 'err'); igual(S.pool.you, 'CC');
+});
+prueba('Path of Ancestry: gastar su maná en una criatura que comparte tipo con el comandante adivina 1', () => {
+  for (const [n, si] of [['Matter Reshaper', true], ['Grizzly Bears', false], ['Sol Ring', false]]) {
+    conPool('CCG'); const t = agregarAlCampo('you', 'Path of Ancestry'); t.tapped = false;
+    usar(t, 0, { color: 'U' }); lanza(n);
+    igual(S.stack.some(o => /Path of Ancestry/.test(o.name)), si, n);
+  }
+  conPool('CCG'); const t = agregarAlCampo('you', 'Path of Ancestry'); t.tapped = false; usar(t, 0, { color: 'U' }); lanza('Matter Reshaper');
+  resolver1(); igual(S.pend.map(d => d.tipo), ['adivinar']);
+});
+prueba('Opal Palace: el comandante entra con un +1/+1 por cada vez que se lanzó desde la zona de mando', () => {
+  conPool('CCCCCCC'); S.cmdCast.you = 1;
+  usar(agregarAlCampo('you', 'Opal Palace'), 1, { color: 'U' });
+  lanzarComandante('you'); while (S.stack.length) resolver1();
+  const u = S.bf.you.find(q => /Ulalek/.test(q.name)); igual(contadoresDe(u)['+1/+1'], 2);
+  conPool('CCCCC'); lanzarComandante('you'); while (S.stack.length) resolver1();
+  igual(contadoresDe(S.bf.you[0])['+1/+1'], undefined, 'sin ese maná, sin contadores');
+});
+prueba('Objetivos al lanzar: solo los del hechizo, no los de sus disparos o habilidades (CR 601.2c, 603.3d)', () => {
+  for (const n of ['Ulamog, the Defiler', 'Emrakul, the Promised End', 'World Breaker', 'Lightning Greaves', 'Ugin, Eye of the Storms', 'Ingenuity Engine', 'All Is Dust']) cierto(!needsTarget(cardByName(n)), n);
+  for (const n of ['Eldrazi Conscription', 'Imprisoned in the Moon', 'Lightning Bolt', "Titan's Presence"].filter(cardByName)) cierto(needsTarget(cardByName(n)), n);
+});
+prueba('Regla de leyendas: con dos iguales eliges una y la otra va al cementerio (CR 704.5j)', () => {
+  conPool('CCCCC'); agregarAlCampo('you', 'Echoes of Eternity'); lanza('Forsaken Monument');
+  while (S.stack.length) resolver1();
+  const d = siguienteDecision(); igual(d.tipo, 'leyenda'); igual(d.qs.length, 2);
+  cumplirLeyenda(d.qs.find(q => !q.token).id);
+  igual(S.bf.you.map(q => q.name), ['Echoes of Eternity', 'Forsaken Monument']); igual(S.gy.you, [], 'la ficha deja de existir');
+  igual(leyendasRepetidas(), null);
+  agregarAlCampo('opp', 'Forsaken Monument'); igual(leyendasRepetidas(), null, 'una de cada jugador está bien');
+});
+prueba('Twins of Discord: las fichas también entran con sed de sangre; con manto no se puede equipar', () => {
+  conPool(''); agregarAlCampo('you', 'Twins of Discord'); anotarDano('opp', 1);
+  S.stack.push({ id: uid++, kind: 'trigger', name: 't', ctrl: 'you', effect: 'Create two 0/1 colorless Eldrazi Spawn creature tokens.' }); resolver1();
+  igual(S.bf.you.slice(1).map(q => contadoresDe(q)['+1/+1']), [2, 2]);
+  conPool(''); const r = agregarAlCampo('you', 'Matter Reshaper'), a = agregarAlCampo('you', 'Lightning Greaves'), b = agregarAlCampo('you', 'Lightning Greaves');
+  unirA(a.id, r.id); igual(equipar('you', b.id, r.id).lvl, 'err');
+});
+prueba('Avisos: Sire of Stagnation dice qué exilia el rival; Labyrinth sin carta no devuelve nada; Tectonic Edge pide 4 tierras rivales; 0 vidas', () => {
+  conPool(''); agregarAlCampo('you', 'Sire of Stagnation'); S.active = 'opp'; S.priority = 'opp'; S.hand.opp = ['Forest']; actLand('opp', 'Forest');
+  cierto(/exilia 2 cartas/.test(mensajes(resolver1()))); igual(S.hand.you.length, 2);
+  conPool('C'); cierto(/no devuelve nada/.test(mensajes(usar(agregarAlCampo('you', "Ugin's Labyrinth"), 1))));
+  const t = agregarAlCampo('you', 'Tectonic Edge'); cierto(/4 o más tierras/.test(mensajes(usar(t, 1))));
+  conPool(''); S.life.you = 1; const s = agregarAlCampo('you', 'Shivan Reef'); cierto(/pierdes la partida/.test(mensajes(usar(s, 1, { color: 'U' }))));
+  conPool(''); S.life.you = 0; igual(usar(agregarAlCampo('you', 'Bloodstained Mire')).lvl, 'err', 'no se paga vida que no se tiene (CR 119.4)');
+});
+
 async function pruebaPagina() {
   const f = document.createElement('iframe');
   document.body.appendChild(f);
@@ -2156,6 +2299,15 @@ async function pruebaPagina() {
   igual(opal.map(t => /Pagas 1/.test(t)), [true, true, true, true, true]);
   igual(opal.map(t => /\+1\/\+1 counters/.test(t)), [true, false, false, false, false], opal[0]);
   W('cerrarHoja()');
+  // hojas de la auditoría: sacrificar para maná, elegir qué sacrificar y regla de leyendas
+  const botones = () => [...d.querySelectorAll('#hoja .op')].map(b => b.textContent);
+  W(`cerrarHoja(); S.fmt = 'commander'; mesaNueva(); S.step = 3; S.pool.you = 'C';
+     S.stack.push({ id: uid++, kind: 'trigger', name: 't', ctrl: 'you', effect: 'Create three 0/1 colorless Eldrazi Spawn creature tokens.' }); S.passes = passesNeeded(); actResolve(); abrirPermanente(S.bf.you.map(q => q.id));`);
+  cierto(botones().some(t => /Sacrificar las 3 para maná/.test(t)), 'opción de sacrificar las 3: ' + botones().join(' / '));
+  W(`cerrarHoja(); S.bf.you = []; var _e = agregarAlCampo('you', 'Ingenuity Engine'); agregarAlCampo('you', 'Sol Ring'); abrirSacrificioCoste('you', _e.id, habilidadesDePerm(_e)[0]);`);
+  cierto(botones().some(t => /Sacrificar Sol Ring/.test(t)), 'elegir artefacto: ' + botones().join(' / '));
+  W(`cerrarHoja(); S.bf.you = []; agregarAlCampo('you', 'Forsaken Monument'); agregarAlCampo('you', 'Forsaken Monument'); abrirDecision(siguienteDecision());`);
+  igual(botones().filter(t => /Conservar Forsaken Monument/.test(t)).length, 2);
   f.remove();
 }
 

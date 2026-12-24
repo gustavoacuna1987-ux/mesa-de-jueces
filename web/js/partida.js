@@ -135,7 +135,7 @@ function alEmpezarPaso(f) {
   const g = f || [];
   for (const p of ['you', 'opp']) if (S.pool[p] && S.pool[p].trim()) {
     g.push(F('note', `Se vacía la reserva de maná de ${p === 'you' ? 'ti' : pname(p)} (${S.pool[p]})`, '106.4', 'El maná que no se usa se pierde al terminar cada paso y fase.'));
-    S.pool[p] = '';
+    S.pool[p] = ''; if (S.marcas) S.marcas[p] = [];
   }
   if (typeof vaciarManaCondicionado === 'function') for (const p of ['you', 'opp']) { const x = vaciarManaCondicionado(p); if (x) g.push(x); }
   const p = S.active, k = step().k;
@@ -262,6 +262,26 @@ function opcionesDeMana(efecto, p) {
   }
   return [];
 }
+/** Exotic Orchard: «any color that a land an opponent controls could produce». */
+const RE_MANA_DE_RIVAL = /any color that a land an opponent controls could produce/i;
+/** Colores que podrían dar las tierras del rival anotadas en la mesa (sin contar otra que dependa de las tuyas, CR 106.7). */
+function coloresDelRival(p) {
+  const out = new Set(), r = OPP(p);
+  for (const q of S.bf[r] || []) if (tipoVivo(q, 'land')) for (const h of habilidadesDePerm(q)) {
+    if (h.tipo !== 'mana' || RE_MANA_DE_RIVAL.test(h.efecto)) continue;
+    const todo = manaCombinacion(h.efecto) ? COLORES : [manaQueAgrega(h.efecto) || '', ...opcionesDeMana(h.efecto, r)].join('');
+    for (const c of todo) if (COLORES.includes(c)) out.add(c);
+  }
+  return out;
+}
+/** Aviso si ese color no sale de ninguna tierra del rival en la mesa. No se prohíbe: puede faltar anotarla. */
+function faltaManaRival(p, h, mana) {
+  if (!RE_MANA_DE_RIVAL.test(h.efecto || '')) return null;
+  const hay = coloresDelRival(p);
+  if ([...mana].every(c => hay.has(c))) return null;
+  return F('warn', `Ninguna tierra del rival en la mesa puede dar {${mana[0]}}${hay.size ? ` (dan ${[...hay].map(c => `{${c}}`).join('')})` : ''}: úsalo solo si un oponente tiene una que lo dé`, '106.7',
+    'Solo da colores que podría producir una tierra de un oponente. Playmat mira las que anotaste en el campo rival; en mesas de más jugadores puede haber otras.');
+}
 /**
  * Lo que pasa además de agregar el maná: «Pagas 1 vida: 40 → 39», «Recibes 1 de daño: 40 → 39»… Vale para cualquier
  * color que se elija, así que la hoja lo repite en cada opción. veces: cuántas se giran a la vez.
@@ -284,25 +304,39 @@ const reservaEnTexto = pool => ('WUBRGC'.split('').map(c => c.repeat(pool[c] || 
  * Intenta pagar un coste de maná con la reserva (texto como «WUCC»). Devuelve la reserva que queda (texto)
  * o null si no alcanza o el coste tiene X (eso se descuenta a mano).
  */
-function pagarConReserva(reserva, mc, extraGenerico = 0) {
+function pagarConReserva(reserva, mc, extraGenerico = 0, { primero = '', guardar = 0, libresC = 0 } = {}) {
   const req = parseCost(mc);
   if (req.x) return null;
-  const pool = parsePool(reserva);
+  const pool = parsePool(reserva), inicial = { ...pool }, quiere = contarSimbolos(primero);
   for (const c of 'WUBRGC') { if (pool[c] < req[c]) return null; pool[c] -= req[c]; }
-  let gen = req.gen + extraGenerico;                       // extra negativo = rebaja ya calculada (dinamicas.js)
-  for (const h of req.hybrid) {
-    const col = h.filter(o => /^[WUBRGC]$/.test(o)).sort((a, b) => pool[b] - pool[a]);
-    const op = col.find(o => pool[o] > 0);
-    if (op) { pool[op]--; continue; }
-    const num = h.find(o => /^\d+$/.test(o));
-    if (num) { gen += +num; continue; }
-    if (h.includes('P')) continue;                          // fireja: se paga con 2 vidas (CR 107.4f)
-    return null;
+  const faltaGastar = (c, pl) => Math.max(0, (quiere[c] || 0) - (inicial[c] - pl[c]));   // maná que conviene gastar aquí (Path of Ancestry)
+  const r = repartirHibridos(req.hybrid, pool, req.gen + extraGenerico,   // extra negativo = rebaja ya calculada (dinamicas.js)
+    (cs, pl) => cs.slice().sort((a, b) => (faltaGastar(b, pl) > 0) - (faltaGastar(a, pl) > 0) || pl[b] - pl[a]));
+  if (!r) return null;
+  const pl = r.pool;
+  let gen = Math.max(0, r.gen);
+  const gastar = (c, max) => { const n = Math.min(gen, pl[c], Math.max(0, max)); pl[c] -= n; gen -= n; };
+  for (const c of 'WUBRG') gastar(c, faltaGastar(c, pl));
+  gastar('C', Math.max(libresC - (inicial.C - pl.C), pl.C - guardar));   // deja «guardar» incoloros para el disparo de Ulalek si hay con qué
+  for (const c of 'WUBRG'.split('').sort((a, b) => pl[b] - pl[a])) gastar(c, pl[c]);
+  gastar('C', pl.C);
+  return gen > 0 ? null : reservaEnTexto(pl);
+}
+/** Cuántos {C} conviene guardar al pagar: los que pide un disparo tuyo de «cuando lanzas» (Ulalek: {C}{C}). */
+function incolorosPorGuardar(p) {
+  let n = 0, fuente = '';
+  for (const q of S.bf[p] || []) {
+    if (!q.card || caracteristicas(q).anula) continue;
+    for (const cl of triggerClauses(q.card)) {
+      const c = /^whenever you cast/i.test(cl.cond) ? analyseEffect(cl.effect).cost : '';
+      if (/^(\{C\})+$/.test(c || '') && c.length / 3 > n) { n = c.length / 3; fuente = q.name; }
+    }
   }
-  gen = Math.max(0, gen);
-  const orden = ['C', ...'WUBRG'.split('').sort((a, b) => pool[b] - pool[a])];
-  for (const c of orden) while (gen > 0 && pool[c] > 0) { pool[c]--; gen--; }
-  return gen > 0 ? null : reservaEnTexto(pool);
+  return { n, fuente };
+}
+/** Cómo conviene pagar este coste: qué maná gastar primero y cuántos {C} dejar. */
+function preferenciasDePago(p, card, uso, libresC = 0) {
+  return { primero: uso === 'hechizo' ? marcasUtiles(p, card).map(r => r.m).join('') : '', guardar: incolorosPorGuardar(p).n, libresC };
 }
 const textoExtra = n => (n > 0 ? ` + {${n}}` : n < 0 ? ` − {${-n}}` : '');
 /** Descuenta un coste de la reserva y lo anota en la entrada del registro (si había maná en la reserva). */
@@ -310,6 +344,7 @@ function pagarYAnotar(p, mc, extra, e, card = null, uso = 'hechizo') {
   if (!e || e.lvl === 'err' || (!mc && !extra)) return e;
   if (S.poolR && S.poolR[p] && S.poolR[p].length && typeof pagarConCondiciones === 'function') {   // dinamicas.js
     const antes = reservaCompleta(p);
+    const normalAntes = S.pool[p] || '';
     const r = pagarConCondiciones(p, mc, extra, card, uso);
     if (!r.ok) {
       e.findings.push(F('warn', `La reserva (${antes}) no alcanza para pagar ${mc}${textoExtra(extra)}: no se descontó nada`, '601.2h', 'Ajusta la reserva a mano si pagaste de otra forma.'));
@@ -318,6 +353,7 @@ function pagarYAnotar(p, mc, extra, e, card = null, uso = 'hechizo') {
       e.findings.push(F('ok', `Pagas ${mc}${textoExtra(extra)} con la reserva: ${antes} → ${reservaCompleta(p) || 'vacía'}`, '601.2h'));
       for (const u of r.usados) e.findings.push(F('ok', `Usas ${u.m} de ${u.fuente}: sirve para ${condicionLarga(u.r)}`, '106.6'));
       if (r.usados.some(u => manaSirve(u.r, card, uso) === null)) e.findings.push(F('warn', 'No entendí la condición de ese maná: revisa que sirva para esto', '106.6'));
+      gastarMarcas(p, card, normalAntes, S.pool[p], e, uso);
     }
     e.lvl = worst(e.findings);
     return e;
@@ -326,7 +362,7 @@ function pagarYAnotar(p, mc, extra, e, card = null, uso = 'hechizo') {
     if (S.partida) e.findings.push(F('note', 'No había maná en la reserva: si giras tus tierras antes, el coste se descuenta solo', '601.2g'));
     return e;
   }
-  const resto = pagarConReserva(S.pool[p], mc, extra);
+  const resto = pagarConReserva(S.pool[p], mc, extra, preferenciasDePago(p, card, uso));
   if (resto == null) {
     e.findings.push(F('warn', `La reserva (${S.pool[p]}) no alcanza para pagar ${mc}${textoExtra(extra)}: no se descontó nada`, '601.2h', 'Ajusta la reserva a mano si pagaste de otra forma.'));
     e.lvl = worst(e.findings);
@@ -335,6 +371,9 @@ function pagarYAnotar(p, mc, extra, e, card = null, uso = 'hechizo') {
   const antes = S.pool[p];
   S.pool[p] = resto;
   e.findings.push(F('ok', `Pagas ${mc}${textoExtra(extra)} con la reserva: ${antes} → ${resto || 'vacía'}`, '601.2h'));
+  const g = incolorosPorGuardar(p), sinGuardar = g.n ? pagarConReserva(antes, mc, extra) : resto;
+  if (g.n && contarSimbolos(resto).C > (contarSimbolos(sinGuardar).C || 0)) e.findings.push(F('note', `Pagaste lo genérico con colores para dejarte {C} para ${g.fuente}`, '601.2h', 'Eliges con qué maná pagar. Si querías guardar los colores, corrige la reserva a mano.'));
+  gastarMarcas(p, card, antes, resto, e, uso);   // dinamicas.js
   return e;
 }
 /**
@@ -353,6 +392,7 @@ function pagarCosteDisparo(o, f) {
     return false;
   }
   S.pool[p] = resto;
+  gastarMarcas(p, null, antes, resto, null, 'disparo');
   f.push(F('ok', `${quien(p, 'Pagas', 'paga')} ${o.cost} al resolverse: reserva ${antes} → ${resto || 'vacía'}`, '603.5', 'La decisión y el pago se hacen al resolverse el disparo, no al ponerlo en la pila.'));
   return true;
 }
@@ -360,7 +400,8 @@ function pagarCosteDisparo(o, f) {
 function lanzarDesdeMano(p, nombre, opts = {}) {
   const c = cardByName(nombre);
   const e = actCast(p, nombre, opts);
-  if (c && !isType(c, 'land')) pagarYAnotar(p, ((opts.evocar && costeEvocar(c)) || c.mc || '') + (opts.kicker || []).join('') + (opts.multikicker && costeMultikicker(c) ? costeMultikicker(c).repeat(opts.multikicker) : ''), anotarRebajas(p, c, 0, e), e, c);   // rebajas: dinamicas.js; kicker: lanzar.js
+  const total = c && ((opts.evocar && costeEvocar(c)) || c.mc || '') + (opts.kicker || []).join('') + (opts.multikicker && costeMultikicker(c) ? costeMultikicker(c).repeat(opts.multikicker) : '');
+  if (c && !isType(c, 'land')) pagarYAnotar(p, total, anotarRebajas(p, c, 0, e, total), e, c);   // rebajas: dinamicas.js; kicker: lanzar.js
   return e;
 }
 /** Lanzar el comandante (con impuesto) y pagar con la reserva. */
