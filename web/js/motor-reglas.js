@@ -485,6 +485,7 @@ function actResolve() {
   const entry = push(`Se resuelve ${o.name}`, worst(f), f);
   if (entered) disparar(entered, entered.q.id);
   const ef = applyEffects(o);
+  revisarMuertes(ef);   // combate.js (CR 704.3)
   if (ef.length) { entry.findings.push(...ef); entry.lvl = worst(entry.findings); }
   return entry;
 }

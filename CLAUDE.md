@@ -26,6 +26,10 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
   Después de anotar el hecho en el registro hay que llamar a `disparar(ev)`.
 - Al reordenar el motor, comparar el viejo con el nuevo carta por carta antes de publicar (`mazos/comparar.js`, jugadas, y `mazos/comparar2.js`, efectos al resolverse, y `mazos/comparar3.js`, jugadas enteras y combate; locales, contra la copia `mazos/base`).
 
+- Cada carta que se enseñe o corrija lleva su prueba en `pruebas/cartas.js`: qué se juega y cómo queda la mesa, según la carta y el
+  reglamento, nunca copiando lo que responde el motor. Ahí no se dice cuáles son del mazo del dueño; `python3 mazos/faltan.py`
+  (local) revisa que no falte ninguna.
+
 ## Publicación
 - Todo lo que entra a `main` sale en minutos a https://gustavoacuna1987-ux.github.io/mesa-de-jueces/
   (`.github/workflows/publicar.yml`: pruebas en Chrome y luego GitHub Pages).

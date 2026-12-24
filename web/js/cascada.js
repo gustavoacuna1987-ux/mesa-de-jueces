@@ -120,6 +120,14 @@ function resolverDevolverExiliada(o) {
 /** Para la hoja del exilio: ¿esta carta está boca abajo por Ugin? */
 const estaBocaAbajo = (p, n) => (S.bocaAbajo || []).some(b => b.p === p && norm(b.nombre) === norm(n));
 
+/** Exilia de verdad de una biblioteca que Playmat conoce. */
+function exiliarDeArriba(def, mitad, n) {
+  const k = mitad ? Math.ceil(S.lib[def].length / 2) : Math.min(n, S.lib[def].length);
+  moverDeArriba(def, k, 'ex');
+  const f = [F('ok', `${quien(def, 'Exilias', 'exilia')} ${k} carta${k === 1 ? '' : 's'} de arriba de ${def === 'you' ? 'tu' : 'su'} biblioteca (${def === 'you' ? 'te' : 'le'} quedan ${S.lib[def].length})`, mitad ? '107.1a' : '701.13a')];
+  if (!S.lib[def].length) f.push(F('warn', def === 'you' ? 'Te quedaste sin biblioteca: pierdes la próxima vez que tengas que robar' : `${pname(def)} se quedó sin biblioteca: pierde la próxima vez que tenga que robar`, '704.5b'));
+  return f;
+}
 /* ---------- paso 13: el rival exilia de su biblioteca y los contadores de Ulamog, the Defiler ---------- */
 /** «target opponent exiles the top half of their library, rounded up» / «defending player exiles the top twenty cards…» */
 const RE_EXILIA_RIVAL = /(target opponent|defending player) exiles the top (half of their library, rounded up|(\w+) cards of their library)\.?/i;
@@ -127,16 +135,10 @@ const NUM_EXILIO = { ...NUMW, nine: 9, eleven: 11, twelve: 12, fifteen: 15, twen
 registrarFrase({ id: 'exiliaRival', re: RE_EXILIA_RIVAL, hacer: (o, m) => resolverExilioRival(o, m) });
 function resolverExilioRival(o, m) {
   const mitad = /^half/i.test(m[2]), n = mitad ? null : (NUM_EXILIO[m[3].toLowerCase()] || +m[3] || 0);
-  const def = o.defensor || OPP(o.ctrl);
+  const elegir = /^target/i.test(m[1]), src = !elegir && buscarPerm(o.srcPerm), def = o.defensor || (src && src.attacking ? defensorDe(src) : OPP(o.ctrl));
   const queCosa = mitad ? 'la mitad de arriba de su biblioteca, redondeando hacia arriba' : `las ${n} cartas de arriba de su biblioteca`;
-  if (def === 'you' && hayBiblioteca('you')) {   // lo lanzó un rival: tu biblioteca sí la lleva Playmat
-    const k = mitad ? Math.ceil(S.lib.you.length / 2) : Math.min(n, S.lib.you.length);
-    moverDeArriba('you', k, 'ex');
-    const f = [F('ok', `Exilias ${k} carta${k === 1 ? '' : 's'} de arriba de tu biblioteca (te quedan ${S.lib.you.length})`, mitad ? '107.1a' : '701.13a')];
-    if (!S.lib.you.length) f.push(F('warn', 'Te quedaste sin biblioteca: pierdes la próxima vez que tengas que robar', '704.5b'));
-    return f;
-  }
-  decisionPendiente(o, { tipo: 'exilioRival', def, n, mitad, elegir: /^target/i.test(m[1]) });
+  if (hayBiblioteca(def) && !(elegir && o.ctrl === 'you' && seatList().length > 2)) return exiliarDeArriba(def, mitad, n);   // la lleva Playmat
+  decisionPendiente(o, { tipo: 'exilioRival', def, n, mitad, elegir });
   return [F('warn', `${pname(def)} exilia ${queCosa}`, mitad ? '107.1a' : '701.13a', 'Playmat no lleva la biblioteca de los rivales: anota cuántas cartas tenía y, si quieres, la de mayor valor de maná que exilió.')];
 }
 /** «that player exiles the top two cards of their library» (Sire of Stagnation): el que jugó la tierra. */
@@ -154,6 +156,7 @@ function cumplirExilioRival(id, { biblioteca = null, carta = '', def = null } = 
   if (!d) return null;
   quitarPend(id);
   const quien = def || d.def, f = [];
+  if (hayBiblioteca(quien)) { const g = exiliarDeArriba(quien, d.mitad, d.n); return push(`${pname(quien)} exilia de su biblioteca (${d.fuente})`, worst(g), g); }
   if (biblioteca != null && biblioteca >= 0) {
     const n = d.mitad ? Math.ceil(biblioteca / 2) : Math.min(d.n, biblioteca), queda = biblioteca - n;
     f.push(F('ok', `${pname(quien)} exilia ${n} carta${n === 1 ? '' : 's'} de ${biblioteca} y le ${queda === 1 ? 'queda 1' : `quedan ${queda}`}`, d.mitad ? '107.1a' : '701.13a',

@@ -112,6 +112,33 @@ function noPuedeBloquear(q) {
   return (v % 2 === 0) === nb.par ? `${nb.fuente}: las de valor ${nb.par ? 'par' : 'impar'} no bloquean este turno` : null;
 }
 
+/**
+ * Acciones basadas en estado de las criaturas (CR 704.5f-h): con resistencia 0 o menos, daño letal o toque mortal, mueren.
+ * Se repite hasta que no quede ninguna: al irse una, otra puede perder su mejora. Las de resistencia impresa 0 o variable
+ * solo se avisan (actSBA), porque Playmat puede no saber con qué contadores entran.
+ */
+function revisarMuertes(f) {
+  const salvadas = new Set();
+  for (let vueltas = 0; vueltas < 50; vueltas++) {
+    const caen = [...S.bf.you, ...S.bf.opp].filter(q => tipoVivo(q, 'creature') && !salvadas.has(q.id)).map(q => {
+      const t = resistenciaDe(q);
+      if (t != null && t <= 0 && numPT(q.card && q.card.t) > 0) return { q, regla: '704.5f', msg: `${q.name} muere: tiene resistencia ${t}` };
+      if (!q.dano || !((t != null && q.dano >= t) || q.danoMortal)) return null;
+      return { q, dano: true, regla: q.danoMortal ? '704.5h' : '704.5g', msg: `${q.name} muere: ${q.danoMortal ? 'recibió daño de una criatura con toque mortal' : `tiene ${q.dano} de daño y resistencia ${t}`}` };
+    }).filter(Boolean);
+    if (!caen.length) return;
+    for (const x of caen) {
+      if (!buscarPerm(x.q.id)) continue;
+      if (x.dano) {   // la resistencia 0 no destruye: ni indestructible la salva
+        const ev = seDestruye(x.q, { porDano: true });
+        f.push(...ev.antes);
+        if (ev.nulo) { salvadas.add(x.q.id); continue; }
+      }
+      f.push(F('ok', x.msg, x.regla));
+      moverPermanente(x.q.id, 'gy');
+    }
+  }
+}
 /* ---------- daño de combate (CR 510) ---------- */
 const golpeaPrimero = q => tieneClave(q, 'first strike') || tieneClave(q, 'double strike');
 /** Daño que falta para que muera (con toque mortal basta 1, CR 702.2c). */
@@ -177,17 +204,7 @@ function danoDeCombate() {
         : F('ok', `${d.src.name} hace ${ev.n} de daño a ${pname(d.jugador)} → ${S.life[d.jugador]} vidas${ev.comandante ? ` (daño de comandante: ${ev.comandante}/21)` : ''}`,
           ev.comandante ? '903.10a' : d.src.bloqueada ? '702.19b' : '510.1a')));
     }
-    // muertes por daño (acciones basadas en estado, CR 704.5g-h)
-    for (const q of [...S.bf.you, ...S.bf.opp]) {
-      if (!q.dano || !tipoVivo(q, 'creature')) continue;
-      const t = resistenciaDe(q), letal = (t != null && q.dano >= t) || q.danoMortal;
-      if (!letal) continue;
-      const ev = seDestruye(q, { porDano: true });
-      f.push(...ev.antes);
-      if (ev.nulo) continue;
-      f.push(F('ok', `${q.name} muere: ${q.danoMortal ? 'recibió daño de una criatura con toque mortal' : `tiene ${q.dano} de daño y resistencia ${t}`}`, q.danoMortal ? '704.5h' : '704.5g'));
-      moverPermanente(q.id, 'gy');
-    }
+    revisarMuertes(f);   // CR 704.5f-h, antes del segundo paso
   }
   f.push(...sinVidas(seatList()));
   if (!f.some(x => /daño/.test(x.msg))) f.push(F('note', 'Ninguna criatura hace daño', '510.1'));

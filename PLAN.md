@@ -561,7 +561,16 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
      diferencia es una corrección. Además de las de arriba: vínculo vital vale para cualquier daño y no solo el de combate
      (CR 120.3f); un aura que se va también dispara; «cuando muere otra criatura» ya no salta por la propia carta, por una
      tierra, por una criatura distinta de la encantada o de otro tipo («otro Zombie»); al entrar sin lanzarse se anota lo mismo que al lanzarse.
-4. [ ] **Una prueba por carta del mazo**: una jugada con su resultado esperado, además del mapa de cobertura.
+4. [x] **Una prueba por carta**: una jugada con su resultado esperado, además del mapa de cobertura.
+   - `pruebas/cartas.js`: cada entrada dice las cartas, qué se juega y cómo debe quedar la mesa. Lo esperado se escribe leyendo la
+     carta y el reglamento, nunca copiando lo que responde el motor. Un error que aparezca se corrige y su prueba queda.
+   - Va por familias completas (todas las tierras de dolor, todos los talismanes…): la lista del mazo del dueño no se sube. En su
+     Mac, `mazos/faltan.py` revisa que cada carta del mazo tenga la suya.
+   - Hecho el 24-12-2026: las 100 cartas del mazo tienen prueba, más las familias completas y el coste exacto de cada hechizo.
+     Errores que encontró, ya corregidos: una criatura con resistencia 0 o menos solo daba aviso y ahora muere al terminar de
+     resolver (`revisarMuertes`, combate.js); los dos Ulamog no exiliaban de verdad la biblioteca del rival cuando juega con
+     mazo; Mutated Cultist preguntaba cuántos contadores quitó, pero los dejaba puestos.
+   - Las de resistencia impresa 0 solo se avisan: puede faltar anotar los contadores con los que entran.
 5. [ ] **Datos al día**: una herramienta que baje cartas, legalidad y reglas vigentes, muestre qué cambió y corra las pruebas.
    Hoy los datos salen de la versión v5 y no se pueden actualizar solos.
 

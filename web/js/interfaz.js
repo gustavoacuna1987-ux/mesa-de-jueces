@@ -741,7 +741,7 @@ function abrirExilioRival(id) {
     const d = (S.pend || []).find(x => x.id === id);
     if (!d) return cerrarHoja();
     const rivales = seatList().filter(s => s !== d.p);
-    cuerpo.innerHTML = `<p class="chica" style="margin:0 0 10px"><b>${esc(pname(d.def))}</b> exilia ${d.mitad ? 'la mitad de arriba de su biblioteca, redondeando hacia arriba' : `las ${d.n} cartas de arriba de su biblioteca (si tiene menos, todas)`} ${reglaHTML(d.mitad ? '107.1a' : '701.13a')}. Playmat no lleva la biblioteca de los rivales: pregúntale cuántas cartas tiene.</p>
+    cuerpo.innerHTML = `<p class="chica" style="margin:0 0 10px"><b>${esc(pname(d.def))}</b> exilia ${d.mitad ? 'la mitad de arriba de su biblioteca, redondeando hacia arriba' : `las ${d.n} cartas de arriba de su biblioteca (si tiene menos, todas)`} ${reglaHTML(d.mitad ? '107.1a' : '701.13a')}. ${hayBiblioteca(d.def) ? `La de ${esc(pname(d.def))} la lleva Playmat: toca «Listo» y sale sola. Para otro rival, pregúntale cuántas cartas tiene.` : 'Playmat no lleva la biblioteca de los rivales: pregúntale cuántas cartas tiene.'}</p>
       ${d.elegir && rivales.length > 1 ? `<label class="campo-et" for="erQuien">¿A qué oponente elegiste?</label><select id="erQuien">${rivales.map(s => `<option value="${s}"${s === d.def ? ' selected' : ''}>${esc(pname(s))}</option>`).join('')}</select>` : ''}
       <label class="campo-et" for="erBib">Cartas en su biblioteca</label>
       <input id="erBib" type="number" inputmode="numeric" min="0" placeholder="Ej.: 61">
@@ -970,10 +970,11 @@ function abrirContadores(id) {
   abrirHoja(`${esc(d0.fuente)}: contadores`, cuerpo => {
     const d = (S.pend || []).find(x => x.id === id);
     if (!d) return cerrarHoja();
-    const ops = [0, 1, 2, 3, 4, 5, 6].map(n => ({ id: 'ct' + n, grupo: n === 0 ? '¿Cuántos contadores quitaste?' : '', titulo: n ? `${n} contador${n === 1 ? '' : 'es'}` : 'Ninguno',
-      sub: n ? `Tu próximo hechizo de este turno cuesta ${manaHTML('{' + n + '}')} menos` : 'No hay rebaja', fn: () => cumplirContadores(id, n) }));
+    const ops = conContadores().filter(q => !noSePuedeApuntar(q, d.p)).map((q, i) => ({ id: 'cp' + q.id, grupo: i ? '' : '¿A cuál se los quitas?', titulo: `${q.name}${q.ctrl === d.p ? '' : ` (${pname(q.ctrl)})`}`, sub: esc(resumenContadores(q)), fn: () => cumplirContadores(id, null, q.id) }))
+      .concat([0, 1, 2, 3, 4, 5, 6].map(n => ({ id: 'ct' + n, grupo: n === 0 ? 'A uno que no está en la mesa de Playmat' : '', titulo: n ? `${n} contador${n === 1 ? '' : 'es'}` : 'Ninguno',
+      sub: n ? `Tu próximo hechizo de este turno cuesta ${manaHTML('{' + n + '}')} menos` : 'No hay rebaja', fn: () => cumplirContadores(id, n) })));
     pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, ops, {
-      arriba: `<p class="chica" style="margin:0 0 10px">Quitas todos los contadores de hasta un permanente u oponente ${reglaHTML('122.1')}. Playmat no lleva todos los contadores: cuéntalos en la mesa.</p>`,
+      arriba: `<p class="chica" style="margin:0 0 10px">Quitas todos los contadores de hasta un permanente u oponente ${reglaHTML('122.1')}. Tu próximo hechizo de este turno cuesta 1 menos por cada uno.</p>`,
       abajo: `<label class="campo-et" for="ctOtro">Más de 6</label><div class="fila"><input id="ctOtro" type="number" inputmode="numeric" min="0" placeholder="Ej.: 9" style="flex:1"><button class="btn sec" id="ctOk">Listo</button></div>`,
     });
     cuerpo.querySelector('#ctOk').onclick = () => { const v = +cuerpo.querySelector('#ctOtro').value; if (v >= 0) hacer(() => cumplirContadores(id, v)); };

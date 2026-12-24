@@ -161,8 +161,7 @@ registrarFrase({ id: 'buscarArriba', re: RE_BUSCAR_ARRIBA, decide: true, hacer(o
 registrarFrase({ id: 'buscar', re: RE_BUSCAR, decide: true, hacer: (o, m) => resolverBuscar(o, m) });
 registrarFrase({ id: 'quitarContadores', re: RE_CONTADORES, hacer(o) {
   decisionPendiente(o, { tipo: 'contadores' });
-  return [F('warn', 'Quitas todos los contadores de hasta un permanente u oponente: di cuántos quitaste', '122.1',
-    'Playmat no lleva todos los contadores: si era un planeswalker, ajusta también su lealtad.')];
+  return [F('warn', 'Quitas todos los contadores de hasta un permanente u oponente: elige a cuál', '122.1')];
 } });
 function resolverAdivinar(o, n) {
   if (!hayBiblioteca(o.ctrl) || !S.lib[o.ctrl].length)
@@ -354,12 +353,28 @@ function dispararAlLanzar(p, card, spellId) {
   if (n) S.passes = 0;
   return n;
 }
+/** Le quita todos los contadores a un permanente de la mesa y rebaja el próximo hechizo en esa cantidad. */
+function quitarContadoresDe(d, q) {
+  const c = { ...contadoresDe(q) }, antes = resumenContadores(q);
+  if (c[LEALTAD] == null && lealtadDe(q) != null) c[LEALTAD] = lealtadDe(q);
+  let n = 0;
+  for (const t of Object.keys(c)) if (c[t] > 0) { const ev = cambiarContadores(q, t, -c[t]); n += ev.previo - ev.ahora; }
+  const f = [F('ok', n ? `${q.name} pierde sus contadores: ${antes}` : `${q.name} no tenía contadores`, '122.1')];
+  if (n) { S.rebajaSig = { p: d.p, n, k: claveTurno(), fuente: d.fuente }; f.push(F('ok', `Tu próximo hechizo de este turno cuesta {${n}} menos`, '601.2f', 'Solo baja la parte genérica del coste. Si no lanzas otro hechizo este turno, se pierde.')); }
+  const e = push(`${d.fuente}: quitaste ${n} contador${n === 1 ? '' : 'es'}`, 'ok', f);
+  e.destacar = true;
+  if (n && isType(q.card, 'planeswalker')) { f.push(F('ok', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i')); moverPermanente(q.id, 'gy'); } else revisarMuertes(f);
+  return e;
+}
 /** Mutated Cultist: cuántos contadores se quitaron → el próximo hechizo de este turno cuesta eso menos. */
-function cumplirContadores(id, n) {
+function cumplirContadores(id, n, permId = null) {
   const d = (S.pend || []).find(x => x.id === id);
   if (!d) return push('Contadores', 'err', [F('err', 'Esa decisión ya se resolvió', '122.1')]);
-  n = Math.max(0, Math.floor(+n || 0));
+  const q = permId != null ? buscarPerm(permId) : null, no = q && noSePuedeApuntar(q, d.p, cardByName(d.fuente) ? { card: cardByName(d.fuente), name: d.fuente } : null);
+  if (no) return push(`${d.fuente}: contadores`, 'err', [F('err', `No puedes elegir ${q.name}: ${no}`, '115.4')]);
   quitarPend(id);
+  if (q) return quitarContadoresDe(d, q);
+  n = Math.max(0, Math.floor(+n || 0));
   if (!n) return push(`${d.fuente}: no quitaste contadores`, 'ok', [F('ok', 'Sin contadores quitados no hay rebaja', '601.2f')]);
   S.rebajaSig = { p: d.p, n, k: claveTurno(), fuente: d.fuente };
   return push(`${d.fuente}: quitaste ${n} contador${n === 1 ? '' : 'es'}`, 'ok', [
@@ -634,7 +649,7 @@ function ajustarContador(id, tipo, d) {
   if (muere) f.push(F('warn', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i'));
   const e = push(`Contadores de ${q.name}`, worst(f), f);
   disparar(ev);   // «cuando le ponen contadores» (CR 122.6)
-  if (muere) { e.destacar = true; moverPermanente(q.id, 'gy'); }
+  if (muere) { e.destacar = true; moverPermanente(q.id, 'gy'); } else { const n = f.length; revisarMuertes(f); if (f.length > n) e.destacar = true; }
   return e;
 }
 

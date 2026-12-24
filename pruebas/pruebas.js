@@ -2396,6 +2396,8 @@ prueba('Ficha: ningún otro archivo lee el texto de las cartas por su cuenta', a
 /* =========================================================================
    LA PIZARRA (pizarra.js, etapa 3 de «Ordenar el motor»): un solo camino para lo que cambia la mesa
    ========================================================================= */
+/** Resuelve de verdad una habilidad con ese texto (con lo que pasa después de resolverse). */
+function resolverTextoEnPila(effect, q = null) { S.stack = [{ id: uid++, kind: 'ability', name: 'Prueba', ctrl: 'you', targets: '', effect, ...(q ? { objetivos: [[oId(q)]] } : {}) }]; S.passes = passesNeeded(); return actResolve(); }
 /** Registra algo solo mientras dura fn. */
 function conEntrada(tabla, entrada, fn) { tabla.push(entrada); try { fn(); } finally { tabla.splice(tabla.indexOf(entrada), 1); } }
 
@@ -2464,6 +2466,27 @@ prueba('Pizarra: al irse lo encantado, el aura va al cementerio y se anota; un a
   agregarAlCampo('you', 'Blood Artist'); const s = agregarAlCampo('you', 'Sol Ring');
   S.stack = []; moverPermanente(s.id, 'gy'); igual(S.stack.length, 0);
   moverPermanente(agregarAlCampo('you', 'Grizzly Bears').id, 'gy'); igual(S.stack.length, 1);
+});
+prueba('Estado: al resolverse algo, muere lo que queda sin resistencia o con daño letal, y se repite si al irse una cae otra (CR 704.3, 704.5f-g)', () => {
+  mesaCostes();
+  const oso = agregarAlCampo('opp', 'Grizzly Bears'), col = agregarAlCampo('opp', 'Darksteel Colossus');
+  resolverTextoEnPila('Target creature gets +3/-3 until end of turn.', oso); igual(S.gy.opp, ['Grizzly Bears']);
+  col.dano = 20; resolverTextoEnPila('Target creature gets +3/-3 until end of turn.', col); cierto(S.bf.opp.includes(col), 'indestructible con daño letal');
+  fijarContador(col, '-1/-1', 8); resolverTextoEnPila('You gain 1 life.'); igual(S.bf.opp, [], 'con resistencia 0, ni indestructible la salva');
+  const it = agregarAlCampo('you', 'It That Heralds the End'), r = agregarAlCampo('you', 'Matter Reshaper'); r.dano = 2; it.dano = 2;   // Reshaper 4/3 aguanta mientras It esté
+  resolverTextoEnPila('You gain 1 life.'); igual(S.gy.you.slice().sort(), ['It That Heralds the End', 'Matter Reshaper']);
+  agregarAlCampo('you', 'Walking Ballista'); resolverTextoEnPila('You gain 1 life.'); igual(S.bf.you.length, 1, 'resistencia impresa 0: solo se avisa, puede faltar anotar sus contadores');
+  S.bf.you[0].dano = 1; resolverTextoEnPila('You gain 1 life.'); igual(S.bf.you.length, 0, 'con daño sí muere');
+});
+prueba('Exilio de biblioteca: si Playmat lleva la del rival, sale de verdad; en mesa de 4, la del que atacas (CR 508.5)', () => {
+  mesaConBiblioteca(['Wastes']); S.partida.mazo.opp = 'x'; S.lib.opp = Array(30).fill('Wastes');
+  const u = agregarAlCampo('you', 'Ulamog, the Ceaseless Hunger'); u.sick = false; S.step = PASO_DE('attack');
+  actAttack([u.id]); S.passes = passesNeeded(); actResolve(); igual([S.ex.opp.length, S.lib.opp.length, (S.pend || []).length], [20, 10, 0]);
+  S.stack = []; u.tapped = false; u.attacking = false; actAttack([u.id], { [u.id]: 'opp3' }); u.atacaA = 'opp3'; S.passes = passesNeeded(); actResolve();
+  igual([S.lib.opp.length, S.pend.find(d => d.tipo === 'exilioRival').def], [10, 'opp3']);
+  S.pend = []; S.seats = 4; S.lib.opp = Array(9).fill('Wastes'); S.ex.opp = [];
+  resolverTextoEnPila('Target opponent exiles the top half of their library, rounded up.'); igual(S.lib.opp.length, 9, 'con varios rivales primero eliges');
+  cumplirExilioRival(S.pend[0].id, { def: 'opp' }); igual([S.ex.opp.length, S.lib.opp.length, S.pend.length], [5, 4, 0]);
 });
 prueba('Pizarra: ningún otro archivo cambia vidas, campo, mano, cementerio ni exilio', async () => {
   const permitidos = ['pizarra.js', 'simulador-pila.js'];   // el simulador arma su propia mesa
@@ -2611,6 +2634,7 @@ async function pruebaPagina() {
     indexarReglas(await bajarGz(RUTA_DATOS + 'reglas.json.gz'));
     indexarCartas(await bajarGz(RUTA_DATOS + 'cartas.json.gz'));
   } catch (e) { anotar('Cargar los datos', e); }
+  RESULTADOS.push(...CARTAS);   // cartas.js
   for (const p of RESULTADOS) { try { await p.fn(); anotar(p.nombre); } catch (e) { anotar(p.nombre, e); } }
   try { await pruebaPagina(); anotar('Página completa: ejemplo → girar tierras → lanzar → analizar → mejor orden (135) → deshacer → importar mazo'); }
   catch (e) { anotar('Página completa', e); }
