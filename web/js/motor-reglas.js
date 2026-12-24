@@ -30,14 +30,14 @@ const KEYWORD_RULES = [
   { kw: 'First strike',     r: '702.7b',   d: 'Genera un primer paso de daño de combate.' },
   { kw: 'Double strike',    r: '702.4b',   d: 'Hace daño en el paso de daño de primer golpe y en el normal.' },
   { kw: 'Deathtouch',       r: '702.2b',   d: 'Cualquier cantidad de daño distinta de cero es letal.' },
-  { kw: 'Lifelink',         r: '702.15a',  d: 'El daño que hace también hace ganar esa cantidad de vidas a su controlador.' },
+  { kw: 'Lifelink',         r: '702.15b',  d: 'El daño que hace también hace ganar esa cantidad de vidas a su controlador.' },
   { kw: 'Indestructible',   r: '702.12b',  d: 'No es destruida por daño letal ni por efectos de "destruir".' },
   { kw: 'Hexproof',         r: '702.11b',  d: 'Tus oponentes no pueden hacerla objetivo de hechizos ni habilidades.' },
-  { kw: 'Shroud',           r: '702.18b',  d: 'No puede ser objetivo de hechizos ni habilidades (ni siquiera tuyos).' },
-  { kw: 'Ward',             r: '702.114b', d: 'Habilidad disparada: al ser objetivo por un oponente, contrarresta salvo que pague el coste de vigilancia.' },
+  { kw: 'Shroud',           r: '702.18a',  d: 'No puede ser objetivo de hechizos ni habilidades (ni siquiera tuyos).' },
+  { kw: 'Ward',             r: '702.21a',  d: 'Habilidad disparada: al ser objetivo por un oponente, contrarresta salvo que pague el coste de custodia.' },
   { kw: 'Protection',       r: '702.16b',  d: 'No puede ser Dañada, Encantada/Equipada, Bloqueada ni hecha Objetivo por la cualidad indicada (DEBO).' },
-  { kw: 'Split second',     r: '702.81a',  d: 'Mientras está en la pila, los jugadores no pueden lanzar hechizos ni activar habilidades no de maná.' },
-  { kw: 'Vigilance',        r: '702.21b',  d: 'Atacar no hace que se gire.' },
+  { kw: 'Split second',     r: '702.61a',  d: 'Mientras está en la pila, los jugadores no pueden lanzar hechizos ni activar habilidades no de maná.' },
+  { kw: 'Vigilance',        r: '702.20b',  d: 'Atacar no hace que se gire.' },
   { kw: 'Convoke',          r: '702.51a',  d: 'Puedes girar criaturas para ayudar a pagar el coste.' },
   { kw: 'Cascade',          r: '702.85a',  d: 'Habilidad disparada al lanzar; el hechizo gratis se lanza antes de que el original se resuelva.' },
   { kw: 'Storm',            r: '702.40a',  d: 'Se copia por cada hechizo lanzado antes en el turno.' },
@@ -48,7 +48,7 @@ const KEYWORD_RULES = [
    FORMATOS DE JUEGO — cambian vidas, tamaño de mesa y reglas de construcción
    ========================================================================= */
 const FORMATS = {
-  standard:  { n: 'Estándar',   life: 20, seats: 2, min: 60, max: 0,   copies: 4, singleton: false, cmd: false, rules: [['100.2a', 'Mazo de 60 cartas como mínimo'], ['100.4a', 'Banquillo de hasta 15 cartas'], ['103.3', 'Ambos jugadores empiezan con 20 vidas']] },
+  standard:  { n: 'Estándar',   life: 20, seats: 2, min: 60, max: 0,   copies: 4, singleton: false, cmd: false, rules: [['100.2a', 'Mazo de 60 cartas como mínimo'], ['100.4a', 'Banquillo de hasta 15 cartas'], ['103.4', 'Ambos jugadores empiezan con 20 vidas']] },
   pioneer:   { n: 'Pioneer',    life: 20, seats: 2, min: 60, max: 0,   copies: 4, singleton: false, cmd: false, rules: [['100.2a', 'Mazo de 60 cartas como mínimo'], ['100.4a', 'Banquillo de hasta 15 cartas']] },
   modern:    { n: 'Modern',     life: 20, seats: 2, min: 60, max: 0,   copies: 4, singleton: false, cmd: false, rules: [['100.2a', 'Mazo de 60 cartas como mínimo'], ['100.4a', 'Banquillo de hasta 15 cartas']] },
   legacy:    { n: 'Legacy',     life: 20, seats: 2, min: 60, max: 0,   copies: 4, singleton: false, cmd: false, rules: [['100.2a', 'Mazo de 60 cartas como mínimo']] },
@@ -64,7 +64,7 @@ const FORMATS = {
       ['800.4',  'Multijugador: la partida sigue cuando alguien pierde'],
       ['117.4',  'Con más jugadores, TODOS deben pasar la prioridad en sucesión para que algo se resuelva']] },
   brawl:     { n: 'Brawl',      life: 25, seats: 2, min: 60, max: 60,  copies: 1, singleton: true, cmd: true, rules: [['903.4', 'Identidad de color del comandante'], [null, 'Mazo de 60 cartas singleton, 25 vidas en 1 contra 1']] },
-  twoheaded: { n: 'Dos cabezas', life: 30, seats: 4, min: 60, max: 0,  copies: 4, singleton: false, cmd: false, teams: true, rules: [['810.1', 'Dos equipos de dos jugadores'], ['810.6', 'Cada equipo comparte un total de 30 vidas'], ['810.9', 'El equipo que empieza no roba en su primer turno']] },
+  twoheaded: { n: 'Dos cabezas', life: 30, seats: 4, min: 60, max: 0,  copies: 4, singleton: false, cmd: false, teams: true, rules: [['810.1', 'Dos equipos de dos jugadores'], ['810.4', 'Cada equipo comparte un total de 30 vidas'], ['810.6', 'El equipo que empieza no roba en su primer turno']] },
   any:       { n: 'Sin formato', life: 20, seats: 2, min: 0, max: 0,   copies: 0, singleton: false, cmd: false, rules: [] },
 };
 
@@ -110,7 +110,7 @@ function applyFormat(key) {
   S.cmdDmg = { opp: 0, opp2: 0, opp3: 0 };
   S.cmdTaken = { you: 0 };
   S.cmdCast = { you: 0, opp: 0 };
-  const f2 = [F('ok', `Formato: ${f.n} — ${f.life} vidas iniciales, ${S.seats} jugador${S.seats > 1 ? 'es' : ''} en la mesa`, f.cmd ? '903.7' : '103.3', 'Se reiniciaron los totales de vida y los contadores de comandante.')];
+  const f2 = [F('ok', `Formato: ${f.n} — ${f.life} vidas iniciales, ${S.seats} jugador${S.seats > 1 ? 'es' : ''} en la mesa`, f.cmd ? '903.7' : '103.4', 'Se reiniciaron los totales de vida y los contadores de comandante.')];
   if (S.seats > 2) f2.push(F('note', `Con ${S.seats} jugadores hacen falta ${passesNeeded()} pases consecutivos para resolver un objeto de la pila`, '117.4', 'Este es un error clásico al pasar de 1v1 a mesa multijugador.'));
   for (const [r, d] of f.rules) f2.push(F('note', d, r, ''));
   return push(`Formato de juego: ${f.n}`, 'ok', f2);
@@ -221,14 +221,14 @@ function actCast(p, name, opts = {}) {
       const shields = [];
       for (const q of S.bf[OPP(p)]) {
         if (tieneClave(q, 'hexproof')) shields.push([q.name, 'Antimaleficio', '702.11b']);
-        else if (tieneClave(q, 'shroud')) shields.push([q.name, 'Manto', '702.18b']);
+        else if (tieneClave(q, 'shroud')) shields.push([q.name, 'Manto', '702.18a']);
         else if (protegidaDe(q, card)) f.push(F('note', `${q.name} tiene protección contra ${calidadES(protegidaDe(q, card))}: no puede ser objetivo de ${card.n}`, '702.16b'));
         else if (proteccionDudosa(q)) shields.push([q.name, 'Protección', '702.16b']);
       }
       for (const [n, k, r] of shields) f.push(F('warn', `${n} tiene ${k}: revisa si es un objetivo legal`, r, 'Un hechizo con todos sus objetivos ilegales no se resuelve (CR 608.2b).'));
     }
-    if (has(card, 'split second')) f.push(F('note', 'Segundo dividido: nadie podrá responder salvo con habilidades de maná', '702.81a', 'Mientras esté en la pila se bloquean hechizos y habilidades activadas no de maná.'));
-    if (has(card, "can't be countered")) f.push(F('note', 'No puede ser contrarrestado', '701.5a', 'Los contrahechizos que apunten a este hechizo no lo detendrán.'));
+    if (has(card, 'split second')) f.push(F('note', 'Segundo dividido: nadie podrá responder salvo con habilidades de maná', '702.61a', 'Mientras esté en la pila se bloquean hechizos y habilidades activadas no de maná.'));
+    if (has(card, "can't be countered")) f.push(F('note', 'No puede ser contrarrestado', '101.2', 'Los contrahechizos que apunten a este hechizo no lo detendrán.'));
     if (has(card, 'storm')) f.push(F('note', 'Tormenta: cuenta los hechizos lanzados antes en este turno', '702.40a', 'Las copias se ponen en la pila encima del original.'));
   }
 
@@ -325,7 +325,7 @@ function actAttack(ids, destinos, { parcial = false } = {}) {
     if (q.sick && !tieneClave(q, 'haste')) f.push(F('err', `${q.name} tiene mareo de invocación`, '302.6', 'No ha estado bajo tu control desde el inicio de tu turno y no tiene Prisa.'));
     if (q.sick && tieneClave(q, 'haste') && !has(q.card, 'haste')) f.push(F('ok', `${q.name} puede atacar con mareo: tiene Prisa por ${origenClave(q, 'haste')}`, '702.10b'));
     if (tieneClave(q, 'defender')) f.push(F('err', `${q.name} tiene Defensor y no puede atacar`, '702.3b'));
-    if (lineaViva(q, 'restriccionAtaque')) f.push(F('warn', `${q.name} tiene una restricción de ataque en su texto`, '506.4', 'Revisa la condición exacta antes de declararla.'));
+    if (lineaViva(q, 'restriccionAtaque')) f.push(F('warn', `${q.name} tiene una restricción de ataque en su texto`, '508.1c', 'Revisa la condición exacta antes de declararla.'));
     if (worst(f) !== 'err' || true) {
       q.attacking = true; if (!tieneClave(q, 'vigilance')) q.tapped = true;
       if (destinos && destinos[q.id]) q.atacaA = destinos[q.id]; else delete q.atacaA;
@@ -374,7 +374,7 @@ function actBlock(pairs) {
     b.blocking = aid; a.bloqueada = true;
   }
   if (!f.some(x => x.lvl === 'err')) f.push(F('ok', 'Bloqueos legales', '509.1a', 'Recuerda: una criatura bloqueada sigue bloqueada aunque el bloqueador desaparezca.'));
-  f.push(F('note', 'El atacante ordena sus bloqueadores; el daño se asigna en ese orden', '509.2', 'Debe asignar daño letal al primero antes de pasar al siguiente.'));
+  f.push(F('note', 'El atacante reparte su daño entre las bloqueadoras como quiera', '510.1c', 'Ya no hay que ordenarlas: Playmat reparte solo, primero lo justo para matar a cada una.'));
   return push(`${pname(d)} declara bloqueadores`, worst(f), f);
 }
 
@@ -571,9 +571,9 @@ function advance(f) {
     S.step = 0; S.turn++; S.active = sigue; S.lands = { you: 0, opp: 0 };
     const quietos = S.bf[S.active].filter(q => q.tapped && typeof noSeEndereza === 'function' && noSeEndereza(q));
     for (const q of S.bf[S.active]) { if (!quietos.includes(q)) q.tapped = false; q.sick = false; }
-    if (f) f.push(F('note', `Comienza el turno ${S.turn} de ${pname(S.active)}: endereza sus permanentes y pierden el mareo de invocación`, '502.1'));
+    if (f) f.push(F('note', `Comienza el turno ${S.turn} de ${pname(S.active)}: endereza sus permanentes y pierden el mareo de invocación`, '502.3'));
     if (f && quietos.length) f.push(F('note', `${quietos.map(q => q.name).join(', ')} no se endereza${quietos.length > 1 ? 'n' : ''}: su texto lo impide`, '502.3'));
-    if (typeof alEmpezarTurnoControl === 'function') alEmpezarTurnoControl(f);   // Emrakul (control.js, CR 722)
+    if (typeof alEmpezarTurnoControl === 'function') alEmpezarTurnoControl(f);   // Emrakul (control.js, CR 724)
   } else {
     S.step++;
     if (!step().prio && f) f.push(F('note', `El paso "${step().n}" no otorga prioridad a ningún jugador`, step().r, 'Se salta salvo que haya disparos pendientes.'));

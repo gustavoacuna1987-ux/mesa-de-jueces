@@ -17,7 +17,11 @@
 <h1>Pruebas de Playmat</h1>
 <div id="res">Corriendo…</div>
 <ol id="lista"></ol>
-<script>window.RUTA_DATOS = '../web/datos/';</script>
+<script>
+// ?datos=../otra/carpeta/ corre las pruebas con datos que todavía no están en la app (herramientas/actualizar-datos.py)
+const OTROS = new URLSearchParams(location.search).get('datos');
+window.RUTA_DATOS = OTROS && /^\.\.\/[\w\/-]+\/$/.test(OTROS) ? OTROS : '../web/datos/';
+</script>
 <script src="../web/js/nucleo.js"></script>
 <script src="../web/js/ficha.js"></script>
 <script src="../web/js/pizarra.js"></script>

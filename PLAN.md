@@ -571,8 +571,23 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
      resolver (`revisarMuertes`, combate.js); los dos Ulamog no exiliaban de verdad la biblioteca del rival cuando juega con
      mazo; Mutated Cultist preguntaba cuántos contadores quitó, pero los dejaba puestos.
    - Las de resistencia impresa 0 solo se avisan: puede faltar anotar los contadores con los que entran.
-5. [ ] **Datos al día**: una herramienta que baje cartas, legalidad y reglas vigentes, muestre qué cambió y corra las pruebas.
-   Hoy los datos salen de la versión v5 y no se pueden actualizar solos.
+5. [x] **Datos al día**: una herramienta que baje cartas, legalidad y reglas vigentes, muestre qué cambió y corra las pruebas.
+   Antes los datos salían de la versión v5 (junio–agosto de 2026) y no se podían actualizar.
+   - `herramientas/actualizar-datos.py` baja cartas, legalidad y aclaraciones de Scryfall y el reglamento de Wizards, y los deja en
+     `mazos/datos-nuevos/` (local). No toca la app: primero cuenta qué cambió.
+   - El informe dice: cartas nuevas, baneos y desbaneos por formato, textos y costes corregidos, mecánicas nuevas, qué cambió en
+     las cartas del mazo (solo en el Mac) y qué pasó con cada regla que Playmat cita por su número.
+   - Frenos: si una fuente llega cortada o cambió de formato, si desaparece una carta legal, o si una regla citada se movió de
+     número, no se puede aplicar hasta revisarlo.
+   - Las pruebas corren con los datos nuevos antes de ponerlos (`correr-chrome.py --datos`). `--aplicar` los pasa a la app y sube
+     la versión. Nada corre solo ni a escondidas: se usa cuando el dueño lo pide o cuando sale una colección o un baneo.
+   - Una prueba nueva vigila que toda regla citada exista y que cada palabra clave cite la suya.
+   - Hecho el 24-12-2026 (mdj-41): cartas al 24-12-2026 (837 nuevas) y reglamento del 6-11-2026. Se leyeron las 253 citas una por
+     una y se corrigieron las que hablaban de otra cosa (custodia, vigilancia, segundo dividido, manto, vínculo vital, vida inicial,
+     controlar a otro jugador, enderezar, restricción de ataque, objetivos). También una nota que enseñaba una regla antigua: el
+     atacante ya no ordena a los bloqueadores (510.1c).
+   - Mismo motor con datos viejos y nuevos: sin diferencias en el mazo; en el resto solo cambia la redacción de los avisos, dos
+     tipos de criatura y una carta que ahora sí se entiende.
 
 **Qué habría que tocar ante cada cambio, al terminar**
 

@@ -826,7 +826,7 @@ prueba('Gramática: lee verbo, cuántos y filtro; no lee viñetas ni lo que no s
   igual(leerOracion('reveal the top card of your library.'), null);
   igual(filtroAlEspanol(b.objetivo.filtro), 'permanente que no es tierra que no controlas');
 });
-prueba('Devourer of Destiny: al lanzarla pide objetivo con color, respeta el manto y exilia (CR 115.4, 702.18b)', () => {
+prueba('Devourer of Destiny: al lanzarla pide objetivo con color, respeta el manto y exilia (CR 601.2c, 702.18a)', () => {
   mesaConBiblioteca(['Wastes']);
   const verde = agregarAlCampo('opp', "Garruk's Uprising"), incolora = agregarAlCampo('opp', 'Sol Ring'), mio = agregarAlCampo('you', 'Forsaken Monument');
   const k = agregarAlCampo('opp', 'Kozilek, Butcher of Truth'), ec = agregarAlCampo('opp', 'Eldrazi Conscription'); unirA(ec.id, k.id);
@@ -1305,17 +1305,17 @@ prueba('Una criatura prestada que muere va al cementerio de su dueño (CR 400.3,
   moverPermanente(q.id, 'gy');
   cierto(S.gy.opp.includes('Matter Reshaper') && !S.gy.you.includes('Matter Reshaper'));
 });
-prueba('Emrakul, the Promised End: controlas el próximo turno del rival y después él juega un turno extra (CR 722.1, 500.7)', () => {
+prueba('Emrakul, the Promised End: controlas el próximo turno del rival y después él juega un turno extra (CR 724.1, 500.7)', () => {
   mesaConBiblioteca(['Wastes']);
   S.stack.push({ id: uid++, kind: 'trigger', name: 'Emrakul, the Promised End — al lanzarlo', card: cardByName('Emrakul, the Promised End'), ctrl: 'you', targets: '',
     effect: "you gain control of target opponent during that player's next turn. After that turn, that player takes an extra turn." });
   S.passes = passesNeeded(); const r = actResolve();
-  cierto(r.findings.some(x => x.rule === '722.1'), r.findings.map(x => x.msg).join(' | '));
+  cierto(r.findings.some(x => x.rule === '724.1'), r.findings.map(x => x.msg).join(' | '));
   igual(S.controlJugador.estado, 'esperando');
   const fin = () => { S.stack = []; S.step = STEPS.length - 1; return actNoResponse(); };
   const e1 = fin();
   igual(S.active, 'opp'); igual(S.controlJugador.estado, 'activo');
-  cierto(e1.findings.some(x => x.rule === '722.1'), 'lo anuncia al empezar su turno');
+  cierto(e1.findings.some(x => x.rule === '724.1'), 'lo anuncia al empezar su turno');
   const e2 = fin();
   igual(S.active, 'opp', 'turno extra del rival'); igual(S.controlJugador, null);
   cierto(e2.findings.some(x => x.rule === '500.7'));
@@ -2498,6 +2498,17 @@ prueba('Pizarra: ningún otro archivo cambia vidas, campo, mano, cementerio ni e
     (await (await fetch(u)).text()).split('\n').forEach((l, i) => { if (re.test(l) && !/^\s*S\.(bf|stack) = listas/.test(l)) malos.push(`${n}:${i + 1}`); });
   }));
   igual(malos, [], 'cambian la mesa por su cuenta');
+});
+prueba('Reglamento: toda regla que Playmat cita existe, y cada palabra clave cita la suya', async () => {
+  const archivos = [...document.querySelectorAll('script[src*="web/js/"]')].map(s => s.src).concat(new URL('../web/js/interfaz.js', location.href).href), malas = [];
+  await Promise.all(archivos.map(async u => {
+    for (const m of (await (await fetch(u)).text()).matchAll(/(?<![\d.])([1-9]\d{2}\.\d+[a-z]?)(?!\d)/g)) if (!DB.ruleByN.has(m[1])) malas.push(`${u.split('/').pop()}: ${m[1]}`);
+  }));
+  igual(malas, [], 'no existen');
+  igual(KEYWORD_RULES.filter(k => norm(DB.ruleByN.get(k.r.replace(/[a-z]$/, '')).t) !== norm(k.kw)).map(k => `${k.kw} ${k.r}`), [], 'citan la regla de otra');
+  const dice = (n, re) => cierto(re.test(DB.ruleByN.get(n).t), `la ${n} ya no habla de eso: ${DB.ruleByN.get(n).t.slice(0, 90)}`);
+  dice('601.2c', /target/); dice('502.3', /untap/); dice('508.1c', /restrictions/); dice('510.1c', /blocked creature assigns/); dice('704.5f', /toughness 0/);
+  dice('103.4', /life total/); dice('810.4', /shared life/); dice('903.10a', /21 or more/); dice('707.10', /copy a spell/); dice('608.2b', /targets/);
 });
 
 async function pruebaPagina() {

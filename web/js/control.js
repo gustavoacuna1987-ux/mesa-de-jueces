@@ -4,7 +4,7 @@
      «hasta el fin del turno» vuelve en la limpieza (514.2). Si deja el campo, va a las
      zonas de su dueño (400.3, 108.3).
    - De un jugador (Emrakul, the Promised End): durante su próximo turno tú decides por él
-     (CR 722) y después juega un turno extra (500.7).
+     (CR 724) y después juega un turno extra (500.7).
    ========================================================================= */
 
 /** Pasa un permanente al lado de `nuevo`. hastaFin: vuelve a quien lo tenía en la limpieza. */
@@ -38,10 +38,10 @@ function finDelTurnoControl(f) {
 function controlarJugador(o) {
   const sobre = OPP(o.ctrl), fuente = o.card ? o.card.n : o.name.split(' — ')[0];
   S.controlJugador = { de: o.ctrl, sobre, fuente, estado: 'esperando' };
-  const f = [F('ok', `${o.ctrl === 'you' ? 'Controlarás' : pname(o.ctrl) + ' controlará'} a ${pname(sobre)} durante su próximo turno`, '722.1',
+  const f = [F('ok', `${o.ctrl === 'you' ? 'Controlarás' : pname(o.ctrl) + ' controlará'} a ${pname(sobre)} durante su próximo turno`, '724.1',
     'Tomas todas sus decisiones y ves lo que él puede ver (su mano). No puedes hacerle conceder ni usar sus cartas fuera del juego.')];
   f.push(F('note', `Después de ese turno, ${pname(sobre)} juega un turno extra`, '500.7'));
-  if (S.seats > 2) f.push(F('note', 'En mesa de 3 o 4 se elige a qué oponente; Playmat usa al Oponente 1', '722.1'));
+  if (S.seats > 2) f.push(F('note', 'En mesa de 3 o 4 se elige a qué oponente; Playmat usa al Oponente 1', '724.1'));
   return f;
 }
 /** Al pasar de turno: ¿quién juega? Tras el turno controlado, el mismo jugador repite (turno extra). */
@@ -59,7 +59,7 @@ function alEmpezarTurnoControl(f) {
   const cj = S.controlJugador;
   if (cj && cj.estado === 'esperando' && S.active === cj.sobre) {
     cj.estado = 'activo';
-    if (f) f.push(F('warn', `Este turno controlas a ${pname(cj.sobre)} (por ${cj.fuente}): tú decides todo lo que él haría`, '722.1', 'Puedes ver su mano. Sus hechizos y habilidades siguen siendo suyos.'));
+    if (f) f.push(F('warn', `Este turno controlas a ${pname(cj.sobre)} (por ${cj.fuente}): tú decides todo lo que él haría`, '724.1', 'Puedes ver su mano. Sus hechizos y habilidades siguen siendo suyos.'));
   }
 }
 const controlaAhora = () => (S.controlJugador && S.controlJugador.estado === 'activo' ? S.controlJugador : null);

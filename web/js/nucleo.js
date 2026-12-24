@@ -42,7 +42,7 @@ function indexarCartas(cartas) {
   }
 }
 function indexarReglas(R) {
-  DB.rules = R.rules; DB.sections = R.sections; DB.glossary = R.glossary; DB.crVersion = R.version;
+  DB.rules = R.rules; DB.sections = R.sections; DB.glossary = R.glossary; DB.crVersion = R.version; DB.cartasAl = R.cartasAl;
   DB.rules.forEach(r => DB.ruleByN.set(r.n, r));
 }
 

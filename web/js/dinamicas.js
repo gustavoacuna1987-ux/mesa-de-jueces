@@ -371,7 +371,7 @@ function cumplirContadores(id, n, permId = null) {
   const d = (S.pend || []).find(x => x.id === id);
   if (!d) return push('Contadores', 'err', [F('err', 'Esa decisión ya se resolvió', '122.1')]);
   const q = permId != null ? buscarPerm(permId) : null, no = q && noSePuedeApuntar(q, d.p, cardByName(d.fuente) ? { card: cardByName(d.fuente), name: d.fuente } : null);
-  if (no) return push(`${d.fuente}: contadores`, 'err', [F('err', `No puedes elegir ${q.name}: ${no}`, '115.4')]);
+  if (no) return push(`${d.fuente}: contadores`, 'err', [F('err', `No puedes elegir ${q.name}: ${no}`, '601.2c')]);
   quitarPend(id);
   if (q) return quitarContadoresDe(d, q);
   n = Math.max(0, Math.floor(+n || 0));

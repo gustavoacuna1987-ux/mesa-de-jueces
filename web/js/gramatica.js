@@ -7,7 +7,7 @@
    - ORACIONES: cómo se escribe cada instrucción. VERBOS: qué hace. Una instrucción nueva es una entrada ahí.
    - leerOracion(s): qué dice una oración, o null si no la entiende.
    - objetivosPedidos(o): qué objetivos hay que elegir para un objeto de la pila.
-   - candidatosObjetivo(o, spec): los objetivos legales (CR 115.4, 702.11b, 702.18b).
+   - candidatosObjetivo(o, spec): los objetivos legales (CR 115.1, 702.11b, 702.18a).
    - elegirObjetivos / sinObjetivosLegales: guardar la elección o sacar el disparo (CR 603.3d).
    - hacerOracion(o, g, s, c): ejecuta una oración; efectos.js las hace en el orden escrito (CR 608.2c).
    ========================================================================= */
@@ -148,7 +148,7 @@ function objetivosPedidos(o) {
   if (!o || o.objetivoId) return [];   // ya lo eligió al activar (Aetheric Amplifier, Equipar)
   return planDe(o).objetivos;
 }
-/** Lo que impide apuntar a un permanente: manto (cualquiera) y antimaleficio (rivales) (CR 702.18b, 702.11b). */
+/** Lo que impide apuntar a un permanente: manto (cualquiera) y antimaleficio (rivales) (CR 702.18a, 702.11b). */
 function noSePuedeApuntar(q, ctrl, fuente = null) {
   if (tieneClave(q, 'shroud')) return 'tiene manto';
   if (tieneClave(q, 'hexproof') && q.ctrl !== ctrl) return 'tiene antimaleficio';
@@ -189,7 +189,7 @@ function elegirObjetivos(stackId, porSpec) {
     const elegidos = porSpec[k] || [], sp = specs[k];
     if (elegidos.length > sp.n || (!sp.hasta && elegidos.length < sp.n && candidatosObjetivo(o, sp).length >= sp.n))
       return push(`${o.name}: objetivos`, 'err', [F('err', `Para «${sp.texto}» hay que elegir ${sp.hasta ? 'hasta ' : ''}${sp.n}`, '601.2c')]);
-    for (const x of elegidos) if (!objetivoSigueLegal(o, sp, x)) return push(`${o.name}: objetivos`, 'err', [F('err', `${x.nombre} no es un objetivo legal`, '115.4')]);
+    for (const x of elegidos) if (!objetivoSigueLegal(o, sp, x)) return push(`${o.name}: objetivos`, 'err', [F('err', `${x.nombre} no es un objetivo legal`, '601.2c')]);
     f.push(F('ok', elegidos.length ? `Objetivo: ${elegidos.map(x => x.nombre).join(' y ')}` : `Sin objetivo para «${sp.texto}» (dice «hasta»)`, REGLA_OBJETIVO[o.kind] || '601.2c'));
     elegidos.filter(x => candidatosObjetivo(o, sp).find(c => c.id === x.id && c.aviso && !/custodia/.test(c.aviso))).forEach(x => f.push(F('warn', `${x.nombre} ${candidatosObjetivo(o, sp).find(c => c.id === x.id).aviso}`, '702.21a')));
   }

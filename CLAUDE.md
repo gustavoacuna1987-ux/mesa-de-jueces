@@ -30,6 +30,14 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
   reglamento, nunca copiando lo que responde el motor. Ahí no se dice cuáles son del mazo del dueño; `python3 mazos/faltan.py`
   (local) revisa que no falte ninguna.
 
+## Datos al día
+- Cartas, legalidad, aclaraciones y reglamento se actualizan solo con `python3 herramientas/actualizar-datos.py` (nunca a mano): baja,
+  escribe el informe en `mazos/cambios-datos.md` y prueba sin tocar la app. Contarle al dueño qué cambia (baneos y su mazo primero) y
+  recién ahí `--aplicar`. Usarla cuando sale una colección, hay un anuncio de baneos o el dueño lo pide; no se programa sola.
+- El reglamento corre los números entre versiones. Si la herramienta frena por una regla citada, corregir el código y volver con
+  `--citas-revisadas`. Citar siempre la regla que dice lo que se afirma, no una cercana.
+- Un texto corregido puede dejar de entenderse: comparar los motores (`mazos/comparar*.js`) con los datos viejos y los nuevos.
+
 ## Publicación
 - Todo lo que entra a `main` sale en minutos a https://gustavoacuna1987-ux.github.io/mesa-de-jueces/
   (`.github/workflows/publicar.yml`: pruebas en Chrome y luego GitHub Pages).

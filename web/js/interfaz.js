@@ -137,7 +137,7 @@ function renderTurno() {
   const cj = typeof controlaAhora === 'function' && controlaAhora();   // Emrakul (control.js)
   const control = cj ? '' : S.controlJugador ? ` <span class="t-mio" title="Por ${esc(S.controlJugador.fuente)}">· controlas su próximo turno</span>` : '';
   $('#turno').innerHTML = `<span class="t-num">Turno ${S.turn}${miTurno}${control}</span>
-    <button class="btn sec chico t-act" id="tActivo" title="${cj ? 'CR 722.1: este turno tú tomas sus decisiones · ' : ''}Cambiar el jugador activo">Activo: ${esc(pname(S.active))}${cj ? ' <span class="t-mio">· lo controlas tú</span>' : ''} ⇄</button>
+    <button class="btn sec chico t-act" id="tActivo" title="${cj ? 'CR 724.1: este turno tú tomas sus decisiones · ' : ''}Cambiar el jugador activo">Activo: ${esc(pname(S.active))}${cj ? ' <span class="t-mio">· lo controlas tú</span>' : ''} ⇄</button>
     <div class="fases">${STEPS.map((s, i) => (grupos[i] && i ? '<span class="fase-sep"></span>' : '') +
       `<button class="fase ${i === S.step ? 'on' : ''} ${s.prio ? '' : 'sinprio'}" data-paso="${i}" title="${esc(s.n)} · CR ${s.r}${s.prio ? '' : ' · nadie recibe prioridad'}">${CORTO[s.k]}</button>`).join('')}</div>
     <span class="t-prio">Prioridad: <b>${esc(pname(S.priority))}</b> · pases ${S.passes}/${passesNeeded()}</span>`;
@@ -1785,7 +1785,7 @@ $('#ruleResults').addEventListener('click', e => { const rn = e.target.closest('
     await new Promise(r => setTimeout(r, 0));
     indexarCartas(cartas);
     if (!cargarMesaGuardada()) mesaNueva();
-    $('#creditos').innerHTML = `${DB.cards.length.toLocaleString('es')} cartas y sus rulings, datos de <a href="https://scryfall.com" rel="noopener">Scryfall</a>. Comprehensive Rules vigentes al ${esc(DB.crVersion || '')}. Playmat no es un producto oficial de Wizards of the Coast; Magic: The Gathering y sus cartas son propiedad de Wizards of the Coast.`;
+    $('#creditos').innerHTML = `${DB.cards.length.toLocaleString('es')} cartas y sus rulings, datos de <a href="https://scryfall.com" rel="noopener">Scryfall</a>. ${DB.cartasAl ? `Cartas y legalidad al ${esc(DB.cartasAl)}. ` : ''}Comprehensive Rules vigentes al ${esc(DB.crVersion || '')}. Playmat no es un producto oficial de Wizards of the Coast; Magic: The Gathering y sus cartas son propiedad de Wizards of the Coast.`;
     renderAll(); renderSearch(); renderRules();
     poner(100, 'Listo');
     $('#arranque').hidden = true;

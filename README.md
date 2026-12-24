@@ -21,7 +21,7 @@ Tu mesa de Magic: The Gathering en el navegador para probar mazos (antes «Mesa 
 | `web/` | La app publicada: `index.html`, `css/`, `js/` (motores e interfaz), `datos/` (cartas, reglas y rulings comprimidos), `sw.js` (uso sin internet). |
 | `pruebas/` | Pruebas del motor, la lectura de mazos y la página completa. `servidor-local.py` + `correr-chrome.py`. |
 | `referencia/` | La versión 5 original (un solo HTML): referencia de cómo debe comportarse el motor. |
-| `herramientas/` | Scripts para sacar los datos de la v5 y dibujar los íconos. |
+| `herramientas/` | `actualizar-datos.py` baja cartas, legalidad y reglamento vigentes, cuenta qué cambió y corre las pruebas; `hacer-iconos.py` dibuja los íconos. |
 
 Probar en local:
 

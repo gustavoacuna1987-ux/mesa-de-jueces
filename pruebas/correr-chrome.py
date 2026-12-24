@@ -2,7 +2,8 @@
 
 Abre pruebas/ y pregunta a Chrome, cada segundo, el título de la página: cuando termina, la página lo cambia a
 "CI:OK …" o "CI:FALLA …". Necesita el servidor local andando: python3 pruebas/servidor-local.py
-Uso: python3 pruebas/correr-chrome.py [ruta de Chrome]   (sale con error si algo falla)
+Uso: python3 pruebas/correr-chrome.py [ruta de Chrome] [--datos carpeta]   (sale con error si algo falla)
+     --datos: usa los datos de esa carpeta del proyecto en vez de web/datos (antes de actualizarlos)
 
 En el Mac, con la pantalla apagada, Chrome sin ventana casi no avanza y las pruebas nunca terminan (pasó el
 23-12-2026). Por eso, mientras corren, `caffeinate -u` (viene con macOS) avisa que hay actividad: la pantalla se
@@ -32,7 +33,12 @@ def titulo():
 
 
 def main():
-    chrome = (sys.argv[1] if len(sys.argv) > 1 else None) or shutil.which('google-chrome') \
+    args, url = sys.argv[1:], URL
+    if '--datos' in args:
+        k = args.index('--datos')
+        url += '?datos=../%s/' % args[k + 1].strip('/')
+        del args[k:k + 2]
+    chrome = (args[0] if args else None) or shutil.which('google-chrome') \
         or '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
     # Chrome puede seguir escribiendo en su perfil unos instantes después de cerrarse: no es un error.
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as perfil:
@@ -41,7 +47,7 @@ def main():
         proc = subprocess.Popen([chrome, '--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run',
                                  '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
                                  '--disable-backgrounding-occluded-windows',
-                                 '--remote-debugging-port=%d' % PUERTO, '--user-data-dir=' + perfil, URL],
+                                 '--remote-debugging-port=%d' % PUERTO, '--user-data-dir=' + perfil, url],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             t0 = time.time()
