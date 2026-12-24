@@ -36,10 +36,9 @@ registrarFrase({ id: 'vuelveDelCementerio', re: /\breturn this card from your gr
 function resolverDesdeCementerio(o) {
   if (!o.desdeCementerio) return [F('note', 'La carta no está en el cementerio: no vuelve', '400.7')];
   const { p, nombre } = o.desdeCementerio;
-  const i = S.gy[p].findIndex(x => norm(x) === norm(nombre));
-  if (i < 0) return [F('note', `${nombre} ya no está en tu cementerio: no vuelve`, '400.7', 'Si salió del cementerio, es otro objeto y la habilidad ya no lo encuentra.')];
-  S.gy[p].splice(i, 1); S.hand[p].push(nombre);
-  return [F('ok', `${nombre} vuelve de tu cementerio a tu mano`, '400.7')];
+  const ev = moverCarta(p, 'gy', nombre, 'hand');
+  if (!ev) return [F('note', `${nombre} ya no está en tu cementerio: no vuelve`, '400.7', 'Si salió del cementerio, es otro objeto y la habilidad ya no lo encuentra.')];
+  return conMensaje(ev, F('ok', `${nombre} vuelve de tu cementerio a tu mano`, '400.7'));
 }
 
 /* ---------- Ugin's Binding: «Whenever you cast …, you may exile this card from your graveyard. When you do, …» ---------- */
@@ -75,9 +74,7 @@ function cumplirExiliarCementerio(id, si) {
   if (!d) return null;
   quitarPend(id);
   if (!si) return push(`${d.nombre}: se queda en el cementerio`, 'ok', [F('ok', 'Decidiste no exiliarla: el «cuando lo haces» no se dispara', '603.12')]);
-  const i = S.gy[d.p].findIndex(n => norm(n) === norm(d.nombre));
-  if (i < 0) return push(`${d.nombre}: ya no está en el cementerio`, 'note', [F('note', 'No se puede exiliar: no pasa nada', '603.12')]);
-  S.gy[d.p].splice(i, 1); S.ex[d.p].push(d.nombre);
+  if (!moverCarta(d.p, 'gy', d.nombre, 'ex')) return push(`${d.nombre}: ya no está en el cementerio`, 'note', [F('note', 'No se puede exiliar: no pasa nada', '603.12')]);
   const efecto = d.luego.charAt(0).toUpperCase() + d.luego.slice(1);
   S.stack.push({ id: uid++, kind: 'trigger', name: `${d.nombre} — cuando lo haces`, card: cardByName(d.nombre), ctrl: d.p, targets: '', effect: efecto, auto: true });
   S.passes = 0;

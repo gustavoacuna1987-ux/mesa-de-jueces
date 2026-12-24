@@ -686,7 +686,7 @@ prueba('Nunca en silencio: al resolver avisa lo que no sabe hacer, y al entrar l
   const entra = actResolve();
   cierto(!entra.findings.some(x => /no aplica solo: «Trample»/.test(x.msg)), 'la arrolladora ya la aplica el combate: no avisa');
   const swift = agregarAlCampo('you', 'Monastery Swiftspear');
-  cierto(alEntrar(swift).some(x => /no aplica solo: «Prowess»/.test(x.msg)), 'avisa al entrar lo que no aplica solo (Prowess)');
+  cierto(avisoAlEntrar(swift).some(x => /no aplica solo: «Prowess»/.test(x.msg)), 'avisa al entrar lo que no aplica solo (Prowess)');
   S.stack.push({ id: uid++, kind: 'trigger', name: 'Sire of Stagnation — prueba', card: cardByName('Sire of Stagnation'), ctrl: 'you', targets: '', effect: 'Target opponent reveals their hand.' });
   S.passes = passesNeeded(); const r = actResolve();
   const w = r.findings.find(x => x.rule === '608.2');
@@ -2391,6 +2391,90 @@ prueba('Ficha: ningún otro archivo lee el texto de las cartas por su cuenta', a
     (await (await fetch(u)).text()).split('\n').forEach((l, i) => { if (/\.ot\b|fullText\(|\bparagraphs\(/.test(l) && !(n === 'interfaz.js' && /esc\(fullText\(c\)\)/.test(l))) malos.push(`${n}:${i + 1}`); });
   }));
   igual(malos, [], 'leen el texto por su cuenta');
+});
+
+/* =========================================================================
+   LA PIZARRA (pizarra.js, etapa 3 de «Ordenar el motor»): un solo camino para lo que cambia la mesa
+   ========================================================================= */
+/** Registra algo solo mientras dura fn. */
+function conEntrada(tabla, entrada, fn) { tabla.push(entrada); try { fn(); } finally { tabla.splice(tabla.indexOf(entrada), 1); } }
+
+prueba('Pizarra: un reemplazo cambia el suceso antes de que ocurra, una vez por cada fuente (CR 614.5, 616.1f)', () => {
+  mesaCostes();
+  const linea = 'incoloroExtra';   // Forsaken Monument hace de «Doubling Season»
+  ponerLista('Forsaken Monument'); ponerLista('Forsaken Monument');
+  const q = ponerLista('Matter Reshaper');
+  conEntrada(REEMPLAZOS, { tipo: 'contadores', linea, si: (ev, src) => ev.d > 0 && ev.q.ctrl === src.ctrl, cambia: ev => { ev.d *= 2; } }, () => { ponerContadores(q, '+1/+1', 1, []); });
+  igual(q.cont['+1/+1'], 4, 'dos fuentes: 1 → 2 → 4');
+  conEntrada(REEMPLAZOS, { tipo: 'zona', si: ev => ev.a === 'gy', cambia: ev => { ev.a = 'ex'; } }, () => {   // «Rest in Peace»
+    moverPermanente(q.id, 'gy'); moverCarta('you', 'pila', 'Wastes', 'gy');
+  });
+  igual([S.gy.you, S.ex.you], [[], ['Matter Reshaper', 'Wastes']]);
+  conEntrada(REEMPLAZOS, { tipo: 'vida', si: ev => ev.d > 0, cambia: ev => { ev.nulo = true; return [F('ok', 'no puedes ganar vidas', '119.7')]; } }, () => {
+    const f = resolverTexto('You gain 3 life.'); igual(S.life.you, 40); cierto(f.some(x => /no puedes ganar/.test(x.msg)));
+  });
+});
+prueba('Pizarra: el daño de cualquier fuente cuenta para vínculo vital y sed de sangre (CR 120.3f, 702.54a)', () => {
+  mesaCostes();
+  const v = agregarAlCampo('you', 'Vampire Nighthawk');
+  resolverTexto('This creature deals 2 damage to each opponent.', 'trigger', { srcPerm: v.id });
+  igual([S.life.opp, S.life.you], [38, 40 + 2 * (S.seats - 1)]); igual(danoEsteTurno('opp'), 2);
+  resolverTexto('Each opponent loses 2 life.', 'trigger', { srcPerm: v.id });
+  igual([S.life.opp, S.life.you], [36, 40 + 2 * (S.seats - 1)], 'perder vida no es daño');
+  igual(danoEsteTurno('opp'), 2);
+});
+prueba('Pizarra: si un efecto deja a alguien sin vidas, se avisa (CR 704.5a)', () => {
+  mesaCostes(); S.life.opp = 1;
+  const f = resolverTexto('This creature deals 1 damage to each opponent.');
+  cierto(f.some(x => x.lvl === 'warn' && x.rule === '704.5a'), f.map(x => x.msg).join('|'));
+});
+prueba('Pizarra: la copia de un conjuro no va al cementerio; el original sí (CR 707.10a, 608.2n)', () => {
+  mesaCostes();
+  const c = cardByName('Divination');
+  S.stack = [{ id: uid++, kind: 'spell', name: c.n, card: c, ctrl: 'you', targets: '' }, { id: uid++, kind: 'spell', name: c.n + ' (copia)', card: c, ctrl: 'you', isCopy: true, targets: '' }];
+  S.passes = passesNeeded(); actResolve(); igual(S.gy.you, []);
+  S.passes = passesNeeded(); actResolve(); igual(S.gy.you, ['Divination']);
+});
+prueba('Pizarra: lo robado siempre va a las zonas de su dueño (CR 400.3)', () => {
+  mesaCostes();
+  const pw = agregarAlCampo('opp', 'Ugin, the Ineffable'); ganarControl(pw, 'you'); ajustarContador(pw.id, LEALTAD, -20);
+  igual([S.gy.you, S.gy.opp], [[], ['Ugin, the Ineffable']]);
+  const r = agregarAlCampo('opp', 'Matter Reshaper'); ganarControl(r, 'you'); S.ex.you = ['Kozilek, Butcher of Truth'];
+  resolverTexto("Exile target creature, then return it to the battlefield under its owner's control.", 'ability', { objetivos: [[oId(r)]] });
+  igual([S.ex.you, S.ex.opp], [['Kozilek, Butcher of Truth'], []]);
+  igual([S.bf.you.some(q => q.name === 'Matter Reshaper'), S.bf.opp.some(q => q.name === 'Matter Reshaper')], [false, true]);
+});
+prueba('Pizarra: entrar con contadores dispara «cuando le ponen contadores» (CR 122.6)', () => {
+  mesaCostes(); agregarAlCampo('you', 'Twins of Discord'); anotarDano('opp', 1);
+  S.hand.you = ['Basking Broodscale']; moverDeMano('you', 'Basking Broodscale', 'bf');
+  const q = S.bf.you.find(x => x.name === 'Basking Broodscale');
+  igual(q.cont, { '+1/+1': 2 }); igual(S.stack.filter(o => o.srcPerm === q.id).length, 1);
+});
+prueba('Pizarra: al irse lo encantado, el aura va al cementerio y se anota; un artefacto no «muere» como criatura', () => {
+  mesaCostes();
+  const q = agregarAlCampo('you', 'Matter Reshaper'), a = agregarAlCampo('opp', 'Pacifism'); a.adj = q.id;
+  moverPermanente(q.id, 'hand');
+  igual([S.hand.you.includes('Matter Reshaper'), S.gy.opp, S.bf.opp.length], [true, ['Pacifism'], 0]);
+  const v = agregarAlCampo('you', 'Demonic Vigor'), b = agregarAlCampo('you', 'Grizzly Bears'), otra = agregarAlCampo('you', 'Grizzly Bears'); v.adj = b.id;
+  S.stack = []; moverPermanente(otra.id, 'gy'); igual(S.stack.length, 0, 'murió otra, no la encantada');
+  moverPermanente(b.id, 'gy'); igual(S.stack.length, 1, 'murió la encantada');
+  mesaCostes(); agregarAlCampo('you', 'Vengeful Dead');   // «this creature or another Zombie dies»
+  S.stack = []; moverPermanente(agregarAlCampo('you', 'Grizzly Bears').id, 'gy'); igual(S.stack.length, 0, 'un oso no es Zombie');
+  moverPermanente(agregarAlCampo('you', 'Walking Corpse').id, 'gy'); igual(S.stack.length, 1, 'un Zombie sí');
+  agregarAlCampo('you', 'Blood Artist'); const s = agregarAlCampo('you', 'Sol Ring');
+  S.stack = []; moverPermanente(s.id, 'gy'); igual(S.stack.length, 0);
+  moverPermanente(agregarAlCampo('you', 'Grizzly Bears').id, 'gy'); igual(S.stack.length, 1);
+});
+prueba('Pizarra: ningún otro archivo cambia vidas, campo, mano, cementerio ni exilio', async () => {
+  const permitidos = ['pizarra.js', 'simulador-pila.js'];   // el simulador arma su propia mesa
+  const re = /S\.(?:gy|ex|hand|bf)\b(?:\.\w+|\[[^\]]+\])*(?:\.(?:push|splice|unshift|shift|pop)\(| = )|S\.life\[[^\]]+\] *[-+]?= |S\.(?:lib)\b(?:\.\w+|\[[^\]]+\])\.(?:shift|pop)\(\)[^;]*[).]/;
+  const archivos = [...document.querySelectorAll('script[src*="web/js/"]')].map(s => s.src).concat(new URL('../web/js/interfaz.js', location.href).href), malos = [];
+  await Promise.all(archivos.map(async u => {
+    const n = u.split('/').pop().split('?')[0];
+    if (permitidos.includes(n)) return;
+    (await (await fetch(u)).text()).split('\n').forEach((l, i) => { if (re.test(l) && !/^\s*S\.(bf|stack) = listas/.test(l)) malos.push(`${n}:${i + 1}`); });
+  }));
+  igual(malos, [], 'cambian la mesa por su cuenta');
 });
 
 async function pruebaPagina() {

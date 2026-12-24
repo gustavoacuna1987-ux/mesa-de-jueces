@@ -44,7 +44,7 @@ function resolverMirar(o, d) {
   if (d.mvMax != null) {   // Matter Reshaper: si no puede ir al campo, va directo a la mano
     const c = cardByName(cartas[0]), alCampo = c && isPermanentSpell(c) && (c.cmc || 0) <= d.mvMax;
     if (!alCampo) {
-      S.lib[p].shift(); S.hand[p].push(cartas[0]);
+      moverDeArriba(p, 1, 'hand');
       return [F('ok', `Revelas ${cartas[0]}: ${c && isPermanentSpell(c) ? `vale ${c.cmc}, más de ${d.mvMax}` : 'no es un permanente'}, así que va a tu mano`, '701.20a')];
     }
   }
@@ -70,21 +70,22 @@ function cumplirTomarArriba(id, k, destino) {
   const p = d.p, arriba = S.lib[p].slice(0, d.cartas.length);
   if (arriba.join('|') !== d.cartas.join('|')) f.push(F('warn', 'La biblioteca cambió desde que miraste: se usan las de arriba de ahora', '608.2'));
   quitarPend(id);
-  const vistas = S.lib[p].splice(0, d.cartas.length);
-  const tomada = k != null ? vistas.splice(k, 1)[0] : null;
-  if (tomada && destino === 'hand') { S.hand[p].push(tomada); f.push(F('ok', `Revelas ${tomada} y va a tu mano`, '701.20a')); }
-  if (d.resto === 'arriba') S.lib[p].unshift(...vistas);
-  else if (d.resto === 'fondo') { S.lib[p].push(...vistas); if (vistas.length) f.push(F('ok', `Al fondo de tu biblioteca: ${vistas.join(', ')}`, '401.4')); }
-  else if (d.resto === 'hand') { S.hand[p].push(...vistas); vistas.forEach(n => f.push(F('ok', `${n} va a tu mano`, '701.20a'))); }
-  else if (d.resto === 'ex') { S.ex[p].push(...vistas); if (vistas.length) f.push(F('ok', `Se exilian: ${vistas.join(', ')}`, '406.3', 'Quedan boca arriba en el exilio.')); }
+  const vistas = arriba, tomada = k != null ? vistas.splice(k, 1)[0] : null;
+  if (tomada) {   // la tomada sale (o queda arriba); después, las demás
+    const ev = moverCarta(p, 'lib', k, { bf: 'pila', arriba: 'pila' }[destino] || destino);
+    f.push(...hallazgosDe(ev));
+  }
+  if (tomada && destino === 'hand') { f.push(F('ok', `Revelas ${tomada} y va a tu mano`, '701.20a')); }
+  if (d.resto === 'fondo') { S.lib[p].push(...S.lib[p].splice(0, vistas.length)); if (vistas.length) f.push(F('ok', `Al fondo de tu biblioteca: ${vistas.join(', ')}`, '401.4')); }
+  else if (d.resto === 'hand') { moverDeArriba(p, vistas.length, 'hand'); vistas.forEach(n => f.push(F('ok', `${n} va a tu mano`, '701.20a'))); }
+  else if (d.resto === 'ex') { moverDeArriba(p, vistas.length, 'ex'); if (vistas.length) f.push(F('ok', `Se exilian: ${vistas.join(', ')}`, '406.3', 'Quedan boca arriba en el exilio.')); }
   if (tomada && destino === 'arriba') { S.lib[p].unshift(tomada); f.push(F('ok', `Dejas ${tomada} arriba de tu biblioteca: la robas en tu próximo robo`, '401.4')); }
   if (!tomada && d.puedes) f.push(F('ok', d.resto === 'fondo' ? 'No tomas ninguna' : d.resto === 'ex' ? 'No dejas ninguna arriba' : 'No la tomas: queda arriba', '608.2'));
   const e = push(`${d.fuente}: ${tomada ? (destino === 'bf' ? `${tomada} al campo` : destino === 'arriba' ? `${tomada} queda arriba` : `${tomada} a la mano`) : d.resto === 'ex' ? 'se exilian todas' : 'no tomas ninguna'}`, 'ok', f);
   if (tomada && destino === 'bf') {
-    const q = agregarAlCampo(p, tomada, { sick: true });
-    f.push(F('ok', `${tomada} entra al campo`, '701.20a'));
-    f.push(...alEntrar(q));
-    fireTriggers({ type: 'etb', perm: q, ctrl: p }, null);
+    const x = entrar(p, tomada, { sick: true });
+    f.push(F('ok', `${tomada} entra al campo`, '701.20a'), ...hallazgosDe(x));
+    disparar(x);
   }
   return e;
 }

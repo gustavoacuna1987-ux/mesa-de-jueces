@@ -106,7 +106,7 @@ function applyFormat(key) {
   S.fmt = key;
   const f = fmt();
   S.seats = f.seats;
-  for (const s of ['you', 'opp', 'opp2', 'opp3']) S.life[s] = f.life;
+  for (const s of ['you', 'opp', 'opp2', 'opp3']) corregirVida(s, f.life);
   S.cmdDmg = { opp: 0, opp2: 0, opp3: 0 };
   S.cmdTaken = { you: 0 };
   S.cmdCast = { you: 0, opp: 0 };
@@ -168,14 +168,13 @@ function actLand(p, name) {
   let entered = null;
   if (lvl !== 'err') {
     S.lands[p]++;
-    entered = { id: uid++, name: card ? card.n : name, card, ctrl: p, tapped: false, sick: true };
-    S.bf[p].push(entered);
-    { const i = S.hand[p].findIndex(x => norm(x) === norm(name)); if (i >= 0) S.hand[p].splice(i, 1); }   // solo una copia
+    moverCarta(p, 'hand', name, 'pila');   // solo una copia; no pasa por la pila: va directo al campo
+    entered = entrar(p, name, { sick: true });   // pizarra.js: entra girada, elige tipo…
     f.push(F('ok', 'Jugar una tierra no usa la pila y no puede ser respondido', '305.1', 'Es una acción especial: se aplica de inmediato.'));
-    if (typeof alEntrar === 'function') f.push(...alEntrar(entered));   // entra girada, elige tipo… (dinamicas.js)
+    f.push(...hallazgosDe(entered));
   }
   const entry = push(`${pname(p)} juega ${name}`, lvl, f);
-  if (entered) fireTriggers({ type: 'etb', perm: entered, ctrl: p }, null);
+  if (entered) disparar(entered);
   return entry;
 }
 
@@ -240,7 +239,7 @@ function actCast(p, name, opts = {}) {
     S.stack.push({ id: spellId, kind: 'spell', name: card ? card.n : name, card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd,
       rebajas: total && total.rebajas.length ? total.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined, multikicker: opts.multikicker || undefined, evocado: opts.evocar && card && typeof costeEvocar === 'function' && costeEvocar(card) ? true : undefined });
     if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
-    { const z = opts.desde === 'ex' ? S.ex[p] : S.hand[p], i = z.findIndex(x => norm(x) === norm(name)); if (i >= 0) z.splice(i, 1); }   // solo una copia
+    if (!opts.fromCmd) moverCarta(p, opts.desde === 'ex' ? 'ex' : 'hand', name, 'pila');   // solo una copia
     S.priority = p; S.passes = 0;
     if (!opts.alResolver) f.push(F('note', `${p === 'you' ? 'Conservas' : pname(p) + ' conserva'} la prioridad tras lanzar`, '117.3c', 'Quien lanza un hechizo recibe de nuevo la prioridad y puede encadenar otra acción.'));
   }
@@ -467,28 +466,24 @@ function actResolve() {
 
   let entered = null;
   if (o.kind === 'spell' && isPermanentSpell(o.card)) {
-    entered = { id: uid++, name: o.isCopy ? o.card.n + ' (ficha)' : o.name, card: o.card, ctrl: o.ctrl, tapped: false, sick: true, token: !!o.isCopy };
-    entered.pateado = (o.multikicker || 0) + (o.kicker || []).length;   // veces que se pagó el kicker (CR 702.33d)
-    if (o.contadoresCmd) entered.contadoresCmd = o.contadoresCmd;   // Opal Palace (dinamicas.js)
-    if (o.evocado) entered.evocado = true;   // evocar (lanzar.js, CR 702.74a)
-    S.bf[o.ctrl].push(entered);
-    if (o.isCopy) S.tally.tokens++;
+    entered = entrar(o.ctrl, o.name, { name: o.isCopy ? o.card.n + ' (ficha)' : o.name, card: o.card, sick: true, token: !!o.isCopy,
+      pateado: (o.multikicker || 0) + (o.kicker || []).length,   // veces que se pagó el kicker (CR 702.33d)
+      ...(o.contadoresCmd ? { contadoresCmd: o.contadoresCmd } : {}), ...(o.evocado ? { evocado: true } : {}) });   // Opal Palace (dinamicas.js) y evocar (lanzar.js, CR 702.74a)
     if (o.isCopy) f.push(F('ok', `Entra al campo una FICHA copia de ${o.card.n}`, '111.13', 'La ficha tiene las características del hechizo copiado. Si deja el campo, deja de existir (CR 111.7).'));
     else f.push(F('ok', `${o.name} entra al campo de batalla`, '608.3a'));
-    if (typeof alEntrar === 'function') f.push(...alEntrar(entered));
-    if (tipoVivo(entered, 'creature')) f.push(F('note', `Con mareo de invocación${tieneClave(entered, 'haste') ? `, pero tiene Prisa (${origenClave(entered, 'haste')})` : ''}`, '302.6'));
+    f.push(...hallazgosDe(entered));
+    if (tipoVivo(entered.q, 'creature')) f.push(F('note', `Con mareo de invocación${tieneClave(entered.q, 'haste') ? `, pero tiene Prisa (${origenClave(entered.q, 'haste')})` : ''}`, '302.6'));
     if (o.fromCmd) f.push(F('note', 'Si tu comandante fuera a ir a cualquier zona, puedes devolverlo a la zona de mando', '903.9'));
   } else if (o.kind === 'spell' && o.card) {
-    S.gy[o.ctrl].push(o.name);
-    f.push(F('note', `${o.name} va al cementerio como último paso de su resolución`, '608.2m'));
-    if (o.isCopy) f.push(F('note', 'La copia deja de existir en vez de ir al cementerio', '707.10a', 'Una copia de un hechizo fuera de la pila deja de existir como acción basada en estado.'));
+    if (!o.isCopy) f.push(...conMensaje(moverCarta(o.ctrl, 'pila', o.name, 'gy'), F('note', `${o.name} va al cementerio como último paso de su resolución`, '608.2n')));
+    else f.push(F('note', 'La copia deja de existir en vez de ir al cementerio', '707.10a', 'Una copia de un hechizo fuera de la pila deja de existir como acción basada en estado.'));
   }
 
   S.passes = 0; S.priority = S.active;
   f.push(F('note', 'Tras resolverse se comprueban las acciones basadas en estado y el jugador activo recibe prioridad', '117.3b'));
   if (o.kind === 'trigger') S.tally.triggers++; else if (o.kind === 'spell') S.tally.spells++;
   const entry = push(`Se resuelve ${o.name}`, worst(f), f);
-  if (entered) fireTriggers({ type: 'etb', perm: entered, ctrl: entered.ctrl }, entered.id);
+  if (entered) disparar(entered, entered.q.id);
   const ef = applyEffects(o);
   if (ef.length) { entry.findings.push(...ef); entry.lvl = worst(entry.findings); }
   return entry;

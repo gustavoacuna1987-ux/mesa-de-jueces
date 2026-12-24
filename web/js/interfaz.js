@@ -252,8 +252,8 @@ function renderJugador(p) {
   if (!tu) el.classList.toggle('sin-cartas', !S.bf[p].length);
   repartirAlto();
 
-  el.querySelectorAll('[data-vida]').forEach(b => b.onclick = () => hacer(() => { S.life[p] += +b.dataset.d; }));
-  el.querySelector('[data-vida-in]').onchange = e => hacer(() => { S.life[p] = +e.target.value || 0; });
+  el.querySelectorAll('[data-vida]').forEach(b => b.onclick = () => hacer(() => corregirVida(p, S.life[p] + +b.dataset.d)));
+  el.querySelector('[data-vida-in]').onchange = e => hacer(() => corregirVida(p, +e.target.value || 0));
   el.querySelector('[data-pool]').oninput = e => { S.pool[p] = e.target.value.toUpperCase(); };
   el.querySelectorAll('[data-mcond]').forEach(b => b.onclick = () => hacer(() => quitarManaCondicionado(p, +b.dataset.mcond)));
   el.querySelectorAll('[data-vida-otro]').forEach(b => b.parentNode.onclick = () => abrirPartida());
@@ -1067,7 +1067,7 @@ function abrirCartaMano(p, i) {
       ops.push({ id: 'libA', titulo: 'Ponerla arriba de la biblioteca', fn: () => moverDeMano(p, n, 'arriba') });
       ops.push({ id: 'libF', titulo: 'Ponerla al fondo de la biblioteca', fn: () => moverDeMano(p, n, 'fondo') });
     }
-    ops.push({ id: 'quitar', titulo: 'Quitar de la mano', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.hand[p].splice(S.hand[p].indexOf(n), 1); } });
+    ops.push({ id: 'quitar', titulo: 'Quitar de la mano', sub: 'Sin dejar registro: para corregir el tablero', fn: () => sacarDeLaMano(p, n) });
     pintarConOpciones(cuerpo, c, n, ops, {
       arriba: objetivo ? `<label class="campo-et" for="objetivos">Objetivos (se eligen al lanzar, CR 601.2c)</label><input id="objetivos" placeholder="Ej.: la criatura del oponente" style="margin-bottom:10px">` : '',
     });
@@ -1204,8 +1204,8 @@ function abrirPermanente(ids) {
       ops.push({ id: 'libF', titulo: 'Al fondo de la biblioteca', fn: () => moverPermanente(q1.id, 'fondo') });
     }
     if (fmt().cmd && S.commander[p] && norm(S.commander[p]) === norm(q1.name))
-      ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
-    ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => { S.bf[p] = S.bf[p].filter(x => x !== q1); } });
+      ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { sacarDeLaMesa(q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
+    ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => sacarDeLaMesa(q1) });
     const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? (tieneClave(q1, 'haste') ? 'con mareo, pero tiene prisa' : 'con mareo') : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', q1.tipo ? `tipo ${q1.tipo}` : '', resumenContadores(q1),
       q1.adj && buscarPerm(q1.adj) ? `unida a ${buscarPerm(q1.adj).name}` : '', q1.dueno && q1.dueno !== p ? `${p === 'you' ? 'la controlas tú' : 'la controla ' + pname(p)}; es de ${q1.dueno === 'you' ? 'ti' : pname(q1.dueno)}` : p === 'you' ? 'la controlas tú' : `controla ${pname(p)}`].filter(Boolean).join(' · ');
     const vivas = textoCaracteristicas(q1);
@@ -1538,7 +1538,7 @@ function abrirPartida() {
       <p class="chica muted">«Copiar el escenario» arma un resumen en texto para pegarlo en una conversación con Claude y pedir una segunda opinión sobre la línea de juego.</p>`;
     cuerpo.querySelector('#pFmt').onchange = e => { hacer(() => applyFormat(e.target.value), { cerrar: false }); repintarHoja(); };
     cuerpo.querySelector('#pSeats').onchange = e => { hacer(() => { S.seats = +e.target.value; push(`Mesa de ${S.seats} jugadores`, 'note', [F('note', `Ahora hacen falta ${passesNeeded()} pases consecutivos para resolver`, '117.4', 'Todos los jugadores deben pasar la prioridad en sucesión.')]); }, { cerrar: false }); repintarHoja(); };
-    cuerpo.querySelectorAll('[data-vo]').forEach(i => i.onchange = () => hacer(() => { S.life[i.dataset.vo] = +i.value || 0; }, { cerrar: false }));
+    cuerpo.querySelectorAll('[data-vo]').forEach(i => i.onchange = () => hacer(() => corregirVida(i.dataset.vo, +i.value || 0), { cerrar: false }));
     cuerpo.querySelectorAll('[data-cd]').forEach(i => i.onchange = () => hacer(() => { S.cmdDmg[i.dataset.cd] = +i.value || 0; }, { cerrar: false }));
     const cmdIn = (id, p) => { const i = cuerpo.querySelector(id); if (i) i.onchange = () => { const c = cardByName(i.value.trim()); hacer(() => { S.commander[p] = c ? c.n : i.value.trim(); }, { cerrar: false }); if (!c && i.value.trim()) aviso('No encuentro esa carta: revisa el nombre en inglés', 'err'); }; };
     cmdIn('#pCmdYou', 'you'); cmdIn('#pCmdOpp', 'opp');

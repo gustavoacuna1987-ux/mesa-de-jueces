@@ -10,19 +10,11 @@ const dueñoDe = q => (S.bf.you.includes(q) ? 'you' : 'opp');
 
 /* ---------- acciones manuales (ajustes del tablero) ---------- */
 function agregarAlCampo(p, nombre, { sick = false } = {}) {
-  const c = cardByName(nombre);
-  const q = { id: uid++, name: c ? c.n : nombre, card: c, ctrl: p, tapped: false, sick };
-  if (typeof entraGirada === 'function' && entraGirada(c)) q.tapped = true;   // «This land enters tapped» (CR 614.1c)
-  if (typeof contadoresIniciales === 'function') contadoresIniciales(q);    // lealtad del planeswalker (CR 306.5b)
-  if (typeof contadoresAlEntrar === 'function') contadoresAlEntrar(q);    // «enters with a charge counter» (lanzar.js)
-  if (typeof contadoresPorExilio === 'function') contadoresPorExilio(q);    // Ulamog, the Defiler (cascada.js)
-  S.bf[p].push(q);
-  if (typeof contadoresPorSed === 'function') contadoresPorSed(q);    // sed de sangre (lanzar.js): ya en el campo, para ver lo que le dan otras
-  return q;
+  return entrar(p, nombre, { sick }).q;   // pizarra.js: entra girada, con sus contadores…
 }
 function agregarAMano(p, nombre) {
   const c = cardByName(nombre);
-  S.hand[p].push(c ? c.n : nombre);
+  anotarEnLaMano(p, c ? c.n : nombre);
 }
 function girar(id, valor) {
   const q = buscarPerm(id); if (!q) return;
@@ -34,59 +26,47 @@ function moverPermanente(id, destino) {
   const q = buscarPerm(id);
   if (!q) return null;
   const p = q.ctrl, own = q.dueno || p;   // a las zonas de su dueño (CR 400.3, 108.3)
-  S.bf[p] = S.bf[p].filter(x => x !== q);
-  const f = [];
+  const ev = suceso('zona', { p: own, nombre: q.name, de: 'bf', a: destino, perm: q, desaparece: !!q.token,
+    era: caracteristicas(q) }), a = ev.a;   // pizarra.js; era: como estaba justo antes de irse (CR 603.10a)
+  if (ev.nulo) return push(`${q.name} se queda en el campo`, worst(ev.antes), ev.antes);
+  const f = [a === 'gy' ? F('ok', `${q.name} va al cementerio desde el campo: «muere» si es criatura`, '700.4', 'Los disparos de «cuando muere» miran hacia atrás: ven el permanente como era justo antes de irse (CR 603.10a).')
+    : F('ok', `${q.name} va a ${ZONAS[a]}`, '400.7', 'Al cambiar de zona es un objeto nuevo, sin relación con el anterior.')];
   if (own !== p) f.push(F('note', `${q.name} es de ${pname(own)}: va a sus zonas, no a las de quien la controlaba`, '400.3'));
-  if (q.token) {
-    f.push(F('note', `${q.name} es una ficha: al dejar el campo deja de existir`, '111.7', 'Puede llegar a otra zona un instante (y disparar «muere»), pero luego desaparece como acción basada en estado (CR 704.5d).'));
-  } else if (destino === 'hand') S.hand[own].push(q.name);
-  else if (destino === 'gy') S.gy[own].push(q.name);
-  else if (destino === 'ex') S.ex[own].push(q.name);
-  else if (destino === 'arriba') S.lib[own].unshift(q.name);
-  else if (destino === 'fondo') S.lib[own].push(q.name);
-  if (destino === 'gy') f.unshift(F('ok', `${q.name} va al cementerio desde el campo: «muere» si es criatura`, '700.4', 'Los disparos de «cuando muere» miran hacia atrás: ven el permanente como era justo antes de irse (CR 603.10a).'));
-  else f.unshift(F('ok', `${q.name} va a ${ZONAS[destino]}`, '400.7', 'Al cambiar de zona es un objeto nuevo, sin relación con el anterior.'));
-  const verbo = destino === 'gy' ? 'muere / va al cementerio' : destino === 'hand' ? 'vuelve a la mano' : destino === 'ex' ? 'se exilia' : 'va a ' + ZONAS[destino];
-  if (typeof soltarAdjuntos === 'function') f.push(...soltarAdjuntos(q));   // sus auras y equipos (caracteristicas.js)
+  if (q.token) f.push(F('note', `${q.name} es una ficha: al dejar el campo deja de existir`, '111.7', 'Puede llegar a otra zona un instante (y disparar «muere»), pero luego desaparece como acción basada en estado (CR 704.5d).'));
+  const verbo = a === 'gy' ? 'muere / va al cementerio' : a === 'hand' ? 'vuelve a la mano' : a === 'ex' ? 'se exilia' : 'va a ' + ZONAS[a];
+  const e = push(`${q.name} ${verbo}`, 'ok', [...ev.antes, ...f, ...ev.despues]);
+  disparar(ev);
+  soltarAdjuntos(q, e);   // sus auras y equipos (caracteristicas.js)
   if (q.adj) q.adj = null;
-  const e = push(`${q.name} ${verbo}`, 'ok', f);
-  if (destino === 'gy') fireTriggers({ type: 'dies', perm: q, ctrl: p }, null);
-  if (q.vuelveCon && typeof alDejarElCampo === 'function') alDejarElCampo(q);   // ficha del +1 de Ugin (cascada.js)
   return e;
 }
 /** Saca una carta de la mano a otra zona (descartar, exiliar) o al campo sin lanzarla. */
 function moverDeMano(p, nombre, destino) {
-  const i = S.hand[p].findIndex(x => norm(x) === norm(nombre));
-  if (i < 0) return null;
-  S.hand[p].splice(i, 1);
+  const ev = moverCarta(p, 'hand', nombre, destino === 'bf' ? 'pila' : destino);
+  if (!ev) return null;
   if (destino === 'bf') {
-    const q = agregarAlCampo(p, nombre, { sick: true });
-    const e = push(`${q.name} se pone en el campo sin lanzarse`, 'note', [
-      F('note', 'Ponerla en el campo no es lanzarla', '601.1', 'No dispara «cuando lanzas» y no se puede contrarrestar, pero sí dispara «cuando entra».'),
-    ]);
-    fireTriggers({ type: 'etb', perm: q, ctrl: p }, null);
+    const x = entrar(p, nombre, { sick: true });
+    const e = push(`${x.q.name} se pone en el campo sin lanzarse`, 'note', [
+      F('note', 'Ponerla en el campo no es lanzarla', '601.1', 'No dispara «cuando lanzas» y no se puede contrarrestar, pero sí dispara «cuando entra».'), ...hallazgosDe(x)]);
+    disparar(x);
     return e;
   }
-  if (destino === 'arriba' || destino === 'fondo') {
-    if (destino === 'arriba') S.lib[p].unshift(nombre); else S.lib[p].push(nombre);
-    return push(`${pname(p)} pone ${p === 'you' ? nombre : 'una carta'} ${destino === 'arriba' ? 'arriba' : 'al fondo'} de su biblioteca`, 'ok', [F('ok', `La carta va a ${ZONAS[destino]}`, '400.7')]);
-  }
-  S[destino][p].push(nombre);
-  return push(`${pname(p)} ${destino === 'gy' ? 'descarta' : 'exilia'} ${nombre}`, 'ok', [F('ok', `${nombre} va a ${ZONAS[destino]}`, '400.7')]);
+  const f = conMensaje(ev, F('ok', destino === 'arriba' || destino === 'fondo' ? `La carta va a ${ZONAS[ev.a]}` : `${nombre} va a ${ZONAS[ev.a]}`, '400.7'));
+  if (destino === 'arriba' || destino === 'fondo') return push(`${pname(p)} pone ${p === 'you' ? nombre : 'una carta'} ${destino === 'arriba' ? 'arriba' : 'al fondo'} de su biblioteca`, 'ok', f);
+  return push(`${pname(p)} ${destino === 'gy' ? 'descarta' : 'exilia'} ${nombre}`, 'ok', f);
 }
 /** Devuelve una carta del cementerio o del exilio a la mano o al campo. */
 function moverDeZona(p, zona, idx, destino) {
-  const nombre = S[zona][p][idx];
-  if (nombre == null) return null;
-  S[zona][p].splice(idx, 1);
+  const ev = moverCarta(p, zona, +idx, destino === 'bf' ? 'pila' : destino);
+  if (!ev) return null;
+  const nombre = ev.nombre;
   if (destino === 'bf') {
-    const q = agregarAlCampo(p, nombre, { sick: true });
-    const e = push(`${q.name} vuelve al campo desde ${ZONAS[zona]}`, 'note', [F('note', 'Entra como un objeto nuevo', '400.7')]);
-    fireTriggers({ type: 'etb', perm: q, ctrl: p }, null);
+    const x = entrar(p, nombre, { sick: true });
+    const e = push(`${x.q.name} vuelve al campo desde ${ZONAS[zona]}`, 'note', [F('note', 'Entra como un objeto nuevo', '400.7'), ...hallazgosDe(x)]);
+    disparar(x);
     return e;
   }
-  S[destino][p].push(nombre);
-  return push(`${nombre}: de ${ZONAS[zona]} a ${ZONAS[destino]}`, 'note', [F('note', 'Cambio de zona manual', '400.7')]);
+  return push(`${nombre}: de ${ZONAS[zona]} a ${ZONAS[ev.a]}`, 'note', conMensaje(ev, F('note', 'Cambio de zona manual', '400.7')));
 }
 /** Saca un objeto de la pila: contrarrestar (hechizo al cementerio) o quitar un disparo. */
 function quitarDeLaPila(id) {
@@ -95,7 +75,7 @@ function quitarDeLaPila(id) {
   const [o] = S.stack.splice(i, 1);
   S.passes = 0; S.priority = S.active;
   if (o.kind === 'spell') {
-    if (!o.isCopy && o.card) S.gy[o.ctrl].push(o.card.n);
+    if (!o.isCopy && o.card) moverCarta(o.ctrl, 'pila', o.card.n, 'gy');
     return push(`Se contrarresta ${o.name}`, 'ok', [
       F('ok', o.isCopy ? 'La copia deja de existir' : `${o.name} va al cementerio de su dueño`, '701.6a', 'Contrarrestar quita el hechizo de la pila; no se resuelve y nada de su texto ocurre.'),
       ...(lineaDe(o.card, 'noContrarrestar') ? [F('err', `${o.card.n} no puede ser contrarrestado`, '101.2', 'Un «no puede» gana sobre un «puede»: el contrahechizo no lo saca de la pila.')] : []),
@@ -229,7 +209,7 @@ function producirMana(p, q, h, eleccion, e) {
   if (deRival) e.findings.push(deRival);
   e.findings.push(F('ok', `Se agrega ${mana} a la reserva de maná (ahora: ${S.pool[p]})`, '106.4', 'El maná que no se usa se vacía al terminar cada paso y fase (CR 106.4).'));
   const dolor = h.efecto.match(/deals (\d+) damage to you/i);   // tierras de dolor: Caves of Koilos, Battlefield Forge…
-  if (dolor) { S.life[p] -= +dolor[1]; anotarDano(p, +dolor[1]); e.findings.push(F('ok', `${q.name} te hace ${dolor[1]} de daño → ${S.life[p]} vidas`, '120.3')); if (S.life[p] <= 0) e.findings.push(avisoSinVidas(p)); }
+  if (dolor) { const ev = hacerDano({ fuente: q, jugador: p, n: +dolor[1] }); e.findings.push(...conMensaje(ev, F('ok', `${q.name} te hace ${ev.n} de daño → ${S.life[p]} vidas`, '120.3')), ...sinVidas([p])); }
 }
 /** Quedar con 0 vidas o menos hace perder: se avisa en la misma entrada. */
 const avisoSinVidas = p => F('warn', `${quien(p, 'Quedas', 'queda')} con ${S.life[p]} vidas: ${p === 'you' ? 'pierdes' : 'pierde'} la partida`, '704.5a');

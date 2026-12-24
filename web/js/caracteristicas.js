@@ -313,15 +313,12 @@ function resolverEquipar(o) {
   return [F('ok', `${a.name} queda equipada a ${t.name}`, '702.6a')];
 }
 /** Al salir del campo un permanente: sus auras van al cementerio y sus equipos quedan sueltos (CR 704.5m, 704.5n). */
-function soltarAdjuntos(q) {
-  const f = [];
-  for (const p of ['you', 'opp']) for (const a of S.bf[p].slice()) {
-    if (a.adj !== q.id) continue;
+function soltarAdjuntos(q, e) {
+  for (const a of [...S.bf.you, ...S.bf.opp].filter(x => x.adj === q.id)) {
     if (esAura(a)) {
-      S.bf[p] = S.bf[p].filter(x => x !== a);
-      if (!a.token) S.gy[p].push(a.name);
-      f.push(F('ok', `${a.name} ya no encanta nada: va al cementerio`, '704.5m'));
-    } else { a.adj = null; f.push(F('ok', `${a.name} queda suelta en el campo`, '704.5n')); }
+      e.findings.push(F('ok', `${a.name} ya no encanta nada: va al cementerio`, '704.5m'));
+      e.destacar = true;   // el resumen muestra lo que pasó primero
+      moverPermanente(a.id, 'gy');
+    } else { a.adj = null; e.findings.push(F('ok', `${a.name} queda suelta en el campo`, '704.5n')); }
   }
-  return f;
 }

@@ -101,14 +101,15 @@ function applyEffects(obj) {
     else for (const a of paso.acts) hacerAccion(obj, a, c);
   });
   // las fichas entran a la vez: se disparan los "entra" ya con todas en mesa (CR 603.6)
-  for (const q of c.born) c.f.push(...contadoresPorSed(q).filter(x => x.lvl === 'ok'));   // Twins of Discord les da sed de sangre (lanzar.js)
-  for (const q of c.born) fireTriggers({ type: 'etb', perm: q, ctrl: obj.ctrl }, null);
+  for (const ev of c.born) disparar(ev);
   return c.f.concat(avisoNoEntiende(obj));   // lo que no sabe hacer, nunca en silencio (cobertura.js)
 }
 
 /** Daño, vida, robar y fichas: una acción leída por parseEffects. */
 function hacerAccion(obj, a0, { f, born }) {
-  const ctrl = obj.ctrl, opps = seatList().filter(s => s !== ctrl);
+  const ctrl = obj.ctrl, opps = seatList().filter(s => s !== ctrl), fuente = obj.srcPerm ? buscarPerm(obj.srcPerm) : null;
+  /** El mensaje va entre lo que cambió el suceso y sus consecuencias; al final, quién quedó sin vidas. */
+  const anotar = (evs, ps, msg) => f.push(...evs.flatMap(ev => ev.antes), msg, ...evs.flatMap(ev => ev.despues), ...sinVidas(ps));
   let a = a0;
   if (a0.porCada) {
     const F0 = leerFiltro(a0.porCada), hay = S.bf[ctrl].filter(q => cumpleFiltroPerm(q, F0, ctrl)).length;
@@ -117,24 +118,21 @@ function hacerAccion(obj, a0, { f, born }) {
     a = { ...a0, n: a0.n * hay };
   }
   if (a.k === 'dmgOpp') {
-    for (const s of opps) { S.life[s] -= a.n; S.tally.dmg[s] = (S.tally.dmg[s] || 0) + a.n; if (!a.loss) anotarDano(s, a.n); }
-    f.push(F('ok', `${a.loss ? 'Cada oponente pierde' : 'Hace'} ${a.n} ${a.loss ? 'vida(s)' : 'de daño a cada oponente'} → ${opps.map(s => `${pname(s)} ${S.life[s]}`).join(', ')}`,
+    const evs = opps.map(s => (a.loss ? cambiarVida(s, -a.n, { por: ctrl }) : hacerDano({ fuente, por: ctrl, jugador: s, n: a.n })));
+    anotar(evs, opps, F('ok', `${a.loss ? 'Cada oponente pierde' : 'Hace'} ${a.n} ${a.loss ? 'vida(s)' : 'de daño a cada oponente'} → ${opps.map(s => `${pname(s)} ${S.life[s]}`).join(', ')}`,
       a.loss ? '119.3' : '120.3', `Acumulado en esta secuencia: ${S.tally.dmg[opps[0]] || 0} a cada oponente.`));
   } else if (a.k === 'dmgAll') {
-    for (const s of seatList()) { S.life[s] -= a.n; anotarDano(s, a.n); if (s !== ctrl) S.tally.dmg[s] = (S.tally.dmg[s] || 0) + a.n; }
-    f.push(F('ok', `${a.n} de daño a cada jugador (incluido tú)`, '120.3'));
-  } else if (a.k === 'gain') { S.life[ctrl] += a.n; f.push(F('ok', `${pname(ctrl)} gana ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
-  else if (a.k === 'lose') { S.life[ctrl] -= a.n; f.push(F('ok', `${pname(ctrl)} pierde ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
+    anotar(seatList().map(s => hacerDano({ fuente, por: ctrl, jugador: s, n: a.n })), seatList(), F('ok', `${a.n} de daño a cada jugador (incluido tú)`, '120.3'));
+  } else if (a.k === 'gain') { anotar([cambiarVida(ctrl, a.n, { por: ctrl })], [], F('ok', `${pname(ctrl)} gana ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
+  else if (a.k === 'lose') { anotar([cambiarVida(ctrl, -a.n, { por: ctrl })], [ctrl], F('ok', `${pname(ctrl)} pierde ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
   else if (a.k === 'draw') {
     if (hayBiblioteca(ctrl)) f.push(...robarCartas(ctrl, a.n));
     else f.push(F('note', `${pname(ctrl)} roba ${a.n} carta(s)`, '121.1', 'Sin partida en curso no hay biblioteca: apúntalo si importa.'));
   } else if (a.k === 'token') {
     const card = tokenCard(a);
-    for (let i = 0; i < a.n; i++) {
-      const q = { id: uid++, name: card.n, card, ctrl, tapped: false, sick: true, token: true };
-      S.bf[ctrl].push(q); born.push(q); S.tally.tokens++;
-    }
+    const evs = Array.from({ length: a.n }, () => entrar(ctrl, card.n, { card, sick: true, token: true }));
+    born.push(...evs);
     f.push(F('ok', `Se crea${a.n > 1 ? 'n' : ''} ${a.n} ficha(s) ${a.pt ? a.pt + ' ' : ''}${card.n}`, '111.1',
-      a.n > 1 ? 'Entran SIMULTÁNEAMENTE: cada una ve entrar a las otras y dispara las habilidades de "otra criatura entra".' : ''));
+      a.n > 1 ? 'Entran SIMULTÁNEAMENTE: cada una ve entrar a las otras y dispara las habilidades de "otra criatura entra".' : ''), ...evs.flatMap(ev => ev.antes.filter(x => x.lvl === 'ok')));   // Twins of Discord les da sed de sangre (lanzar.js)
   }
 }

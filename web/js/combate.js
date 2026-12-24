@@ -171,35 +171,25 @@ function danoDeCombate() {
     // todo el daño se hace a la vez (CR 510.2)
     for (const d of dano) {
       yaGolpeo.add(d.src.id);
-      const prot = d.a ? protegidaDe(d.a, d.src) : null;   // caracteristicas.js
-      if (prot) { f.push(F('ok', `Se previene el daño de ${d.src.name} a ${d.a.name}: tiene protección contra ${calidadES(prot)}`, '702.16e')); continue; }
-      const toque = tieneClave(d.src, 'deathtouch');
-      if (d.a) {
-        d.a.dano = (d.a.dano || 0) + d.n;
-        if (toque) d.a.danoMortal = true;
-        f.push(F('ok', `${d.src.name} hace ${d.n} de daño a ${d.a.name}${toque ? ' (toque mortal)' : ''}`, d.src.attacking ? '510.1c' : '510.1d'));
-      } else {
-        S.life[d.jugador] -= d.n; anotarDano(d.jugador, d.n);
-        if (d.src.ctrl === 'you' && d.jugador !== 'you') S.tally.dmg[d.jugador] = (S.tally.dmg[d.jugador] || 0) + d.n;
-        const cmd = fmt().cmd && S.commander[d.src.ctrl] && norm(S.commander[d.src.ctrl]) === norm(d.src.name);
-        if (cmd && d.src.ctrl === 'you') S.cmdDmg[d.jugador] = (S.cmdDmg[d.jugador] || 0) + d.n;
-        if (cmd && d.jugador === 'you') S.cmdTaken.you = (S.cmdTaken.you || 0) + d.n;
-        f.push(F('ok', `${d.src.name} hace ${d.n} de daño a ${pname(d.jugador)} → ${S.life[d.jugador]} vidas${cmd ? ` (daño de comandante: ${d.src.ctrl === 'you' ? S.cmdDmg[d.jugador] : S.cmdTaken.you}/21)` : ''}`,
-          cmd ? '903.10a' : d.src.bloqueada ? '702.19b' : '510.1a'));
-      }
-      if (tieneClave(d.src, 'lifelink')) { S.life[d.src.ctrl] += d.n; f.push(F('ok', `Vínculo vital: ${pname(d.src.ctrl)} gana ${d.n} → ${S.life[d.src.ctrl]}`, '702.15b')); }
+      const ev = hacerDano({ fuente: d.src, a: d.a, jugador: d.jugador, n: d.n, combate: true });   // pizarra.js: protección, vínculo vital, comandante
+      f.push(...conMensaje(ev, d.a
+        ? F('ok', `${d.src.name} hace ${ev.n} de daño a ${d.a.name}${tieneClave(d.src, 'deathtouch') ? ' (toque mortal)' : ''}`, d.src.attacking ? '510.1c' : '510.1d')
+        : F('ok', `${d.src.name} hace ${ev.n} de daño a ${pname(d.jugador)} → ${S.life[d.jugador]} vidas${ev.comandante ? ` (daño de comandante: ${ev.comandante}/21)` : ''}`,
+          ev.comandante ? '903.10a' : d.src.bloqueada ? '702.19b' : '510.1a')));
     }
     // muertes por daño (acciones basadas en estado, CR 704.5g-h)
     for (const q of [...S.bf.you, ...S.bf.opp]) {
       if (!q.dano || !tipoVivo(q, 'creature')) continue;
       const t = resistenciaDe(q), letal = (t != null && q.dano >= t) || q.danoMortal;
       if (!letal) continue;
-      if (tieneClave(q, 'indestructible')) { f.push(F('note', `${q.name} tiene daño letal pero es indestructible: no muere`, '702.12b')); continue; }
+      const ev = seDestruye(q, { porDano: true });
+      f.push(...ev.antes);
+      if (ev.nulo) continue;
       f.push(F('ok', `${q.name} muere: ${q.danoMortal ? 'recibió daño de una criatura con toque mortal' : `tiene ${q.dano} de daño y resistencia ${t}`}`, q.danoMortal ? '704.5h' : '704.5g'));
       moverPermanente(q.id, 'gy');
     }
   }
-  for (const s of seatList()) if (S.life[s] <= 0) f.push(F('warn', `${quien(s, 'Quedas', 'queda')} con ${S.life[s]} vidas: ${s === 'you' ? 'pierdes' : 'pierde'} la partida`, '704.5a'));
+  f.push(...sinVidas(seatList()));
   if (!f.some(x => /daño/.test(x.msg))) f.push(F('note', 'Ninguna criatura hace daño', '510.1'));
   e.lvl = worst(f);
   return e;

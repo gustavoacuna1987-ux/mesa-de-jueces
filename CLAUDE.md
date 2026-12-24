@@ -20,7 +20,11 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
   agrega una entrada junto a la función que lo hace: un dato, `definirCampo`; un efecto permanente, `registrarLinea`; una
   frase especial, `registrarFrase`; una instrucción común, una fila en `ORACIONES` y su acción en `VERBOS` (`gramatica.js`).
   El mapa, los objetivos y la resolución usan el mismo plan (`leerEfecto`). Lo que no se entiende se avisa, nunca se adivina.
-- Al reordenar el motor, comparar el viejo con el nuevo carta por carta antes de publicar (`mazos/comparar.js`, jugadas, y `mazos/comparar2.js`, efectos al resolverse; locales).
+- Vidas, campo, mano, cementerio, exilio y contadores cambian solo en `web/js/pizarra.js` (una prueba lo vigila): `cambiarVida`,
+  `hacerDano`, `moverCarta`, `moverPermanente`, `entrar`, `cambiarContadores`. Lo que modifica un suceso se agrega con
+  `registrarReemplazo`; lo que pasa en el mismo instante, `registrarConsecuencia`; lo que va a la pila, `registrarDisparo`.
+  Después de anotar el hecho en el registro hay que llamar a `disparar(ev)`.
+- Al reordenar el motor, comparar el viejo con el nuevo carta por carta antes de publicar (`mazos/comparar.js`, jugadas, y `mazos/comparar2.js`, efectos al resolverse, y `mazos/comparar3.js`, jugadas enteras y combate; locales, contra la copia `mazos/base`).
 
 ## Publicación
 - Todo lo que entra a `main` sale en minutos a https://gustavoacuna1987-ux.github.io/mesa-de-jueces/

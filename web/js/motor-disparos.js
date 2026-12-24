@@ -165,9 +165,19 @@ function condMatches(cond, ev, src) {
   }
   if (ev.type === 'dies') {
     if (!/dies|is put into a graveyard/.test(c)) return null;
-    if (isSelf(cond)) return ev.perm.id === src.id ? { sure: true } : null;
+    if (isSelf(cond) && ev.perm.id === src.id) return { sure: true };
+    if (isSelf(cond) && !/\bor another\b/.test(c)) return null;
     if (/you control/.test(c) && ev.perm.ctrl !== src.ctrl) return null;
-    return { sure: false };
+    const era = ev.era || caracteristicas(ev.perm), esCriatura = descriptorEn(era, ev.perm, 'creature');   // CR 603.10a
+    if (/\bcreatures?\b/.test(c) && !/artifact|enchantment|land|planeswalker|permanent|vehicle/.test(c) && !esCriatura) return null;   // una tierra o un artefacto no «mueren» como criatura
+    if (/\banother\b/.test(c) && !/\bor another\b/.test(c) && ev.perm.id === src.id) return null;
+    if (/\b(?:enchanted|equipped|fortified) \w+ (?:dies|is put)\b/.test(c)) return src.adj === ev.perm.id ? { sure: true } : null;   // solo la que tiene unida
+    const s = c.match(/^when(?:ever)? (?:.+? or )??(?:another|an?) ([^,]+?)(?: you control)? dies$/);   // «another nontoken Elf or Berserker you control dies»
+    const alts = s ? s[1].split(/ or /).map(x => x.split(/\s+/).filter(w => !/^(?:an?|another|nontoken)$/.test(w))) : [];
+    if (!alts.length || !alts.every(ws => ws.length && ws.every(w => w === 'creature' || palabraDeFiltro(w)))) return { sure: false };
+    if (/\bnontoken\b/.test(s[1]) && ev.perm.token) return null;
+    if (alts.some(ws => ws.every(w => descriptorEn(era, ev.perm, w)))) return { sure: true };
+    return era.claves.has('changeling') ? { sure: false } : null;   // es de todos los tipos (CR 702.73a)
   }
   return null;
 }

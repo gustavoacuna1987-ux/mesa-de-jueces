@@ -109,9 +109,7 @@ function faltaMana(p, mc, card, uso = 'hechizo', detalle = '') {
 /** No se puede pagar vida que no se tiene (CR 119.4). */
 const faltaVida = (p, n) => (S.life[p] >= n ? null : F('err', `${quien(p, 'No tienes', 'no tiene')} ${n} de vida para pagar (${p === 'you' ? 'tienes' : 'tiene'} ${S.life[p]})`, '119.4'));
 function pagarVida(p, n, f, por = '') {
-  S.life[p] -= n;
-  f.push(F('ok', `${quien(p, 'Pagas', 'paga')} ${n} vida${n === 1 ? '' : 's'}${por} → ${S.life[p]}`, '119.4', 'Pagar vida es perderla, no es daño.'));
-  if (S.life[p] <= 0) f.push(avisoSinVidas(p));
+  f.push(...conMensaje(cambiarVida(p, -n, { motivo: 'pago', por: p }), F('ok', `${quien(p, 'Pagas', 'paga')} ${n} vida${n === 1 ? '' : 's'}${por} → ${S.life[p]}`, '119.4', 'Pagar vida es perderla, no es daño.')), ...sinVidas([p]));
 }
 /**
  * Reparte un pago entre el maná con condición que sirve (se gasta primero) y la reserva normal, y lo descuenta.
@@ -319,7 +317,7 @@ function pagarLealtad(q, h, e) {
   const n = costeLealtad(h), l = lealtadDe(q);
   if (n == null && l != null) { e.findings.push(F('warn', `${h.coste} de lealtad: elige X y cambia los contadores de ${q.name} a mano`, '606.4')); e.lvl = worst(e.findings); }
   if (n == null || l == null) return;
-  const nueva = fijarContador(q, LEALTAD, l + n);
+  const ev = cambiarContadores(q, LEALTAD, n), nueva = ev.ahora;
   e.findings.push(F('ok', `Pagas ${h.coste}: lealtad de ${q.name} ${l} → ${nueva}`, '606.4', 'El coste se paga al activar: los contadores se ponen o se quitan antes de que la habilidad se resuelva.'));
   if (/^add\b/i.test(h.efecto))
     e.findings.push(F('note', `Es una habilidad de lealtad, no de maná: usa la pila y con ella ya usaste la habilidad de lealtad de ${q.name} este turno`, '605.1a',
@@ -327,8 +325,8 @@ function pagarLealtad(q, h, e) {
   if (!nueva) {
     e.findings.push(F('warn', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i', 'La habilidad ya está en la pila y se resuelve igual (CR 113.7a).'));
     e.lvl = worst(e.findings);
-    S.bf[q.ctrl] = S.bf[q.ctrl].filter(x => x !== q);
-    if (!q.token) S.gy[q.ctrl].push(q.name);
+    e.destacar = true;
+    moverPermanente(q.id, 'gy');
   }
 }
 
@@ -372,7 +370,7 @@ const CLASES_COSTE = [
   { id: 'contador',   // Tendo Ice Bridge
     leer: (t, q) => { const m = t.match(/^remove (a|an|one|two|three|four|five|\d+) ([\w+/-]+) counters? from (.+)$/i); return m && esElMismo(m[3], q) ? { n: cantidadEn(m[1]), tipo: contadorDe(m[2]) } : null; },
     falta: c => { const tiene = contadoresDe(c.q)[c.tipo] || 0; return tiene >= c.n ? null : F('err', `${c.q.name} no tiene ${deContadores(c)} para quitar (tiene ${tiene})`, '602.2b', 'Quitar el contador es parte del coste: si no puedes pagarlo entero, no puedes activar la habilidad (CR 118.3).'); },
-    pagar: c => { const queda = (contadoresDe(c.q)[c.tipo] || 0) - c.n; fijarContador(c.q, c.tipo, queda); c.f.push(F('ok', `Quitas ${deContadores(c)} de ${c.q.name} (le ${queda === 1 ? 'queda 1' : `quedan ${queda}`})`, '602.2b')); },
+    pagar: c => { const queda = cambiarContadores(c.q, c.tipo, -c.n).ahora; c.f.push(F('ok', `Quitas ${deContadores(c)} de ${c.q.name} (le ${queda === 1 ? 'queda 1' : `quedan ${queda}`})`, '602.2b')); },
     aviso: c => `${quienPaga(c.p, 'Quitas', 'Quita')} ${deContadores(c)}` },
   { id: 'mana',
     leer: t => { const m = t.match(/^(?:waterbend )?((?:\{[^}]+\})+)$/i); return m && !/\{([TQE]|TK)\}/.test(m[1]) ? { mana: m[1] } : null; },

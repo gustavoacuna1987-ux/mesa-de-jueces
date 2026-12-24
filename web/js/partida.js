@@ -36,8 +36,7 @@ function robarCartas(p, n = 1) {
         'Robar de una biblioteca vacía no «falla sin más»: es una acción basada en estado que hace perder (CR 121.4).'));
       break;
     }
-    const c = S.lib[p].shift();
-    S.hand[p].push(c); robadas.push(c);
+    robadas.push(...moverDeArriba(p, 1, 'hand'));
   }
   if (robadas.length) f.unshift(F('ok', `${quien(p, 'Robas', 'roba')} ${p === 'you' ? robadas.join(', ') : `${robadas.length} carta${robadas.length > 1 ? 's' : ''}`}`, '121.1',
     `Quedan ${S.lib[p].length} en la biblioteca.`));
@@ -98,7 +97,7 @@ function nuevaPartida({ yo, rival = null, empieza = 'you' }) {
 function tomarMulligan(p = 'you') {
   if (!enMulligan()) return push('Mulligan', 'err', [F('err', 'Solo se puede hacer mulligan antes de empezar a jugar', '103.5')]);
   if (!puedeMulligan(p)) return push('Mulligan', 'err', [F('err', 'No quedan mulligans: la mano inicial quedaría en cero cartas', '103.5')]);
-  S.lib[p].push(...S.hand[p]); S.hand[p] = [];
+  while (S.hand[p].length) moverCarta(p, 'hand', 0, 'fondo');
   barajarLista(S.lib[p]);
   S.partida.mull[p]++;
   const k = cartasAlFondo(p);
@@ -113,8 +112,7 @@ function quedarseConMano(p = 'you', alFondo = [], { revelar = [] } = {}) {
   const k = cartasAlFondo(p);
   const idx = [...new Set(alFondo)].filter(i => i >= 0 && i < S.hand[p].length);
   if (idx.length !== k) return push('Quedarse con la mano', 'err', [F('err', `Tienes que elegir ${k} carta${k === 1 ? '' : 's'} para el fondo (elegiste ${idx.length})`, '103.5')]);
-  const abajo = idx.sort((a, b) => b - a).map(i => S.hand[p].splice(i, 1)[0]).reverse();
-  S.lib[p].push(...abajo);
+  const abajo = idx.sort((a, b) => a - b).map((i, k) => moverCarta(p, 'hand', i - k, 'fondo').nombre);
   S.partida.fase = 'jugando';
   S.partida.turnos[S.active] = 1;
   const fRev = [];
@@ -179,14 +177,10 @@ function decidirArriba(p, lista, como = 'mirar') {
   const arriba = S.lib[p].slice(0, n);
   const a = arriba.map(norm).sort().join('|'), b = lista.map(x => norm(x.nombre)).sort().join('|');
   if (a !== b) return push('Mirar la biblioteca', 'err', [F('err', 'Las cartas elegidas no son las de arriba de la biblioteca', '401.2')]);
-  S.lib[p].splice(0, n);
-  const vuelven = { arriba: [], fondo: [] };
-  for (const x of lista) {
-    if (x.destino === 'arriba' || x.destino === 'fondo') vuelven[x.destino].push(x.nombre);
-    else S[x.destino][p].push(x.nombre);
-  }
-  S.lib[p].unshift(...vuelven.arriba);
-  S.lib[p].push(...vuelven.fondo);
+  const en = d => lista.filter(x => x.destino === d).map(x => x.nombre), salen = lista.filter(x => x.destino !== 'arriba' && x.destino !== 'fondo');
+  S.lib[p].splice(0, n, ...salen.map(x => x.nombre), ...en('arriba'));   // las que se van, primero; las demás solo cambian de orden
+  salen.forEach(x => moverCarta(p, 'lib', 0, x.destino));
+  S.lib[p].push(...en('fondo'));
   const regla = { adivinar: '701.22a', vigilar: '701.25a' }[como] || '401.2';
   const titulo = { adivinar: `Adivinas ${n}`, vigilar: `Vigilas ${n}` }[como] || `Miras las ${n} de arriba`;
   const f = [F('ok', titulo, regla, como === 'mirar' ? 'Solo puedes mirar o reordenar la biblioteca cuando un efecto lo permite (CR 401.2).' : '')];
@@ -209,18 +203,18 @@ function buscarEnBiblioteca(p, idx, destino = 'hand', { barajar = true } = {}) {
   const nombre = S.lib[p][idx];
   if (nombre == null) return push('Buscar en la biblioteca', 'err', [F('err', 'Esa carta ya no está en la biblioteca', '701.23a')]);
   const mezcla = barajar ? avisoArribaSeMezcla(p, idx === 0 ? nombre : null) : [];
-  S.lib[p].splice(idx, 1);
+  const ev = moverCarta(p, 'lib', idx, { bf: 'pila', bfg: 'pila' }[destino] || destino);
   const f = [F('ok', `${quien(p, 'Buscas', 'busca')} ${nombre}`, '701.23a', 'Al buscar se miran todas las cartas de la biblioteca.'), ...mezcla];
-  let q = null;
+  let x = null;
   if (destino === 'bf' || destino === 'bfg') {
-    q = agregarAlCampo(p, nombre, { sick: true });
-    if (destino === 'bfg') q.tapped = true;
-    f.push(F('ok', `${nombre} entra al campo${destino === 'bfg' ? ' girada' : ''}`, '400.7'));
-  } else if (destino !== 'arriba') S[destino][p].push(nombre);
+    x = entrar(p, nombre, { sick: true, girada: destino === 'bfg' });
+    f.push(F('ok', `${nombre} entra al campo${destino === 'bfg' ? ' girada' : ''}`, '400.7'), ...hallazgosDe(x));
+  } else f.push(...hallazgosDe(ev));
+  if (destino === 'arriba') S.lib[p].shift();   // se aparta mientras se baraja
   if (barajar) { barajarLista(S.lib[p]); f.push(F('ok', 'Barajas el resto de la biblioteca', '701.24b', 'La carta encontrada no entra en el barajado.')); }
   if (destino === 'arriba') { S.lib[p].unshift(nombre); (S.arribaConocida = S.arribaConocida || {})[p] = nombre; f.push(F('ok', `${nombre} queda arriba de la biblioteca`, '701.24b')); }
-  const e = push(`${quien(p, 'Buscas', 'busca')} ${nombre} → ${{ hand: 'mano', bf: 'campo', bfg: 'campo (girada)', gy: 'cementerio', ex: 'exilio', arriba: 'arriba' }[destino]}`, 'ok', f);
-  if (q) fireTriggers({ type: 'etb', perm: q, ctrl: p }, null);
+  const e = push(`${quien(p, 'Buscas', 'busca')} ${nombre} → ${{ hand: 'mano', bf: 'campo', bfg: 'campo (girada)', gy: 'cementerio', ex: 'exilio', arriba: 'arriba' }[destino]}`, worst(f), f);
+  if (x) disparar(x);
   return e;
 }
 function barajarBiblioteca(p) {
@@ -230,8 +224,7 @@ function barajarBiblioteca(p) {
 }
 /** Pone las N de arriba directamente en una zona (moler, exiliar desde arriba, revelar y poner en la mano). */
 function arribaA(p, n, destino) {
-  const cartas = S.lib[p].splice(0, n);
-  for (const c of cartas) S[destino][p].push(c);
+  const cartas = moverDeArriba(p, n, destino);
   const verbo = { gy: 'al cementerio', ex: 'al exilio', hand: 'a la mano' }[destino];
   return push(`${cartas.length} carta${cartas.length === 1 ? '' : 's'} de arriba ${verbo}`, 'ok', [F('ok', cartas.join(', ') || 'La biblioteca estaba vacía', destino === 'gy' ? '701.17a' : '400.7')]);
 }

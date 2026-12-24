@@ -545,8 +545,22 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
    - Corregido de paso: una rebaja de coste valía aunque la carta hubiera perdido sus habilidades; «solo como conjuro» se
      juzgaba por carta y no por habilidad; un efecto sobre otro jugador se te podía aplicar a ti; una condición que no sabe
      revisar se daba por cumplida; doble cascada contaba como una; los hechizos de dos mitades hacían las dos.
-3. [ ] **Pizarra**: daño, vida, cambios de zona, contadores y entradas al campo pasan por un mismo camino, donde los efectos
+3. [x] **Pizarra** (`web/js/pizarra.js`): daño, vida, cambios de zona, contadores y entradas al campo pasan por un mismo camino, donde los efectos
    de reemplazo y los disparos los pueden modificar.
+   - **Un suceso** (`suceso(tipo, datos)`) se propone, se corrige y recién entonces ocurre: 1) los reemplazos que apliquen, una
+     sola vez cada uno (CR 614.5, 616.1f); 2) el hecho; 3) sus consecuencias inmediatas (vínculo vital, daño de comandante);
+     4) cuando ya quedó anotado, sus disparos (`disparar`). Tipos: daño, vida, zona, entra, contadores y destruir.
+   - **Tres tablas**: `registrarReemplazo`, `registrarConsecuencia` y `registrarDisparo`. Una mecánica nueva es una entrada.
+   - Solo `pizarra.js` cambia vidas, campo, mano, cementerio y exilio; una prueba lo vigila. Los ajustes a mano tienen sus
+     propias funciones ahí mismo (`corregirVida`, `sacarDeLaMesa`…), sin reemplazos ni disparos.
+   - Errores que nacían de tenerlo repetido: la copia de un conjuro quedaba en el cementerio; lo robado que se iba por lealtad 0
+     o como aura iba a la zona equivocada; parpadear algo robado borraba otra carta del exilio; un efecto que dejaba a alguien
+     en 0 no avisaba; entrar con contadores no disparaba «cuando le ponen contadores» (CR 122.6).
+   - Hecho el 24-12-2026. Comparado con el motor anterior: con el mazo del dueño, unas 7.000 jugadas y resoluciones; con las
+     demás cartas, unas 323.000 (lanzar y resolver, combate, dejar el campo, entrar desde la mano o la biblioteca). Toda
+     diferencia es una corrección. Además de las de arriba: vínculo vital vale para cualquier daño y no solo el de combate
+     (CR 120.3f); un aura que se va también dispara; «cuando muere otra criatura» ya no salta por la propia carta, por una
+     tierra, por una criatura distinta de la encantada o de otro tipo («otro Zombie»); al entrar sin lanzarse se anota lo mismo que al lanzarse.
 4. [ ] **Una prueba por carta del mazo**: una jugada con su resultado esperado, además del mapa de cobertura.
 5. [ ] **Datos al día**: una herramienta que baje cartas, legalidad y reglas vigentes, muestre qué cambió y corra las pruebas.
    Hoy los datos salen de la versión v5 y no se pueden actualizar solos.

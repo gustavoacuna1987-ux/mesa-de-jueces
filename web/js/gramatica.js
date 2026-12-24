@@ -217,10 +217,9 @@ function mejorarHastaFin(q, dp, dt, fuente) {
 /* ---------- al resolverse (CR 608.2c: en el orden escrito) ---------- */
 /** Pone contadores y dispara «cuando le ponen contadores» (CR 122.6). */
 function ponerContadores(q, tipo, n, f) {
-  const antes = contadoresDe(q)[tipo] || 0;
-  fijarContador(q, tipo, antes + n);
-  f.push(F('ok', `${q.name}: ${n} contador${n === 1 ? '' : 'es'} ${tipo} (${antes} → ${antes + n})`, '122.1'));
-  if (n > 0) fireTriggers({ type: 'counters', perm: q, ctrl: q.ctrl, tipo }, null);
+  const ev = cambiarContadores(q, tipo, n);   // pizarra.js
+  f.push(...conMensaje(ev, F('ok', `${q.name}: ${ev.d} contador${ev.d === 1 ? '' : 'es'} ${tipo} (${ev.previo} → ${ev.ahora})`, '122.1')));
+  disparar(ev);
 }
 /** Mueve un permanente con su causa: muere / se exilia / vuelve a la mano (dispara lo que corresponde). */
 function moverPorEfecto(q, destino, f, verbo) {
@@ -247,35 +246,32 @@ const VERBOS = {
   exiliar: (o, g, { f, perms }) => { perms.forEach(q => moverPorEfecto(q, 'ex', f, 'se exilia')); },
   parpadear: (o, g, { f, perms }) => {
     for (const q of perms) {
-      const p = q.ctrl, nombre = q.name, ficha = q.token;
+      const p = q.dueno || q.ctrl, nombre = q.name, ficha = q.token;
       moverPorEfecto(q, 'ex', f, 'se exilia');
       if (ficha) { f.push(F('note', `${nombre} era una ficha: deja de existir y no vuelve`, '111.7')); continue; }
-      S.ex[p].splice(S.ex[p].lastIndexOf(nombre), 1);
-      const n = agregarAlCampo(p, nombre, { sick: true });
-      if (g.girada) n.tapped = true;
-      f.push(F('ok', `${nombre} vuelve al campo${g.girada ? ' girado' : ''} como un objeto nuevo`, '400.7', 'Pierde contadores, auras y lo que tenía; dispara «cuando entra».'));
-      f.push(...alEntrar(n));
-      fireTriggers({ type: 'etb', perm: n, ctrl: p }, null);
+      if (!moverCarta(p, 'ex', nombre, 'pila')) continue;   // vuelve bajo el control de su dueño
+      const ev = entrar(p, nombre, { sick: true, girada: g.girada });
+      f.push(F('ok', `${nombre} vuelve al campo${g.girada ? ' girado' : ''} como un objeto nuevo`, '400.7', 'Pierde contadores, auras y lo que tenía; dispara «cuando entra».'), ...hallazgosDe(ev));
+      disparar(ev);
     }
   },
   destruir: (o, g, { f, perms }) => {
     for (const q of perms) {
-      if (tieneClave(q, 'indestructible')) { f.push(F('ok', `${q.name} es indestructible: no se destruye`, '702.12b')); continue; }
+      const ev = seDestruye(q);
+      f.push(...ev.antes);
+      if (ev.nulo) continue;
       moverPorEfecto(q, 'gy', f, 'se destruye y va al cementerio');
     }
   },
   aMano: (o, g, { f, perms }) => { perms.forEach(q => moverPorEfecto(q, 'hand', f, 'vuelve a la mano de su dueño')); },
   revivir: (o, g, { f, elegidos }) => {
     for (const x of elegidos) {
-      const i = S.gy[x.p].findIndex(n => norm(n) === norm(x.nombre));
-      if (i < 0) continue;
-      if (g.destino === 'hand') { S.gy[x.p].splice(i, 1); S.hand[x.p].push(x.nombre); f.push(F('ok', `${x.nombre} vuelve de tu cementerio a tu mano`, '400.7')); }
-      else {
-        S.gy[x.p].splice(i, 1);
-        const n = agregarAlCampo(x.p, x.nombre, { sick: true });
-        f.push(F('ok', `${x.nombre} vuelve de tu cementerio al campo`, '400.7'), ...alEntrar(n));
-        fireTriggers({ type: 'etb', perm: n, ctrl: x.p }, null);
-      }
+      const ev = moverCarta(x.p, 'gy', x.nombre, g.destino === 'hand' ? 'hand' : 'pila');
+      if (!ev) continue;
+      if (g.destino === 'hand') { f.push(...conMensaje(ev, F('ok', `${x.nombre} vuelve de tu cementerio a tu mano`, '400.7'))); continue; }
+      const en = entrar(x.p, x.nombre, { sick: true });
+      f.push(F('ok', `${x.nombre} vuelve de tu cementerio al campo`, '400.7'), ...hallazgosDe(en));
+      disparar(en);
     }
   },
   contrarrestar: (o, g, { f, elegidos }) => {
@@ -309,7 +305,7 @@ const VERBOS = {
   sacrificarTodos: (o, g, { f }) => {
     const todos = [...S.bf.you, ...S.bf.opp].filter(q => g.verbo === 'sacrificarTodos' ? cumpleFiltroPerm(q, g.cada, q.ctrl) : cumpleFiltroPerm(q, g.cada, o.ctrl));
     const dest = g.verbo === 'exiliarCada' ? 'ex' : 'gy';
-    const vivos = g.verbo === 'destruirCada' ? todos.filter(q => !tieneClave(q, 'indestructible')) : todos;
+    const vivos = g.verbo === 'destruirCada' ? todos.filter(q => !seDestruye(q).nulo) : todos;
     f.push(F('ok', vivos.length ? `${g.verbo === 'sacrificarTodos' ? 'Se sacrifican' : g.verbo === 'destruirCada' ? 'Se destruyen' : 'Se exilian'} a la vez ${vivos.length}: ${vivos.map(q => q.name).join(', ')}` : `No hay ningún ${filtroAlEspanol(g.cada)}`,
       g.verbo === 'sacrificarTodos' ? '701.21a' : g.verbo === 'destruirCada' ? '701.8a' : '406.2', 'Todos dejan el campo al mismo tiempo; los «cuando muere» de todos se disparan juntos (CR 603.10a).'));
     vivos.forEach(q => moverPermanente(q.id, dest));

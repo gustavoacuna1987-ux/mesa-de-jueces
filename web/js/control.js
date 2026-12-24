@@ -11,12 +11,10 @@
 function ganarControl(q, nuevo, { hastaFin = false, fuente = '' } = {}) {
   const antes = q.ctrl;
   if (antes === nuevo || !S.bf[nuevo]) return [];
-  S.bf[antes] = S.bf[antes].filter(x => x !== q);
   if (!q.dueno) q.dueno = antes;
-  q.ctrl = nuevo;
+  pasarDeLado(q, nuevo);   // pizarra.js
   q.sick = true;   // no estuvo bajo tu control desde el inicio de tu turno (CR 302.6)
   q.attacking = false; q.blocking = null;
-  S.bf[nuevo].push(q);
   if (hastaFin) S.controlHastaFin = [...(S.controlHastaFin || []), { id: q.id, a: antes, fuente }];
   return [F('ok', `${nuevo === 'you' ? 'Ganas' : pname(nuevo) + ' gana'} el control de ${q.name}${hastaFin ? ' hasta el fin del turno' : ''}`, '613.1b',
     'Pasa a tu lado de la mesa, pero sigue siendo de su dueño: si deja el campo, va a sus zonas (CR 108.3).')];
@@ -29,10 +27,9 @@ function finDelTurnoControl(f) {
   for (const x of lista) {
     const q = buscarPerm(x.id);
     if (!q || q.ctrl === x.a) continue;
-    S.bf[q.ctrl] = S.bf[q.ctrl].filter(y => y !== q);
-    q.ctrl = x.a; q.attacking = false; q.blocking = null;
+    pasarDeLado(q, x.a);
+    q.attacking = false; q.blocking = null;
     if (q.dueno === x.a) delete q.dueno;
-    S.bf[x.a].push(q);
     if (f) f.push(F('note', `${q.name} vuelve ${x.a === 'you' ? 'a ti' : 'a ' + pname(x.a)}: termina el efecto de ${x.fuente}`, '514.2'));
   }
 }

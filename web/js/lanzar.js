@@ -90,16 +90,14 @@ const contadorDe = en => CONTADOR_EN[String(en).toLowerCase()] || String(en).toL
 /** «This artifact enters with a charge counter on it for each time it was kicked.» (CR 614.1c, 702.33d) */
 registrarLinea('entraPorKicker', /^(.+?) enters with an? ([\w+/-]+) counter on it for each time it was kicked\.?$/i, { si: (m, card) => nombraA(m[1], card.n) });
 /** Al entrar: un contador por cada vez que se pagó el kicker. q.pateado lo pone la pila al resolverse. */
-function contadoresPorKicker(q) {
-  const m = q && lineaDe(q.card, 'entraPorKicker');
-  if (!m) return [];
-  const tipo = contadorDe(m[2]), n = q.pateado || 0;
+registrarReemplazo({ tipo: 'entra', si: ev => !!lineaDe(ev.q.card, 'entraPorKicker'), cambia: ev => {
+  const q = ev.q, tipo = contadorDe(lineaDe(q.card, 'entraPorKicker')[2]), n = q.pateado || 0;
   if (n) {
-    fijarContador(q, tipo, (contadoresDe(q)[tipo] || 0) + n);
+    entraConContadores(ev, tipo, n);
     return [F('ok', `${q.name} entra con ${n} contador${n === 1 ? '' : 'es'} de ${tipo}: pagaste el multikicker ${vecesEnTexto(n)}`, '614.1c', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después (CR 122.6).')];
   }
   return [F('warn', `${q.name} entra sin contadores de ${tipo}: ${q.pateado == null ? 'no se lanzó' : 'no pagaste el multikicker'}`, '702.33d', 'Cuenta las veces que se pagó al lanzarla; sin contadores, lo que dependa de ellos no hace nada.')];
-}
+} });
 /** «Add {C} for each charge counter on this artifact.» → 'CC' según sus contadores ('' si no tiene). null si no es esa frase. */
 const RE_MANA_POR_CONTADOR = /^add \{([WUBRGC])\} for each ([\w+/-]+) counter on (?:this \w+|it)\.?$/i;
 function manaPorContadores(q, efecto) {
@@ -133,8 +131,7 @@ function actCiclo(p, nombre, k = 0) {
   const sinMana = faltaMana(p, c.coste, card, 'habilidad');   // costes.js
   if (sinMana) f.push(sinMana);
   if (f.some(x => x.lvl === 'err')) return push(titulo, 'err', f);
-  S.hand[p].splice(i, 1);
-  S.gy[p].push(nombre);
+  f.push(...hallazgosDe(moverCarta(p, 'hand', i, 'gy')));
   f.push(F('ok', `Pagas ${c.coste} y descartas ${nombre}: es parte del coste, así que va al cementerio ahora`, c.tipo ? '702.29e' : '702.29a', 'Si contrarrestan la habilidad, la carta igual quedó descartada.'));
   S.stack.push({ id: uid++, kind: 'ability', name: `${nombre} — ${textoCiclo(c)}`, card, ctrl: p, targets: '', effect: c.efecto });
   f.push(F('note', c.tipo ? `Al resolverse buscas una carta ${c.tipo === 'basic land' ? 'de tierra básica' : c.tipo} y va a tu mano` : 'Al resolverse robas una carta', '602.2', 'Usa la pila: se puede responder.'));
@@ -148,38 +145,36 @@ function actCiclo(p, nombre, k = 0) {
 /** «This land enters with a charge counter on it.» (Tendo Ice Bridge, CR 614.1c). El kicker va aparte. */
 registrarLinea('entraConContadores', /^(.+?) enters with (a|an|one|two|three|four|five|six|seven|eight|ten|\d+) ([\w+/-]+) counters? on it\.?$/i, { si: (m, card) => nombraA(m[1], card.n) });
 const cantidadEn = w => NUMW[String(w).toLowerCase()] || +w || 1;
-/** Al entrar: le pone sus contadores (una sola vez aunque se llame de nuevo) y devuelve el hallazgo. */
-function contadoresAlEntrar(q) {
-  const m = q && lineaDe(q.card, 'entraConContadores');
-  if (!m) return [];
-  const n = cantidadEn(m[2]), tipo = contadorDe(m[3]);
-  if (!q.contEntrada) { fijarContador(q, tipo, (contadoresDe(q)[tipo] || 0) + n); q.contEntrada = true; }
-  return [F('ok', `${q.name} entra con ${n === 1 ? 'un contador' : n + ' contadores'} de ${tipo}`, '614.1c', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después (CR 122.6).')];
-}
+registrarReemplazo({ tipo: 'entra', si: ev => !!lineaDe(ev.q.card, 'entraConContadores'), cambia: ev => {
+  const m = lineaDe(ev.q.card, 'entraConContadores'), n = cantidadEn(m[2]), tipo = contadorDe(m[3]);
+  entraConContadores(ev, tipo, n);
+  return [F('ok', `${ev.q.name} entra con ${n === 1 ? 'un contador' : n + ' contadores'} de ${tipo}`, '614.1c', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después (CR 122.6).')];
+} });
 /* ---------- sed de sangre (CR 702.54): «Bloodthirst N» impreso o dado (Twins of Discord) ---------- */
-function contadoresPorSed(q) {
-  if (!q || q.contSed != null || !S.bf[q.ctrl] || !S.bf[q.ctrl].includes(q)) return [];
+/** La que tiene ahora, impresa o dada: null si no es criatura o no tiene. */
+function sedDe(q) {
   const C = caracteristicas(q);
   const ns = (C.claves.get('bloodthirst') || []).filter(v => typeof v === 'number');
-  if (!ns.length || !C.tipos.includes('creature')) return [];
-  const total = ns.reduce((a, b) => a + b, 0), de = C.origen.filter(x => /^sed de sangre/.test(x.texto)).map(x => x.fuente);
+  return ns.length && C.tipos.includes('creature') ? { ns, C } : null;
+}
+registrarReemplazo({ tipo: 'entra', si: ev => !!sedDe(ev.q), cambia: ev => {
+  const q = ev.q, { ns, C } = sedDe(q), total = ns.reduce((a, b) => a + b, 0), de = C.origen.filter(x => /^sed de sangre/.test(x.texto)).map(x => x.fuente);
   const quien = de.length ? ` (${[...new Set(de)].join(', ')})` : '';
   const rivales = seatList().filter(s => s !== q.ctrl && danoEsteTurno(s) > 0);
-  if (!rivales.length) { q.contSed = 0; return [F('note', `${q.name} tiene sed de sangre ${ns.join(' + ')}${quien}, pero ningún rival recibió daño este turno: entra sin contadores`, '702.54a', 'Playmat cuenta el daño de combate y de efectos. Si un rival recibió daño que anotaste a mano, ponle los contadores desde su hoja.')]; }
-  q.contSed = total;
-  fijarContador(q, '+1/+1', (contadoresDe(q)['+1/+1'] || 0) + total);
+  if (!rivales.length) return [F('note', `${q.name} tiene sed de sangre ${ns.join(' + ')}${quien}, pero ningún rival recibió daño este turno: entra sin contadores`, '702.54a', 'Playmat cuenta el daño de combate y de efectos. Si un rival recibió daño que anotaste a mano, ponle los contadores desde su hoja.')];
+  entraConContadores(ev, '+1/+1', total);
   return [F('ok', `Sed de sangre${quien}: ${q.name} entra con ${total} contadores +1/+1 porque ${rivales.map(pname).join(' y ')} recibió daño este turno`, '702.54a', ns.length > 1 ? 'Cada sed de sangre se aplica por separado (CR 702.54c).' : 'Es un efecto de reemplazo: entra con ellos, no se le ponen después.')];
-}
+} });
 /** «Evoke {2}{U}» → '{2}{U}' (null si no tiene). */
 definirCampo('evocar', (card, x) => { const m = buscarEnFicha(x, /^evoke ((?:\{[^}]+\})+)/i); return m ? m[1] : null; });
 const costeEvocar = card => fichaDe(card).evocar;
 /** Al entrar un permanente evocado se dispara su sacrificio (CR 702.74a). */
-function dispararEvocar(q) {
-  if (!q || !q.evocado) return [];
+registrarConsecuencia({ tipo: 'entra', hacer: ({ q }) => {
+  if (!q.evocado) return;
   S.stack.push({ id: uid++, kind: 'trigger', name: `${q.card ? q.card.n : q.name} — evocar`, card: q.card, ctrl: q.ctrl, targets: '', effect: 'Sacrifice it.', evocar: q.id, auto: true });
   S.passes = 0;
   return [F('note', `Se dispara evocar: al resolverse sacrificas ${q.name}`, '702.74a', 'Mientras el disparo está en la pila, lo que pase «al entrar» ya ocurrió; puedes responder antes del sacrificio.')];
-}
+} });
 registrarResolutor('evocar', o => resolverEvocar(o));
 function resolverEvocar(o) {
   const q = buscarPerm(o.evocar);

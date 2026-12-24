@@ -64,8 +64,7 @@ function imprimir(permId, nombre) {
   if (i < 0) return push(`${q.name} exilia ${nombre}`, 'err', [F('err', `${nombre} no está en tu mano`, '607.2a')]);
   if (!sirveParaImpronta(c, q.imprintPend)) return push(`${q.name} exilia ${nombre}`, 'err', [F('err', `${nombre} no cumple lo que pide ${q.name}`, '607.2a')]);
   delete q.imprintPend;
-  S.hand[q.ctrl].splice(i, 1);
-  S.ex[q.ctrl].push(nombre);
+  moverCarta(q.ctrl, 'hand', i, 'ex');
   q.imprint = nombre;
   const f = [F('ok', `${nombre} va de tu mano al exilio`, '406.3'),
     F('ok', `Queda ligada a ${q.name}: sus otras habilidades se fijan en «la carta exiliada»`, '607.2a',
@@ -79,8 +78,7 @@ function devolverImpronta(o) {
   const q = buscarPerm(o.srcPerm);
   const n = cartaImpronta(q);
   if (!n) return [F('note', 'No hay ninguna carta exiliada con este permanente: la habilidad no hace nada', '607.2a')];
-  S.ex[q.ctrl].splice(S.ex[q.ctrl].indexOf(n), 1);
-  S.hand[q.ctrl].push(n);
+  moverCarta(q.ctrl, 'ex', n, 'hand');
   delete q.imprint;
   return [F('ok', `${n} vuelve del exilio a tu mano`, '607.2a'),
     F('note', `${q.name} vuelve a producir su maná normal`, '106.4')];
@@ -101,22 +99,11 @@ const noSeEndereza = q => !!lineaViva(q, 'noSeEndereza');
 const entraGirada = card => !!lineaDe(card, 'entraGirada');
 const pideTipo = card => !!lineaDe(card, 'elegirTipo');
 const faltaTipo = q => !!q && !q.tipo && pideTipo(q.card);
-/** Lo que pasa al entrar un permanente, antes de cualquier disparo. Devuelve hallazgos para el registro. */
-function alEntrar(q) {
-  const f = [];
-  if (q && entraGirada(q.card)) { q.tapped = true; f.push(F('ok', `${q.name} entra girada`, '614.1c', 'Es un efecto de reemplazo: entra así, no se gira después.')); }
-  if (q && pideTipo(q.card)) f.push(F('warn', `Al entrar eliges un tipo de criatura para ${q.name}`, '614.12', 'Se elige mientras entra: no usa la pila y nadie puede responder antes.'));
-  f.push(...contadoresIniciales(q));
-  f.push(...contadoresPorPalacio(q));   // Opal Palace
-  f.push(...contadoresPorKicker(q));   // multikicker (lanzar.js)
-  f.push(...contadoresAlEntrar(q));   // Tendo Ice Bridge (lanzar.js)
-  f.push(...contadoresPorExilio(q));   // Ulamog, the Defiler (cascada.js)
-  f.push(...contadoresPorSed(q));   // sed de sangre (lanzar.js)
-  f.push(...dispararEvocar(q));   // evocar (lanzar.js)
-  if (q && esAura(q) && !q.adj) f.push(F('warn', `Al entrar eliges a qué se une ${q.name}`, '303.4a', 'Un aura siempre está unida a algo; si no hay nada que pueda encantar, va al cementerio (CR 704.5m).'));
-  f.push(...avisoAlEntrar(q));   // lo que no aplica solo (cobertura.js)
-  return f;
-}
+/* Lo que cambia cómo entra un permanente (pizarra.js). Los contadores se registran junto a cada mecánica. */
+registrarReemplazo({ tipo: 'entra', si: ev => entraGirada(ev.q.card), cambia: ev => { ev.q.tapped = true; return [F('ok', `${ev.q.name} entra girada`, '614.1c', 'Es un efecto de reemplazo: entra así, no se gira después.')]; } });
+registrarReemplazo({ tipo: 'entra', si: ev => pideTipo(ev.q.card), cambia: ev => [F('warn', `Al entrar eliges un tipo de criatura para ${ev.q.name}`, '614.12', 'Se elige mientras entra: no usa la pila y nadie puede responder antes.')] });
+registrarConsecuencia({ tipo: 'entra', hacer: ({ q }) => (esAura(q) && !q.adj ? [F('warn', `Al entrar eliges a qué se une ${q.name}`, '303.4a', 'Un aura siempre está unida a algo; si no hay nada que pueda encantar, va al cementerio (CR 704.5m).')] : []) });
+registrarConsecuencia({ tipo: 'entra', hacer: ({ q }) => avisoAlEntrar(q) });   // lo que no aplica solo (cobertura.js)
 /** Todos los tipos de criatura (CR 205.3m), leídos de las reglas. */
 let TIPOS_CRIATURA = null;
 function tiposDeCriatura() {
@@ -258,8 +245,7 @@ function cumplirBuscarVarias(id, nombres) {
     elegidas.push(lib.splice(i, 1)[0]);
   }
   quitarPend(id);
-  S.lib[d.p] = lib;
-  S.ex[d.p].push(...elegidas);
+  elegidas.forEach(n => moverCarta(d.p, 'lib', n, 'ex'));
   barajarLista(S.lib[d.p]);
   const f = [F('ok', elegidas.length ? `Exilias ${elegidas.length}: ${elegidas.join(', ')}` : 'No exilias ninguna', '701.23a',
     elegidas.length ? 'Al buscar se miran todas las cartas de la biblioteca.' : 'No estás obligado a encontrar las cartas aunque estén (CR 701.23b).'),
@@ -456,12 +442,11 @@ function gastarMarcas(p, card, antes, despues, e, uso) {
   }
 }
 /** Opal Palace: el comandante entra con un contador +1/+1 por cada vez que se lanzó desde la zona de mando. */
-function contadoresPorPalacio(q) {
-  const n = q && q.contadoresCmd ? S.cmdCast[q.ctrl] || 0 : 0;
-  if (!n) return [];
-  fijarContador(q, '+1/+1', (contadoresDe(q)['+1/+1'] || 0) + n);
+registrarReemplazo({ tipo: 'entra', si: ev => !!ev.q.contadoresCmd && S.cmdCast[ev.p] > 0, cambia: ev => {
+  const q = ev.q, n = S.cmdCast[ev.p];
+  entraConContadores(ev, '+1/+1', n);
   return [F('ok', `${q.contadoresCmd}: ${q.name} entra con ${n} contador${n === 1 ? '' : 'es'} +1/+1 (veces que se lanzó desde la zona de mando)`, '614.1c')];
-}
+} });
 
 /* ---------- regla de leyendas (CR 704.5j) ---------- */
 /** Dos o más legendarios con el mismo nombre de un jugador: { p, nombre, qs } o null. */
@@ -634,27 +619,22 @@ function resumenContadores(q) {
   return Object.entries(c).filter(([, n]) => n > 0 || false).map(([t, n]) => `${NOMBRE_CONTADOR(t)} ${n}`).join(' · ');
 }
 /** Al entrar: el planeswalker recibe sus contadores de lealtad (CR 306.5b). */
-function contadoresIniciales(q) {
-  if (!q || !isType(q.card, 'planeswalker') || (q.cont && q.cont[LEALTAD] != null)) return [];
-  const l = lealtadDe(q);
-  if (l == null) return [];
-  fijarContador(q, LEALTAD, l);
-  return [F('ok', `${q.name} entra con ${l} contadores de lealtad`, '306.5b', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después.')];
-}
+registrarReemplazo({ tipo: 'entra', si: ev => isType(ev.q.card, 'planeswalker') && lealtadDe(ev.q) != null, cambia: ev => {
+  const l = lealtadDe(ev.q);
+  fijarContador(ev.q, LEALTAD, 0);
+  entraConContadores(ev, LEALTAD, l);
+  return [F('ok', `${ev.q.name} entra con ${l} contadores de lealtad`, '306.5b', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después.')];
+} });
 /** Ajuste a mano desde la hoja de la carta (daño a un planeswalker, efectos que Playmat no lee). */
 function ajustarContador(id, tipo, d) {
   const q = buscarPerm(id);
   if (!q) return null;
-  const antes = tipo === LEALTAD ? (lealtadDe(q) || 0) : (contadoresDe(q)[tipo] || 0);
-  const ahora = fijarContador(q, tipo, antes + d);
+  const ev = cambiarContadores(q, tipo, d), { previo: antes, ahora } = ev, muere = tipo === LEALTAD && !ahora && isType(q.card, 'planeswalker');
   const f = [F('ok', `${NOMBRE_CONTADOR(tipo)}: ${antes} → ${ahora}`, '122.1', 'Ajuste manual de los contadores.')];
-  if (tipo === LEALTAD && !ahora && isType(q.card, 'planeswalker')) {
-    S.bf[q.ctrl] = S.bf[q.ctrl].filter(x => x !== q);
-    if (!q.token) S.gy[q.ctrl].push(q.name);
-    f.push(F('warn', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i'));
-  }
+  if (muere) f.push(F('warn', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i'));
   const e = push(`Contadores de ${q.name}`, worst(f), f);
-  if (ahora > antes) fireTriggers({ type: 'counters', perm: q, ctrl: q.ctrl, tipo }, null);   // «cuando le ponen contadores» (CR 122.6)
+  disparar(ev);   // «cuando le ponen contadores» (CR 122.6)
+  if (muere) { e.destacar = true; moverPermanente(q.id, 'gy'); }
   return e;
 }
 
@@ -675,9 +655,7 @@ function doblarContadores(o) {
   if (!antes) return [F('note', `${q.name} no tiene contadores: no pasa nada`, '701.10e')];
   const c = { ...contadoresDe(q) };
   if (c[LEALTAD] == null && lealtadDe(q) != null) c[LEALTAD] = lealtadDe(q);
-  for (const t of Object.keys(c)) c[t] *= 2;
-  q.cont = c;
-  for (const t of Object.keys(c)) if (c[t] > 0 && t !== LEALTAD) fireTriggers({ type: 'counters', perm: q, ctrl: q.ctrl, tipo: t }, null);
+  Object.keys(c).filter(t => c[t] > 0).map(t => cambiarContadores(q, t, c[t])).forEach(ev => disparar(ev));
   return [F('ok', `Se doblan los contadores de ${q.name}: ${antes} → ${resumenContadores(q)}`, '701.10e',
     'Se le ponen tantos contadores de cada tipo como ya tiene (ruling de Aetheric Amplifier). Cuenta como poner contadores.')];
 }
