@@ -20,6 +20,8 @@
 <script>
 // ?datos=../otra/carpeta/ corre las pruebas con datos que todavía no están en la app (herramientas/actualizar-datos.py)
 const OTROS = new URLSearchParams(location.search).get('datos');
+// un archivo que no se puede leer (error de escritura) deja las pruebas sin partir: se avisa al tiro en vez de esperar
+addEventListener('error', e => { if (/SyntaxError/.test(e.message)) document.title = `CI:FALLA ${e.message} · ${String(e.filename).split('/').pop()}:${e.lineno}`; });
 window.RUTA_DATOS = OTROS && /^\.\.\/[\w\/-]+\/$/.test(OTROS) ? OTROS : '../web/datos/';
 </script>
 <script src="../web/js/nucleo.js"></script>
@@ -45,6 +47,7 @@ window.RUTA_DATOS = OTROS && /^\.\.\/[\w\/-]+\/$/.test(OTROS) ? OTROS : '../web/
 <script src="../web/js/cementerio.js"></script>
 <script src="../web/js/cobertura.js"></script>
 <script src="../web/js/estadisticas.js"></script>
+<script src="../web/js/combos.js"></script>
 <script src="cartas.js"></script>
 <script src="pruebas.js"></script>
 </body>

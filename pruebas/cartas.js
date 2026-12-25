@@ -475,3 +475,26 @@ carta('World Breaker', 'al lanzarlo exilia artefacto, encantamiento o tierra; vu
   mesaCarta('CCCCCCG'); const f = hay('Forest', 'opp'); hay('Grizzly Bears', 'opp'); lanzaBien('World Breaker'); igual(puedeApuntar('World Breaker'), ['Forest']); apunta('World Breaker', f); resuelve(); const w = elQue('World Breaker'); igual([S.ex.opp, pt(w), tieneClave(w, 'reach')], [['Forest'], '5/7', true]);
   moverPermanente(w.id, 'gy'); const t = hay('Wastes'); S.pool.you = 'CCC'; cierto(activarDesdeCementerio('you', 'World Breaker', 0, [t.id]).lvl !== 'err'); resuelve(); igual([S.hand.you, S.gy.you, S.pool.you], [['World Breaker'], ['Wastes'], '']);
 });
+
+/* =========================================================================
+   FICHAS CON COLOR Y HABILIDADES QUE DA UN AURA O UN EQUIPO
+   ========================================================================= */
+carta('Herd Baloth', 'su Bestia es verde y 4/4 (CR 111.3)', ([n]) => {
+  mesaCarta(); disparar(cambiarContadores(hay(n), '+1/+1', 1)); resuelve();
+  const b = elQue('Beast'); igual([caracteristicas(b).colores, pt(b)], ['G', '4/4']);
+});
+carta(['Herd Baloth', 'Ivy Lane Denizen', 'Glaring Fleshraker'], 'una ficha verde dispara lo verde y no lo incoloro', () => {
+  mesaCarta(); hay('Glaring Fleshraker'); hay('Ivy Lane Denizen'); const h = hay('Herd Baloth');
+  disparar(cambiarContadores(h, '+1/+1', 1)); S.passes = passesNeeded(); actResolve();
+  igual(S.stack.map(o => o.name.split(' — ')[0]), ['Ivy Lane Denizen']);
+});
+carta(['Awakening Zone', 'Glaring Fleshraker'], 'sus Eldrazi Spawn siguen siendo incoloros', () => {
+  mesaCarta(); hay('Awakening Zone'); hay('Glaring Fleshraker'); empieza('upkeep'); resuelve(1);
+  igual([caracteristicas(elQue('Eldrazi Spawn')).colores, S.stack.map(o => o.name.split(' — ')[0])], ['', ['Glaring Fleshraker']]);
+});
+carta(['Presence of Gond', 'Midnight Guard'], 'la criatura encantada gana la habilidad de crear Elfos, y la pierde sin el aura', () => {
+  mesaCarta(); const g = hay('Midnight Guard'), a = hay('Presence of Gond'); igual(habilidadesDePerm(g).length, 0);
+  unirA(a.id, g.id); activaBien(g, 'Elf Warrior'); cierto(g.tapped); resuelve();
+  igual([caracteristicas(elQue('Elf Warrior')).colores, g.tapped], ['G', false], 'entra el Elfo y se endereza');
+  moverPermanente(a.id, 'gy'); igual(habilidadesDePerm(g).length, 0);
+});

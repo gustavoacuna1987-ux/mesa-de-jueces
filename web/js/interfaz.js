@@ -60,27 +60,29 @@ $('#hojaAtras').onclick = () => { HOJA.pila.pop(); pintarHoja(); };
 /* =========================================================================
    HACER UNA JUGADA: guarda para deshacer, ejecuta, repinta y avisa
    ========================================================================= */
-function hacer(fn, { cerrar = true } = {}) {
+function hacer(fn, { cerrar = true, preguntar: puede = true } = {}) {
   marcarDeshacer();
+  if (S.combo) COMBO.lote++;
   const n0 = S.log.length;
   MESA.loteDesde = n0;
   let r;
   try { r = fn(); } catch (e) { console.error(e); aviso('Algo falló: ' + e.message, 'err'); }
+  if (S.combo) mirarCombo();   // combos.js: ¿la mesa volvió a quedar igual, con algo más?
   if (cerrar) cerrarHoja();
   renderAll();
   const nuevas = S.log.slice(n0);
   const mala = nuevas.find(e => e.lvl === 'err');
   if (mala) aviso('El juez dice que no: ' + (mala.findings.find(f => f.lvl === 'err') || {}).msg, 'err');
-  const dec = siguienteDecision(), preguntar = dec && !MESA.preguntada.has(dec.clave);
+  const dec = siguienteDecision(), preguntar = puede && dec && !MESA.preguntada.has(dec.clave);
   if (!mala && preguntar) { MESA.preguntada.add(dec.clave); abrirDecision(dec); }   // elegir qué exiliar, tipo, adivinar, buscar
-  else if (!mala && esMovil() && nuevas.length && $('#hoja').hidden) aviso((nuevas.find(e => e.destacar) || nuevas[0]).text);   // con una hoja abierta, ella ya lo muestra
+  else if (!mala && puede && esMovil() && nuevas.length && $('#hoja').hidden) aviso((nuevas.find(e => e.destacar) || nuevas[0]).text);   // con una hoja abierta, ella ya lo muestra
   return r;
 }
 
 /* =========================================================================
    NAVEGACIÓN
    ========================================================================= */
-const VISTAS = ['mesa', 'mazos', 'estadisticas', 'consulta', 'ayuda'];
+const VISTAS = ['mesa', 'mazos', 'combos', 'estadisticas', 'consulta', 'ayuda'];
 function mostrarVista(v) {
   if (!VISTAS.includes(v)) v = 'mesa';
   $$('.vista').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
@@ -88,6 +90,7 @@ function mostrarVista(v) {
   if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
   if (v === 'mazos') renderMazos();
   if (v === 'estadisticas' && typeof renderEstadisticas === 'function') renderEstadisticas();
+  if (v === 'combos') renderCombos();
   if (v === 'mesa' && S.log) ajustarMesa();
 }
 $$('#nav button').forEach(b => b.onclick = () => mostrarVista(b.dataset.v));
@@ -117,14 +120,15 @@ document.addEventListener('keydown', e => {
   else if (k === 'e') { e.preventDefault(); hacer(() => actSBA()); }
   else if (k === 'z') { e.preventDefault(); btnDeshacer(); }
 });
-function btnDeshacer() { if (deshacer()) { renderAll(); aviso('Se deshizo la última jugada'); } else aviso('No hay nada que deshacer'); }
-function btnRehacer() { if (rehacer()) { renderAll(); aviso('Se rehízo'); } }
+function btnDeshacer() { if (deshacer()) { deshacerEnCombo(); renderAll(); aviso('Se deshizo la última jugada'); } else aviso('No hay nada que deshacer'); }
+function btnRehacer() { if (rehacer()) { if (S.combo) { COMBO.lote++; mirarCombo(); } renderAll(); aviso('Se rehízo'); } }
 
 /* =========================================================================
    MESA
    ========================================================================= */
 let guardarPend = null;
 function renderAll() {
+  if (typeof renderBarraCombo === 'function') renderBarraCombo();   // vista-combos.js
   renderTurno(); renderJugador('opp'); renderJugador('you');
   renderPila(); renderBitacora(); renderVeredicto(); renderAcciones();
   clearTimeout(guardarPend); guardarPend = setTimeout(guardarMesa, 400);
@@ -249,7 +253,7 @@ function renderJugador(p) {
     <div class="mano">${S.hand[p].map((n, i) => cartaHTML(cardByName(n), { nombre: n, attrs: `data-mano="${p}" data-i="${i}"`, tam: tu ? 'normal' : 'small' })).join('')}
     <button class="agregar" data-agregar="${p}"><b>+</b>Carta</button></div>`;
   el.innerHTML = tu ? cab + campo + mano : cab + campo;
-  if (!tu) el.classList.toggle('sin-cartas', !S.bf[p].length);
+  if (!tu) el.classList.toggle('sin-cartas', !S.bf[p].length); else el.classList.toggle('sin-mano', !S.hand[p].length);
   repartirAlto();
 
   el.querySelectorAll('[data-vida]').forEach(b => b.onclick = () => hacer(() => corregirVida(p, S.life[p] + +b.dataset.d)));
@@ -361,7 +365,7 @@ function repartirAlto() {
   const o = $('#j-opp'), y = $('#j-you');
   if (!o || !y) return;
   const carriles = p => gruposDeCampo(p).filter(f => f.length).length;
-  o.style.flexGrow = Math.max(1, Math.min(2, carriles('opp')));
+  o.style.flexGrow = Math.max(S.combo ? 0 : 1, Math.min(2, carriles('opp')));   // en la mesa de combos el rival casi siempre está vacío
   y.style.flexGrow = Math.min(3, Math.max(1, carriles('you'))) + 1;
 }
 function ajustarMesa() { $$('.jugador').forEach(ajustarJugador); }
@@ -493,6 +497,7 @@ function accionesDisponibles() {
   if (S.stack.length > 1) L.push({ id: 'aVaciar', k: 'V', titulo: `Vaciar la pila (${S.stack.length})`, sub: 'Resuelve todo suponiendo que nadie responde', fn: () => hacer(() => actResolveAll(1500)) });
   if (S.active !== 'you' && !S.stack.length)
     L.push({ id: 'aSaltar', pri: true, clave: true, titulo: 'Saltar el turno del rival', corto: 'Saltar turno', sub: 'Pasa directo al mantenimiento de tu próximo turno', fn: () => hacer(() => saltarTurnoRival()) });
+  if (S.combo) L.push({ id: 'aAgregar', sec: true, titulo: 'Agregar una carta', sub: 'A tu campo, tu mano u otra zona de la mesa de combos', fn: () => abrirAgregar('you') });
   L.push({ id: 'aResponder', sec: true, titulo: 'Alguien responde', sub: 'Darle la prioridad a otro jugador', fn: () => abrirResponder() });
   return L;
 }
@@ -1775,7 +1780,7 @@ $('#ruleResults').addEventListener('click', e => { const rn = e.target.closest('
 (async function arrancar() {
   if (window.SIN_ARRANQUE) return;                     // la página de pruebas arranca por su cuenta
   const poner = (pct, msg) => { $('#arranqueBarra').style.width = pct + '%'; if (msg) $('#arranqueMsg').textContent = msg; };
-  cargarMazosGuardados();
+  cargarMazosGuardados(); cargarMisCombos();
   try {
     poner(4, 'Descargando el reglamento…');
     indexarReglas(await bajarGz(RUTA_DATOS + 'reglas.json.gz'));

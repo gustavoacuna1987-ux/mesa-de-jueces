@@ -230,7 +230,8 @@ function collectTriggers(ev) {
   const seats = ['you', 'opp'];
   for (const p of seats) for (const src of [...S.bf[p], ...(ev.type === 'dies' && ev.perm && ev.perm.ctrl === p && !S.bf[p].includes(ev.perm) ? [ev.perm] : [])]) {   // «cuando muere» mira hacia atrás (CR 603.10a)
     if (!src.card || caracteristicas(src).anula) continue;   // perdió sus habilidades (Imprisoned in the Moon…)
-    for (const cl of triggerClauses(src.card)) {
+    const dadas = (src === ev.perm && ev.era ? ev.era : caracteristicas(src)).concedidas;   // «Enchanted creature has "Whenever…"»: el disparo es de la criatura
+    for (const cl of [...triggerClauses(src.card), ...dadas.flatMap(t => triggerClauses(cartaDeTexto(t)))]) {
       const m = condMatches(cl.cond, ev, src);
       if (!m) continue;
       const eff = analyseEffect(cl.effect);

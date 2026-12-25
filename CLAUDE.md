@@ -30,6 +30,13 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
   reglamento, nunca copiando lo que responde el motor. Ahí no se dice cuáles son del mazo del dueño; `python3 mazos/faltan.py`
   (local) revisa que no falte ninguna.
 
+## Combos
+- `web/js/combos.js` tiene la lista (`COMBOS`), la mesa aparte y el detector de vueltas; `web/js/vista-combos.js`, la pantalla.
+  Mientras `S.combo` existe no se guarda la mesa: la partida de la persona queda intacta.
+- Un combo nuevo es una entrada en `COMBOS` (cartas, maná, idea, pasos que se juegan de verdad con `JUGAR`) y su fila en
+  `SUMA_VUELTA` (pruebas), con lo que suma cada vuelta calculado a mano. Solo entran a la lista los que Playmat hace enteros.
+- Los textos son propios: Commander Spellbook se enlaza, sus datos no se copian al repositorio.
+
 ## Datos al día
 - Cartas, legalidad, aclaraciones y reglamento se actualizan solo con `python3 herramientas/actualizar-datos.py` (nunca a mano): baja,
   escribe el informe en `mazos/cambios-datos.md` y prueba sin tocar la app. Contarle al dueño qué cambia (baneos y su mazo primero) y

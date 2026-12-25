@@ -27,6 +27,7 @@
     <nav id="nav" class="nav">
       <button data-v="mesa" class="on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><rect x="9.2" y="8" width="5.6" height="8" rx="1" transform="rotate(-8 12 12)"/></svg><span>Mesa</span></button>
       <button data-v="mazos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="11" height="15" rx="1.8"/><path d="M5 6.5V19a2 2 0 0 0 2 2h9"/></svg><span>Mazos</span></button>
+      <button data-v="combos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.3 4.9"/><path d="M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.8 3.2v4.2h-4.2"/><path d="M5.2 20.8v-4.2h4.2"/></svg><span>Combos</span></button>
       <button data-v="estadisticas"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5h18"/><path d="M6.5 17V11"/><path d="M12 17V5"/><path d="M17.5 17v-8"/></svg><span>Estadísticas</span></button>
       <button data-v="consulta"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m20 20-5.2-5.2"/></svg><span>Consulta</span></button>
       <button data-v="ayuda"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.6"/><path d="M12 17h.01"/></svg><span>Ayuda</span></button>
@@ -38,6 +39,7 @@
     <!-- ================= MESA ================= -->
     <section class="vista on" id="v-mesa">
       <div class="turno" id="turno"></div>
+      <div class="cmb-barra" id="comboBarra" hidden></div>
       <div class="mesa">
         <div class="tapete" id="tapete">
           <div class="jugador rival" id="j-opp"></div>
@@ -99,6 +101,9 @@
       </div>
     </section>
 
+    <!-- ================= COMBOS ================= -->
+    <section class="vista" id="v-combos"><div class="pag" id="cmbPag"></div></section>
+
     <!-- ================= ESTADÍSTICAS ================= -->
     <section class="vista" id="v-estadisticas"><div class="pag" id="estPag"></div></section>
 
@@ -155,6 +160,11 @@
           <p>Cuando hay varios disparos a la vez, tú eliges el orden (CR 603.3b). <b>Analizar el orden</b> prueba todos los órdenes posibles, te dice en qué puesto queda el tuyo y aplica el mejor a la mesa.</p>
         </div>
         <div class="panel">
+          <h2>Combos</h2>
+          <p>Mira combos famosos paso a paso o arma el tuyo con las cartas que quieras. Se juegan en una mesa aparte: tu partida no se toca. Si después de una vuelta la mesa queda igual y con algo de más, Playmat te dice cuánto sumas y qué pasaría al repetirla.</p>
+          <p>No inventa combos por su cuenta, y si una carta tiene algo que no sabe hacer, te lo dice antes de empezar.</p>
+        </div>
+        <div class="panel">
           <h2>Estadísticas</h2>
           <p>Elige tu mazo y mira cuántas tierras traen tus manos (exacto). Con <b>Simular</b> se juegan 10.000 partidas en solitario en tu navegador: cuántas veces harías mulligan, con cuánto maná llegas a cada turno, si tienes los colores y cuándo puedes lanzar tus cartas clave (el comandante aparece solo).</p>
         </div>
@@ -208,8 +218,10 @@
 <script src="js/cementerio.js"></script>
 <script src="js/cobertura.js"></script>
 <script src="js/estadisticas.js"></script>
+<script src="js/combos.js"></script>
 <script src="js/analisis-pila.js"></script>
 <script src="js/interfaz.js"></script>
 <script src="js/vista-estadisticas.js"></script>
+<script src="js/vista-combos.js"></script>
 </body>
 </html>

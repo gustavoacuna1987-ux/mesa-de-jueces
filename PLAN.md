@@ -597,3 +597,46 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
 | Una clase de coste nueva | Una entrada en la tabla de `costes.js` |
 | Un efecto nuevo | Una entrada en el lector de texto (etapa 2) y su acción en la pizarra (etapa 3) |
 | Un formato nuevo | Una entrada en `FORMATS` |
+
+## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42)
+
+El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para ver la interacción y los efectos.
+
+**Qué se midió antes de proponerlo**
+- Con los 500 combos más usados de Commander Spellbook: Playmat entiende enteras todas las cartas de 12, y a otros 44 les falta
+  una sola habilidad. De los famosos (Kiki-Jiki, Thassa's Oracle, Exquisite Blood…) casi todos piden enseñarle algo.
+- Jugados de verdad en el motor: Basalt Monolith + Forsaken Monument y Basking Broodscale + Cathars' Crusade dan vueltas y
+  suman lo que deben.
+- Un prototipo del detector reconoció esos dos bucles y su ganancia por vuelta, y no marcó Basalt Monolith solo.
+- Dos errores del motor que pasaban en silencio (el mapa decía «hecho»), corregidos en la etapa 1:
+  1. las fichas con color se crean incoloras (`tokenCard`, efectos.js): corta Herd Baloth + Ivy Lane Denizen;
+  2. la habilidad entre comillas que un aura o equipo da a su criatura no se aplica (`caracteristicas`): corta Splinter Twin.
+
+**Cómo sería**
+- Una mesa aparte: probar un combo no toca la partida abierta.
+- Lista de combos famosos por familia. Cada uno dice si Playmat lo juega entero o qué parte hay que hacer a mano.
+- «Arma el tuyo»: eliges cartas, dónde parte cada una (mano, campo, cementerio) y el maná.
+- Paso a paso: qué se dispara, cómo queda la pila, qué cambió y qué regla lo permite. Se avanza de a un paso o de a una vuelta.
+- Detector: si la mesa vuelve a la misma forma con algo más, dice cuánto gana cada vuelta y permite repetirla N veces.
+  Si no puede asegurarlo, lo dice.
+
+**Etapas** (cada una se publica y se puede usar)
+1. [x] **Base** (25-12-2026): corregir los dos errores (con su prueba), la mesa aparte, «arma el tuyo», paso a paso, detector y los combos que ya
+   funcionan enteros.
+   - Siete combos en la lista, jugados tres vueltas cada uno; lo que suma cada vuelta se calculó a mano desde las cartas.
+   - El detector compara fotos de la mesa: si todo lo fijo está igual y hay algo de más, lo que se hizo entre medio se puede
+     repetir. Un coste sin pagar o un cambio a mano deja la vuelta «en duda».
+   - Motor viejo contra nuevo, unas 7.250 cartas: con un mazo real no cambia nada. En el resto, avisos nuevos donde antes una
+     habilidad dada por otra carta se perdía en silencio, y disparos que ahora sí ocurren (los Sliver que se dan «al entrar»).
+2. [ ] **Famosos por familia**, enseñando la mecánica y no la carta:
+   a. ganar y perder vida (Exquisite Blood + Sanguine Bond o Vito; Heliod + Walking Ballista);
+   b. enderezar, copiar y parpadear (Kiki-Jiki, Splinter Twin, Dualcaster + Twinflame, Deadeye Navigator + Peregrine Drake);
+   c. maná sin límite (Basalt Monolith + Rings of Brighthearth o Power Artifact; Isochron Scepter + Dramatic Reversal);
+   d. cementerio (persistir, Gravecrawler + Phyrexian Altar + Blood Artist, Mikaeus + Triskelion);
+   e. biblioteca y ganar de una (Thassa's Oracle + Demonic Consultation, Underworld Breach + Brain Freeze, Painter + Grindstone).
+3. [ ] **Tus mazos**: qué combos de la lista ya tienes, a cuáles les falta una carta, y en qué momento un rival podría cortarlos.
+
+**Límites**
+- Playmat no inventa combos: muestra los de la lista y prueba los que la persona arma.
+- La lista se escribe a mano y en palabras propias. Commander Spellbook no dice bajo qué licencia se pueden copiar sus datos: no se
+  suben al repositorio, solo se enlaza a su página. La muestra usada para medir queda en `mazos/` (local).

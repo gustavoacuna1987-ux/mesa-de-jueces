@@ -45,23 +45,30 @@ function parseEffects(text) {
   while ((m = re.exec(t))) {
     if (!mio(m)) continue;
     const name = m[3].replace(COLORW2, '').replace(/\s*and\s*/g, ' ').replace(/\s+/g, ' ').trim();
-    acts.push({ k: 'token', n: numOf(m[1]), pt: m[2], name, colorless: /colorless/i.test(m[3]) });
+    acts.push({ k: 'token', n: numOf(m[1]), pt: m[2], name, colores: coloresEn(m[3]) });
     leida(m[0]);
   }
   // fichas de artefacto conocidas
   const re2 = /\bcreate\s+(a|an|one|two|three|four|five|\d+)\s+(Treasure|Clue|Food|Blood|Map|Powerstone)\s+tokens?/gi;
-  while ((m = re2.exec(t))) if (mio(m)) { acts.push({ k: 'token', n: numOf(m[1]), pt: '', name: m[2], colorless: true }); leida(m[0]); }
+  while ((m = re2.exec(t))) if (mio(m)) { acts.push({ k: 'token', n: numOf(m[1]), pt: '', name: m[2], colores: '' }); leida(m[0]); }
 
   acts.sobra = sobra; acts.antes = acts.length ? entero.slice(0, acts.desde).replace(/^[^.,]*(?=$)/, x => (/^\s*deals?\s+\d/i.test(entero.slice(acts.desde)) ? '' : x)) : '';   // lo que va antes de lo primero que entendió
   return acts;
 }
 
-/** Construye la carta que representa a la ficha, usando la base si existe. */
+/** «white and black» → 'WB'; 'colorless' o nada → ''. */
+const coloresEn = txt => Object.keys(COLORES_W).filter(c => new RegExp(`\\b${c}\\b`, 'i').test(txt)).map(c => COLORES_W[c]).join('');
+/** Construye la carta que representa a la ficha, usando la base si hay una igual: mismo tamaño y color (CR 111.3). */
 function tokenCard(a) {
+  const mismosColores = c => [...(c.c || '')].sort().join('') === [...(a.colores || '')].sort().join('');
+  const calza = c => c && /token/i.test(c.tl || '') && (!a.pt || `${c.p}/${c.t}` === a.pt) && mismosColores(c);
   const real = cardByName(a.name);
-  if (real && /token/i.test(real.tl || '') && (!a.pt || `${real.p}/${real.t}` === a.pt) && (!a.colorless || !real.c)) return real;   // si no coincide (Espíritu 1/1 blanco), se arma la ficha pedida
+  if (calza(real)) return real;
+  if (!DB.fichas) { DB.fichas = new Map(); for (const c of DB.cards) if (/token/i.test(c.tl || '')) DB.fichas.set(norm(c.n), [...(DB.fichas.get(norm(c.n)) || []), c]); }
+  const otra = (DB.fichas.get(norm(a.name)) || []).find(c => calza(c) && !fichaDe(c).parrafos.length);   // varias se llaman igual: la que calza, sin habilidades que nadie nombró
+  if (otra) return otra;
   const [p, tt] = (a.pt || '').split('/');
-  return { n: a.name, o: '', i: '', tl: `Token Creature — ${a.name}`, cmc: 0, ot: '', p, t: tt, c: a.colorless ? '' : '' };
+  return { n: a.name, o: '', i: '', tl: `Token Creature — ${a.name}`, cmc: 0, ot: '', p, t: tt, c: a.colores || '' };
 }
 
 /** De dónde salen los efectos que se ejecutan AL RESOLVERSE este objeto. */

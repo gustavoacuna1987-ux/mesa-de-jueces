@@ -51,7 +51,10 @@ const COBERTURA = new Map();
  */
 function coberturaCarta(card) {
   if (!card) return [];
-  if (COBERTURA.has(card.n)) return COBERTURA.get(card.n);
+  if (!COBERTURA.has(card.n)) COBERTURA.set(card.n, leerCobertura(card));
+  return COBERTURA.get(card.n);
+}
+function leerCobertura(card) {
   const out = [];
   const habs = habilidadesActivadas(card);
   const esHechizo = /\b(instant|sorcery)\b/i.test(card.tl || '');
@@ -106,9 +109,10 @@ function coberturaCarta(card) {
       continue;
     }
     const ok = lineaConocida(card, par);   // ficha.js
+    const dadas = ok ? habilidadesQueDa(par).flatMap(t => leerCobertura(cartaDeTexto(t))).filter(h => h.estado !== 'si') : [];
+    if (dadas.length) { out.push({ tipo: 'estática', texto: par, estado: dadas.some(h => h.estado === 'no') ? 'no' : 'parcial', motivo: `En la habilidad que da: ${dadas[0].motivo.replace(/^./, x => x.toLowerCase())}`, enCampo: true }); continue; }
     out.push({ tipo: 'estática', texto: par, estado: ok ? 'si' : 'no', motivo: ok ? '' : 'No la aplica solo: tenla en cuenta', enCampo: !/^this spell\b/i.test(par) });
   }
-  COBERTURA.set(card.n, out);
   return out;
 }
 /** Resumen de un mazo: { si, parcial, no, total, cartas: [{ card, qty, habs }] } ordenado de peor a mejor. */

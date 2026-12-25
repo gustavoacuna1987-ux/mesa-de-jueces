@@ -152,7 +152,8 @@ function pagarMana(p, mc, e, card = null, uso = 'hechizo') {
     return pagarMana(p, mc.replace(/\{[XY]\}/g, ''), e, card, uso);
   }
   if (!antes.trim() && !(calcularPago('', mc, { vida: S.life[p] || 0 }))) {
-    if (S.partida) f.push(F('note', 'No había maná en la reserva: si giras tus tierras antes, el coste se descuenta solo', '601.2g'));
+    if (S.combo) f.push(F('warn', `No hay maná en la reserva para pagar ${mc}`, '601.2h', 'En la mesa de combos todo se paga: así se sabe si el combo alcanza de verdad. Usa Deshacer y gira antes lo que da maná.'));
+    else if (S.partida) f.push(F('note', 'No había maná en la reserva: si giras tus tierras antes, el coste se descuenta solo', '601.2g'));
   } else {
     const r = descontarMana(p, mc, card, uso);
     if (!r.ok) {

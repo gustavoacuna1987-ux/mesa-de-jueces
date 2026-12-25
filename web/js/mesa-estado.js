@@ -275,6 +275,7 @@ function restaurar(txt) {
   s.bocaAbajo = s.bocaAbajo || [];
   s.controlJugador = s.controlJugador || null;
   s.rebajaSig = s.rebajaSig || null;
+  s.combo = s.combo || null;
   Object.assign(S, s);
   uid = Math.max(uid, d.uid || 1);
   if (d.MESA) MESA.decks = d.MESA.decks || MESA.decks;
@@ -300,7 +301,7 @@ function rehacer() {
   return true;
 }
 const CLAVE_MESA = 'mdj.mesa.v1';
-function guardarMesa() { try { localStorage.setItem(CLAVE_MESA, serializar()); } catch (e) { /* sin guardado */ } }
+function guardarMesa() { if (S.combo) return; try { localStorage.setItem(CLAVE_MESA, serializar()); } catch (e) { /* sin guardado */ } }   // la mesa de combos no reemplaza a tu partida guardada
 function cargarMesaGuardada() {
   try { const t = localStorage.getItem(CLAVE_MESA); if (t) { restaurar(t); return true; } } catch (e) { /* partida dañada: se empieza de cero */ }
   return false;
@@ -312,7 +313,7 @@ function mesaNueva() {
     pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, marcas: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
-    stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null,
+    stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null, combo: null,
   });
   applyFormat(S.fmt);
   S.log = [];

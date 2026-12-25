@@ -2383,7 +2383,7 @@ prueba('Ficha: toda instrucción que se lee tiene quien la haga, en todas las ca
 /** Solo ficha.js lee el texto de las cartas: si otro archivo lo hace por su cuenta, el mapa y el motor se separan de nuevo. */
 prueba('Ficha: ningún otro archivo lee el texto de las cartas por su cuenta', async () => {
   const permitidos = ['ficha.js', 'nucleo.js'];   // nucleo.js lo muestra y lo busca
-  const archivos = [...document.querySelectorAll('script[src*="web/js/"]')].map(s => s.src).concat(new URL('../web/js/interfaz.js', location.href).href);
+  const archivos = [...document.querySelectorAll('script[src*="web/js/"]')].map(s => s.src).concat(...['interfaz', 'vista-combos'].map(a => new URL(`../web/js/${a}.js`, location.href).href));
   const malos = [];
   await Promise.all(archivos.map(async u => {
     const n = u.split('/').pop().split('?')[0];
@@ -2491,7 +2491,7 @@ prueba('Exilio de biblioteca: si Playmat lleva la del rival, sale de verdad; en 
 prueba('Pizarra: ningún otro archivo cambia vidas, campo, mano, cementerio ni exilio', async () => {
   const permitidos = ['pizarra.js', 'simulador-pila.js'];   // el simulador arma su propia mesa
   const re = /S\.(?:gy|ex|hand|bf)\b(?:\.\w+|\[[^\]]+\])*(?:\.(?:push|splice|unshift|shift|pop)\(| = )|S\.life\[[^\]]+\] *[-+]?= |S\.(?:lib)\b(?:\.\w+|\[[^\]]+\])\.(?:shift|pop)\(\)[^;]*[).]/;
-  const archivos = [...document.querySelectorAll('script[src*="web/js/"]')].map(s => s.src).concat(new URL('../web/js/interfaz.js', location.href).href), malos = [];
+  const archivos = [...document.querySelectorAll('script[src*="web/js/"]')].map(s => s.src).concat(...['interfaz', 'vista-combos'].map(a => new URL(`../web/js/${a}.js`, location.href).href)), malos = [];
   await Promise.all(archivos.map(async u => {
     const n = u.split('/').pop().split('?')[0];
     if (permitidos.includes(n)) return;
@@ -2500,7 +2500,7 @@ prueba('Pizarra: ningún otro archivo cambia vidas, campo, mano, cementerio ni e
   igual(malos, [], 'cambian la mesa por su cuenta');
 });
 prueba('Reglamento: toda regla que Playmat cita existe, y cada palabra clave cita la suya', async () => {
-  const archivos = [...document.querySelectorAll('script[src*="web/js/"]')].map(s => s.src).concat(new URL('../web/js/interfaz.js', location.href).href), malas = [];
+  const archivos = [...document.querySelectorAll('script[src*="web/js/"]')].map(s => s.src).concat(...['interfaz', 'vista-combos'].map(a => new URL(`../web/js/${a}.js`, location.href).href)), malas = [];
   await Promise.all(archivos.map(async u => {
     for (const m of (await (await fetch(u)).text()).matchAll(/(?<![\d.])([1-9]\d{2}\.\d+[a-z]?)(?!\d)/g)) if (!DB.ruleByN.has(m[1])) malas.push(`${u.split('/').pop()}: ${m[1]}`);
   }));
@@ -2509,6 +2509,88 @@ prueba('Reglamento: toda regla que Playmat cita existe, y cada palabra clave cit
   const dice = (n, re) => cierto(re.test(DB.ruleByN.get(n).t), `la ${n} ya no habla de eso: ${DB.ruleByN.get(n).t.slice(0, 90)}`);
   dice('601.2c', /target/); dice('502.3', /untap/); dice('508.1c', /restrictions/); dice('510.1c', /blocked creature assigns/); dice('704.5f', /toughness 0/);
   dice('103.4', /life total/); dice('810.4', /shared life/); dice('903.10a', /21 or more/); dice('707.10', /copy a spell/); dice('608.2b', /targets/);
+  dice('733.1b', /loop/); dice('733.2a', /suggest a shortcut/); dice('733.2b', /shorten it/); dice('733.4', /only mandatory actions/); dice('405.3', /relative order/);
+});
+
+/* =========================================================================
+   COMBOS (combos.js): la lista, el detector y la mesa aparte
+   ========================================================================= */
+/** Lo que suma cada vuelta, calculado a mano desde las cartas (no copiado del motor). */
+const SUMA_VUELTA = {
+  'basalt-monument': ['1 de maná {C}'],                                             // 3 + 1 − 3
+  'tidespout-anillo': ['1 de maná {C}', '2 hechizos lanzados'],                     // 2 − 1 − 0
+  'elder-lodge': ['1 de maná {R}'],                                                 // {R}{G} − {G}
+  'gond-guard': ['cada oponente pierde 1 vida', '1 ficha de Elf Warrior'],
+  'broodscale-crusade': ['1 ficha de Eldrazi Spawn', '1 contador +1/+1 en Basking Broodscale', '1 contador +1/+1 en tus fichas'],   // la primera: un contador en la única ficha
+  'baloth-denizen': ['1 ficha de Beast', '1 contador +1/+1 en Herd Baloth'],
+  // dos copias de Matter Reshaper (la de Ulalek y la de Echoes) y dos Spawn: 4 entradas × 2 disparos de Fleshraker = 8; los Spawn pagan {C}{C}
+  'ulalek-fleshraker': ['cada oponente pierde 8 vidas', '2 fichas de Matter Reshaper'],
+};
+for (const c of COMBOS) prueba(`Combo de la lista: ${c.nombre} da la vuelta y suma lo que debe`, () => {
+  igual(faltaDeCombo(c), [], 'Playmat hace todas sus cartas');
+  montarCombo(c); igual(COMBO.vuelta, null, 'al partir no hay nada');
+  const paso = () => { cierto(pasoDeCombo().length > 20); return mirarCombo(); };
+  for (const _ of c.inicio || []) igual(paso(), null, 'empezar no es una vuelta');
+  c.vuelta.forEach((_, i) => { if (i < c.vuelta.length - 1) igual(paso(), null, `a media vuelta (paso ${i + 1})`); });
+  const v = paso();
+  cierto(v, 'no vio la vuelta'); igual(resumenVuelta(v).map(x => x.texto(x.n)), SUMA_VUELTA[c.id]); igual([v.dudas, v.gasta, v.tope === Infinity], [[], {}, true]);
+  for (let k = 0; k < 4 * c.vuelta.length; k++) cierto(paso(), 'se puede seguir');
+  igual(S.log.filter(e => e.lvl === 'err'), [], 'ninguna jugada ilegal');
+});
+/** Mesa de combos con esas cartas; juega(fn) hace una jugada y mira. */
+function mesaCombo(cartas, mana = '') { montarCombo({ id: 'x', nombre: 'x', cartas, mana }); return fn => { COMBO.lote++; fn(JUGAR); return mirarCombo(); }; }
+prueba('Detector: Basalt Monolith solo no es un combo (gasta todo lo que da)', () => {
+  const juega = mesaCombo([['Basalt Monolith', 'bf']]);
+  for (let i = 0; i < 6; i++) igual(juega(j => { if (i % 2) { j.activa('Basalt Monolith', 'Untap'); j.resuelve(); } else j.activa('Basalt Monolith', 'Add'); }), null);
+});
+prueba('Detector: sin una pieza no hay vuelta (Midnight Guard sin Presence of Gond, Broodscale sin la Cruzada)', () => {
+  let juega = mesaCombo([['Midnight Guard', 'bf']]);
+  cierto(/no tiene esa habilidad/.test((() => { try { juega(j => j.activa('Midnight Guard', 'Create')); } catch (e) { return e.message; } })()));
+  juega = mesaCombo([['Basking Broodscale', 'bf']], 'GG');
+  igual(juega(j => { j.activa('Basking Broodscale', 'Adapt'); j.resuelve(); }), null); igual(juega(j => j.resuelve()), null); igual(S.stack.length, 0);
+});
+prueba('Detector: un coste sin pagar deja la vuelta en duda', () => {
+  const juega = mesaCombo([['Basalt Monolith', 'bf'], ['Forsaken Monument', 'bf']]);
+  juega(j => j.activa('Basalt Monolith', 'Add')); S.pool.you = ''; mirarCombo();   // alguien borró la reserva
+  juega(j => { j.activa('Basalt Monolith', 'Untap'); j.resuelve(); });
+  const v = juega(j => j.activa('Basalt Monolith', 'Add'));
+  cierto(!v || v.dudas.some(d => /No hay maná|a mano/.test(d)), JSON.stringify(v && v.dudas));
+  const k = mesaCombo([['Sol Ring', 'bf'], ['Voltaic Key', 'bf']]);   // Key: {1}, sin maná
+  k(j => { j.activa('Voltaic Key', 'Untap'); j.apunta('Sol Ring'); });
+  cierto(COMBO.fotos.some(f => f.dudas.some(d => /No hay maná en la reserva para pagar \{1\}/.test(d))));
+});
+prueba('Detector: agregar una carta o cambiar vidas a mano no es una vuelta', () => {
+  const juega = mesaCombo([['Sol Ring', 'bf']]);
+  igual(juega(() => agregarAlCampo('you', 'Forest')), null); igual(juega(() => agregarAMano('you', 'Forest')), null);
+  const v = juega(() => corregirVida('opp', 30)); cierto(!v || v.dudas.length, 'en duda');
+});
+prueba('Detector: si la vuelta gasta vida, dice para cuántas alcanza', () => {
+  const a = { fijo: '', pila: [], hay: new Map([['vida', 40], ['mana|C', 1]]) }, b = { fijo: '', pila: [], hay: new Map([['vida', 38], ['mana|C', 2]]) };
+  igual(compararFotos(a, b), { gana: { 'mana|C': 1 }, gasta: { vida: 2 } });
+  igual(compararFotos(b, a), null, 'perder maná no se puede repetir');
+  igual(compararFotos(a, { ...b, fijo: 'otro turno' }), null);
+  igual(compararFotos({ ...a, pila: ['T'] }, { ...b, pila: ['X', 'T'] }) !== null, true, 'lo que queda debajo no estorba');
+  igual(compararFotos({ ...a, pila: ['T'] }, { ...b, pila: ['T', 'X'] }), null, 'arriba hay otra cosa');
+  montarCombo({ id: 'x', nombre: 'x', cartas: [['Sol Ring', 'bf']] }); S.life.you = 5;
+  COMBO.fotos = [{ ...a, dudas: [] }, { ...b, dudas: [] }]; igual(buscarVuelta().tope, 2, 'con 5 vidas y 2 por vuelta: dos más (queda 1)');
+});
+prueba('Mesa de combos: tu partida vuelve igual, con su deshacer, y mientras tanto no se pisa lo guardado', () => {
+  const antes = localStorage.getItem(CLAVE_MESA);
+  mesaUlalek(); corregirVida('you', 33); MESA.deshacer = ['x']; guardarMesa();
+  const guardado = localStorage.getItem(CLAVE_MESA), foto = JSON.stringify([S.bf.you.map(q => q.name), S.hand.you, S.life]);
+  entrarACombo(COMBOS[0]); igual([S.bf.you.map(q => q.name), S.life.you, MESA.deshacer], [['Basalt Monolith', 'Forsaken Monument'], 40, []]);
+  guardarMesa(); igual(localStorage.getItem(CLAVE_MESA), guardado, 'no se guarda encima');
+  entrarACombo(COMBOS[1]);   // de un combo a otro: la partida guardada sigue siendo la tuya
+  salirDeCombo(); igual([JSON.stringify([S.bf.you.map(q => q.name), S.hand.you, S.life]), MESA.deshacer, S.combo], [foto, ['x'], null]);
+  entrarACombo(COMBOS[0]); mesaNueva(); cierto(comboTerminado()); igual([MESA.deshacer.length, COMBO.guardada], [2, null], '«Deshacer» recupera la anterior');
+  MESA.deshacer = []; if (antes == null) localStorage.removeItem(CLAVE_MESA); else localStorage.setItem(CLAVE_MESA, antes);
+});
+prueba('Mesa de combos: deshacer un paso quita también lo que vio el detector', () => {
+  entrarACombo(COMBOS[0]); MESA.deshacer = [];
+  const paso = () => { marcarDeshacer(); COMBO.lote++; pasoDeCombo(); return mirarCombo(); };
+  paso(); cierto(paso()); igual(S.combo.paso, 0);
+  deshacer(); deshacerEnCombo(); igual([COMBO.vuelta, S.combo.paso, S.pool.you], [null, 1, 'CCCC']);
+  cierto(paso(), 'y al repetirlo la vuelve a ver'); salirDeCombo();
 });
 
 async function pruebaPagina() {
@@ -2616,6 +2698,28 @@ async function pruebaPagina() {
   igual(opal.map(t => /Pagas 1/.test(t)), [true, true, true, true, true]);
   igual(opal.map(t => /\+1\/\+1 counters/.test(t)), [true, false, false, false, false], opal[0]);
   W('cerrarHoja()');
+  // Combos: abrir uno, dar la vuelta, repetirla, salir; y armar uno propio
+  const enMesa = W('JSON.stringify(S.bf.you.map(q => q.name))');
+  w.mostrarVista('combos');
+  igual(d.querySelectorAll('#cmbPag [data-abrir]').length, W('COMBOS.length'), 'están todos');
+  d.querySelector('[data-abrir="gond-guard"]').click();
+  cierto(!d.querySelector('#comboBarra').hidden && /Paso 1 de 3/.test(d.querySelector('#comboBarra').textContent), d.querySelector('#comboBarra').textContent);
+  d.querySelector('#cbPaso').click(); cierto(/Paso 2 de 3/.test(d.querySelector('#comboBarra').textContent)); w.btnDeshacer(); cierto(/Paso 1 de 3/.test(d.querySelector('#comboBarra').textContent), 'deshacer vuelve al paso');
+  d.querySelector('#cbVuelta').click();
+  cierto(/Se puede repetir.*cada oponente pierde 1 vida, 1 ficha de Elf Warrior/.test(d.querySelector('#comboBarra').textContent), d.querySelector('#comboBarra').textContent);
+  d.querySelector('#cbRep').click(); igual(d.querySelector('#rpN').value, '39', 'vueltas para ganar');
+  cierto(/sin vidas/.test(d.querySelector('#rpRes').textContent)); W('cerrarHoja()');
+  d.querySelector('#cbSalir').click(); igual([d.querySelector('#comboBarra').hidden, W('JSON.stringify(S.bf.you.map(q => q.name))')], [true, enMesa], 'vuelve a la partida');
+  w.mostrarVista('combos'); d.querySelector('#cmbTabs [data-t="mios"]').click();
+  const agregar = async n => { const q = d.querySelector('#cmbQ'); q.value = n; q.dispatchEvent(new w.Event('input')); await hasta(() => d.querySelector(`#cmbRes [data-ag="${n}"]`), 5000, 'no aparece ' + n); d.querySelector(`#cmbRes [data-ag="${n}"]`).click(); };
+  await agregar('Midnight Guard'); await agregar('Presence of Gond');
+  const une = d.querySelector('[data-u="1"]'); une.value = 'Midnight Guard'; une.dispatchEvent(new w.Event('change'));
+  d.querySelector('#cmbProbar').click();
+  cierto(/Juega tocando las cartas/.test(d.querySelector('#comboBarra').textContent));
+  igual(W('habilidadesDePerm(S.bf.you[0]).length'), 1, 'unida desde el principio');
+  W(`hacer(() => JUGAR.activa('Midnight Guard', 'Create')); hacer(() => JUGAR.resuelve()); hacer(() => JUGAR.resuelve());`);
+  cierto(/Se puede repetir.*1 ficha de Elf Warrior/.test(d.querySelector('#comboBarra').textContent), d.querySelector('#comboBarra').textContent);
+  d.querySelector('#cbSalir').click(); w.mostrarVista('mesa');
   // hojas de la auditoría: sacrificar para maná, elegir qué sacrificar y regla de leyendas
   const botones = () => [...d.querySelectorAll('#hoja .op')].map(b => b.textContent);
   W(`cerrarHoja(); S.fmt = 'commander'; mesaNueva(); S.step = 3; S.pool.you = 'C';

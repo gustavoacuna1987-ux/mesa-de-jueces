@@ -7,7 +7,7 @@
  * - Las imágenes de las cartas vienen de Scryfall y no pasan por aquí (las guarda el navegador por su cuenta).
  * Rutas relativas a esta carpeta: funciona igual en github.io/mesa-de-jueces/ y en un dominio propio. */
 'use strict';
-var VERSION = 'mdj-41';
+var VERSION = 'mdj-42';
 var ARCHIVOS = [
   './',
   'css/mesa.css',
@@ -23,9 +23,11 @@ var ARCHIVOS = [
   'js/partida.js',
   'js/dinamicas.js', 'js/gramatica.js', 'js/combate.js', 'js/lanzar.js', 'js/mirar.js', 'js/control.js', 'js/cascada.js', 'js/custodia.js', 'js/cementerio.js', 'js/cobertura.js',
   'js/estadisticas.js',
+  'js/combos.js',
   'js/analisis-pila.js',
   'js/interfaz.js',
   'js/vista-estadisticas.js',
+  'js/vista-combos.js',
   'datos/cartas.json.gz',
   'datos/reglas.json.gz',
   'manifest.webmanifest',

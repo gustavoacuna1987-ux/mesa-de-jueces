@@ -42,13 +42,15 @@ const palabrasFiltro = f => f.toLowerCase().split(/\s+/).filter(Boolean);
 function leerConcedido(txt) {
   const out = { claves: [], habilidades: [] };
   const comillas = [...String(txt).matchAll(/"([^"]+)"/g)].map(m => m[1]);
-  if (comillas.length) { out.habilidades.push(...comillas); return out; }
-  for (const k of String(txt).split(/,\s*(?:and\s+)?|\s+and\s+/)) { const c = leerClave(k); if (c) out.claves.push(c); }
+  out.habilidades.push(...comillas);
+  for (const k of String(txt).replace(/"[^"]*"/g, '').split(/,\s*(?:and\s+)?|\s+and\s+/)) { const c = leerClave(k); if (c) out.claves.push(c); }
   return out;
 }
 registrarLinea('mejora', RE_MEJORA);
 registrarLinea('concede', RE_CONCEDE, { si: m => !RE_MEJORA.test(m[0]), mapa: m => { const c = leerConcedido(m[3]); return !!(c.claves.length || c.habilidades.length); } });
 registrarLinea('unida', RE_UNIDA);
+/** Lo que un párrafo le da entre comillas a otro permanente: el mapa revisa además si Playmat sabe hacer eso (cobertura.js). */
+const habilidadesQueDa = par => { const m = par.match(RE_UNIDA), c = m ? m[5] : (par.match(RE_CONCEDE) || [])[3]; return c ? leerConcedido(c).habilidades : []; };
 registrarLinea('esTierra', RE_ES_TIERRA);
 registrarLinea('tipoElegido', RE_TIPO_ELEGIDO);
 registrarLinea('aniquilaX', RE_ANIQUILA_X);
@@ -112,7 +114,9 @@ function calcularMesa() {
     const unida = M.get(src.id).unidaA;
     if (unida) for (const m of lineasDe(src.card, 'unida')) {
       if (!m[5] || (m[2].toLowerCase() === 'creature' && !M.get(unida.id).tipos.includes('creature'))) continue;
-      for (const c of leerConcedido(m[5]).claves) sumarClave(M.get(unida.id), c.nombre, c.valor, src.name);
+      const dado = leerConcedido(m[5]), C = M.get(unida.id);
+      for (const c of dado.claves) sumarClave(C, c.nombre, c.valor, src.name);
+      for (const h of dado.habilidades) { C.concedidas.push(h); C.origen.push({ fuente: src.name, texto: `«${h}»` }); }   // Splinter Twin
     }
     if (lineaDe(src.card, 'aniquilaX')) sumarClave(M.get(src.id), 'annihilator', contadoresDe(src)['+1/+1'] || 0, 'sus contadores +1/+1');
   }
