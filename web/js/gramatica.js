@@ -64,7 +64,10 @@ function cumpleFiltroPerm(q, F0, ctrl) {
 function cumpleFiltroCarta(card, F0) {
   if (!card) return false;
   if (!F0.alternativas.some(ws => ws.every(w => descriptorMatches(card, w)))) return false;
-  if (F0.mv) { const v = card.cmc || 0; if (F0.mv[1] === 'mana value' && !(F0.mv[3] === 'greater' ? v >= +F0.mv[2] : v <= +F0.mv[2])) return false; }
+  if (F0.mv) {   // «creature cards with power 2 or less»: la impresa. Si es «*», se deja elegir
+    const v = F0.mv[1] === 'mana value' ? card.cmc || 0 : numPT(F0.mv[1] === 'power' ? card.p : card.t);
+    if (v != null && !(F0.mv[3] === 'greater' ? v >= +F0.mv[2] : v <= +F0.mv[2])) return false;
+  }
   return true;
 }
 /** «nonland permanent you don't control» → «permanente que no es tierra que no controlas». */
@@ -139,6 +142,8 @@ const ORACIONES = [
   { verbo: 'danar', re: /^(.+?) deals (\d+) damage to ((?:up to one )?(?:any (?:other )?|another )?target\b.*?)(?: and (?:you (gain|lose) (\d+) life|(\d+) damage to you))?\.?$/i,
     lee: m => (RE_OTRO_SUJETO.test(m[1]) || /, or /.test(m[1]) || !/^(?:it|this \w+|[A-Z].*)$/.test(m[1]) ? null
       : { ello: /^it$/i.test(m[1]), n: +m[2], tuyas: m[5] ? (/gain/i.test(m[4]) ? 1 : -1) * m[5] : 0, ati: +m[6] || 0, objetivo: { n: 1, hasta: /^up to/i.test(m[3]), otro: /other/i.test(m[3]), filtro: leerBlanco(m[3]) } }) },
+  { verbo: 'danar', re: /^(it|this \w+|[A-Z].*?) deals damage equal to its power to ((?:up to one )?(?:any (?:other )?|another )?target\b.*?)\.?$/i,   // Murderous Redcap
+    lee: m => (RE_OTRO_SUJETO.test(m[1]) && !/^it$/i.test(m[1]) || /, /.test(m[1]) ? null : { ello: /^it$/i.test(m[1]), n: 0, fuerza: true, tuyas: 0, ati: 0, objetivo: { n: 1, hasta: /^up to/i.test(m[2]), otro: /other/i.test(m[2]), filtro: leerBlanco(m[2]) } }) },
   { verbo: 'vidaObjetivo', re: /^target (player|opponent) (gains|loses) (\d+) life(?: and you (gain|lose) (\d+) life)?\.?$/i,
     lee: m => ({ n: (/gain/i.test(m[2]) ? 1 : -1) * m[3], tuyas: m[5] ? (/gain/i.test(m[4]) ? 1 : -1) * m[5] : 0, objetivo: { n: 1, hasta: false, filtro: leerBlanco('target ' + m[1]) } }) },
   { verbo: 'contadores', re: re_(`^${OBJ}put (a|an|one|two|three|\\d+) ([+-]\\d+\\/[+-]\\d+|\\w+) counters? on (up to )?(?:(one|two|another) )?target (.+?)\\.?$`),
@@ -179,7 +184,7 @@ let TIPOS_EN_CARTAS = null;
 function palabraDeFiltro(w) {
   if (/^(?:and|or|you|your|the|of|with|that|to|in|on|for|each|any)$/.test(w)) return false;   // son de la frase, aunque alguna carta las tenga en su línea de tipo
   if (!TIPOS_EN_CARTAS) { TIPOS_EN_CARTAS = new Set(); for (const c of DB.cards) for (const t of norm(fullTypes(c)).split(/[^a-z0-9'-]+/)) TIPOS_EN_CARTAS.add(t); }
-  return [w, w.replace(/s$/, ''), w.replace(/^non-?/, ''), w.replace(/^non-?/, '').replace(/s$/, '')].some(x => PALABRAS_FILTRO.has(x) || TIPOS_EN_CARTAS.has(x));
+  return [w, w.replace(/^non-?/, '')].flatMap(singulares).some(x => PALABRAS_FILTRO.has(x) || TIPOS_EN_CARTAS.has(x));
 }
 /** ¿Se entiende todo el «a quién»? «creature with flying» o «creature if it's white», no: mejor avisar que adivinar. */
 const filtroEntendido = F0 => !F0 || F0.alternativas.every(ws => ws.every(palabraDeFiltro));
@@ -343,7 +348,10 @@ const VERBOS = {
     if (blancos.length) S.hastaFin = [...(S.hastaFin || []), ...blancos.map(q => ({ id: q.id, dp: g.dp, dt: g.dt, ...(claves.length ? { claves } : {}), fuente }))];
     blancos.forEach(q => f.push(F('ok', `${q.name} recibe ${[mas, ...g.claves.map(c => CLAVE_ES[c.nombre] || c.nombre)].filter(Boolean).join(', ')} hasta el fin del turno${mas ? ` → ${ptVivo(q) || '?'}` : ''}`, claves.length ? '613.1f' : '613.4c')));
   },
-  danar: (o, g, { f, perms, elegidos, src }) => {
+  danar: (o, g0, { f, perms, elegidos, src }) => {
+    const g = g0.fuerza ? { ...g0, n: Math.max(0, (src ? caracteristicas(src).p : o.fuerzaAlIrse) || 0) } : g0;   // si ya no está, la que tenía al irse (CR 608.2h)
+    if (g0.fuerza) f.push(F('note', `Hace daño igual a su fuerza: ${g.n}${src ? '' : ' (la que tenía al dejar el campo)'}`, '608.2h'));
+    if (g0.fuerza && !g.n) return;   // 0 de daño no es daño (CR 120.8)
     for (const x of elegidos.filter(y => y.zona === 'jugador')) {
       const ev = hacerDano({ fuente: src, por: o.ctrl, jugador: x.p, n: g.n });
       f.push(...conMensaje(ev, F('ok', `${ev.n} de daño a ${pname(x.p)} → ${S.life[x.p]} vidas`, '120.3a')), ...sinVidas([x.p]));

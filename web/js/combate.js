@@ -104,8 +104,10 @@ function cumplirParidad(id, par) {
   S.noBloquean = { par, k: claveTurno(), fuente: d.fuente };
   return push(`${d.fuente}: eliges ${par ? 'par' : 'impar'}`, 'ok', [F('ok', `Las criaturas con valor de maná ${par ? 'par (el 0 es par)' : 'impar'} no pueden bloquear este turno`, '509.1b')]);
 }
-/** ¿Un efecto le impide bloquear este turno? Devuelve el motivo o null. */
+registrarLinea('noBloquea', /^(.+?) can't block\.?$/i, { activa: true, si: (m, card) => nombraA(m[1], card.n) });   // Gravecrawler
+/** ¿Algo le impide bloquear? Devuelve el motivo o null. */
 function noPuedeBloquear(q) {
+  if (lineaViva(q, 'noBloquea')) return 'lo dice su texto';
   const nb = S.noBloquean;
   if (!nb || nb.k !== claveTurno()) return null;
   const v = (q.card && q.card.cmc) || 0;
@@ -130,6 +132,12 @@ function revisarMuertes(f) {
       if (!q.dano || !((t != null && q.dano >= t) || q.danoMortal)) return null;
       return { q, dano: true, regla: q.danoMortal ? '704.5h' : '704.5g', msg: `${q.name} muere: ${q.danoMortal ? 'recibió daño de una criatura con toque mortal' : `tiene ${q.dano} de daño y resistencia ${t}`}` };
     }).filter(Boolean);
+    for (const q of [...S.bf.you, ...S.bf.opp]) {   // al mismo tiempo que las muertes: la que cae se va con los contadores que tenía (CR 704.3)
+      const ct = contadoresDe(q), n = Math.min(ct['+1/+1'] || 0, ct['-1/-1'] || 0);
+      if (!n || caen.some(x => x.q === q)) continue;
+      cambiarContadores(q, '+1/+1', -n); cambiarContadores(q, '-1/-1', -n);
+      f.push(F('ok', `${q.name}: ${n === 1 ? 'un contador +1/+1 y uno -1/-1 se anulan' : `${n} contadores +1/+1 y ${n} -1/-1 se anulan`}`, '704.5q'));
+    }
     if (!caen.length) return;
     for (const x of caen) {
       if (!buscarPerm(x.q.id)) continue;

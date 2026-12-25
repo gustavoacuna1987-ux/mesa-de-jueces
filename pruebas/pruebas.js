@@ -2562,6 +2562,14 @@ const SUMA_VUELTA = {
   'deadeye-drake': ['3 de maná {U}'],                                               // 5 − 2
   'flicker-mago': ['2 de maná {U}', '1 hechizo lanzado'],                           // 5 − 3
   'displacer-brood': ['cada oponente pierde 4 vidas'],                              // Brood Monitor y tres Scion; los Scion pagan {2}{C}
+  'crawler-altar': ['1 vida menos para el oponente que elijas', '1 vida para ti', '1 hechizo lanzado'],   // {B} − {B}
+  'crawler-soultrader': ['1 vida menos para el oponente que elijas', '1 hechizo lanzado'],   // tus vidas: −1 + 1; el Treasure paga {B}
+  'mikaeus-triskelion': ['2 vidas menos para el oponente que elijas'],              // 4 contadores − 2 para matarse (1/1 + 1/1 de Mikaeus)
+  'mikaeus-finks': ['4 de maná {C}', '4 vidas para ti'],                            // dos muertes: 2 × {C}{C} y 2 × 2 vidas
+  'finks-vizier': ['2 vidas para ti'],
+  'redcap-melira': ['3 vidas menos para el oponente que elijas'],                   // 2 de fuerza + 1
+  'skeleton-altar': ['1 de maná {C}'],                                              // 2 + 1 − 2
+  'guide-lark': ['2 vidas menos para el oponente que elijas'],                      // dos sacrificios
 };
 for (const c of COMBOS) prueba(`Combo de la lista: ${c.nombre} da la vuelta y suma lo que debe`, () => {
   igual(faltaDeCombo(c), [], 'Playmat hace todas sus cartas');
@@ -2587,6 +2595,13 @@ prueba('Detector: sin una pieza no hay vuelta (Midnight Guard sin Presence of Go
   cierto(/no tiene esa habilidad/.test((() => { try { juega(j => j.activa('Midnight Guard', 'Create')); } catch (e) { return e.message; } })()));
   juega = mesaCombo([['Basking Broodscale', 'bf']], 'GG');
   igual(juega(j => { j.activa('Basking Broodscale', 'Adapt'); j.resuelve(); }), null); igual(juega(j => j.resuelve()), null); igual(S.stack.length, 0);
+});
+prueba('Detector: con inmortal o persistir, volver con un contador no es una vuelta', () => {
+  for (const [n, otra] of [['Young Wolf', null], ['Kitchen Finks', null], ['Kitchen Finks', 'Mikaeus, the Unhallowed']]) {
+    const juega = mesaCombo([[n, 'bf', null, 0, true], ["Ashnod's Altar", 'bf'], ...(otra ? [[otra, 'bf']] : [])]);
+    igual(juega(j => { j.activa("Ashnod's Altar", 'Sacrifice', null, n); while (S.stack.length) j.resuelve(); }), null, `${n}: la primera vez`);
+    if (otra) igual(juega(j => { j.activa("Ashnod's Altar", 'Sacrifice', null, n); while (S.stack.length) j.resuelve(); }), null, 'con las dos, vuelve pero con el otro contador');
+  }
 });
 prueba('Detector: un coste sin pagar deja la vuelta en duda', () => {
   const juega = mesaCombo([['Basalt Monolith', 'bf'], ['Forsaken Monument', 'bf']]);

@@ -598,7 +598,7 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
 | Un efecto nuevo | Una entrada en el lector de texto (etapa 2) y su acción en la pizarra (etapa 3) |
 | Un formato nuevo | Una entrada en `FORMATS` |
 
-## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43; etapa 2b hecha, mdj-44; etapa 2c hecha, mdj-45)
+## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43; etapa 2b hecha, mdj-44; etapa 2c hecha, mdj-45; etapa 2d hecha, mdj-46)
 
 El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para ver la interacción y los efectos.
 
@@ -681,7 +681,30 @@ El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para v
       - De paso: «protección contra negro y contra rojo» daba solo la primera; «Elves» no se reconocía como Elfo al pagar un coste.
       - Fuera: Dockside Extortionist (está prohibida en Commander), fases de combate extra, lanzar desde el exilio (Food Chain) y el
         maná en cualquier combinación de colores (Selvala).
-   d. cementerio (persistir, Gravecrawler + Phyrexian Altar + Blood Artist, Mikaeus + Triskelion);
+   d. cementerio (persistir, Gravecrawler + Phyrexian Altar + Blood Artist, Mikaeus + Triskelion) — [x] hecha el 25-12-2026 (mdj-46),
+      aprobada ese día («sí, sigue con los de cementerio»). Lo que se enseñó, por familias:
+      1. persistir e inmortal, impresos o dados por otra carta (CR 702.79a, 702.93a): se mira qué contadores tenía justo antes de
+         irse, vuelve bajo el control de su dueño y es un objeto nuevo. Una ficha no vuelve;
+      2. un +1/+1 y un -1/-1 en el mismo permanente se anulan (CR 122.3, 704.5q);
+      3. «… que controlas obtienen +1/+1 y tienen…» (68 cartas): hoy Playmat no aplica nada de esa frase;
+      4. lanzar desde el cementerio «mientras controles un…» (Gravecrawler, CR 601.3) y volver solo del cementerio al campo
+         (Reassembling Skeleton, CR 113.6m);
+      5. «cuando deja el campo» (CR 603.6c), también si se exilia o vuelve a la mano (Reveillark);
+      6. «no se pueden poner contadores» (Melira, Solemnity; CR 614.17);
+      7. «hace daño igual a su fuerza» (Murderous Redcap), con la fuerza que tenía si ya se fue (CR 608.2h);
+      8. «no puede bloquear» (103 cartas) e intimidar (CR 509.1b, 702.13b).
+      Combos (8, la lista queda en 40): Gravecrawler + Phyrexian Altar + Blood Artist; Gravecrawler + Warren Soultrader + Blood Artist; Mikaeus +
+      Triskelion; Mikaeus + Kitchen Finks + Ashnod's Altar; Kitchen Finks + Vizier of Remedies + Viscera Seer; Murderous Redcap +
+      Melira + Goblin Bombardment; Reassembling Skeleton + Ashnod's Altar + Pitiless Plunderer; Karmic Guide + Reveillark +
+      Goblin Bombardment.
+      Fuera de esta etapa: Worldgorger Dragon + Animate Dead y Nim Deathmantle (cada una pide una mecánica casi propia).
+      Resultados: 501 pruebas en verde; el mazo juega igual que en mdj-45 (0 diferencias en 7.372 jugadas); 357.128 jugadas con
+      35.479 cartas revisadas por tipo de cambio; cartas completas en el mapa: de 7.180 a 7.258. El mapa dejó de contar como hechas
+      frases que Playmat no aplicaba («attacking creatures you control…», «during your turn…», «as long as… creatures you control…»).
+      Corregido de paso: las mejoras del reverso de una carta de dos caras, las de un nivel que todavía no tiene (Joraga Treespeaker,
+      las Class) y las de una Spacecraft sin contadores ya no se aplican de entrada (campo `aparte` de `ficha.js`).
+      Detector: con persistir o inmortal, volver con otro contador no es una vuelta (`fotoDeCombo`, `x.vuelve`).
+      Queda pendiente: los **disparos** del reverso de una carta de dos caras se registran junto con los del frente (ya pasaba antes).
    e. biblioteca y ganar de una (Thassa's Oracle + Demonic Consultation, Underworld Breach + Brain Freeze, Painter + Grindstone).
 3. [ ] **Tus mazos**: qué combos de la lista ya tienes, a cuáles les falta una carta, y en qué momento un rival podría cortarlos.
 

@@ -423,7 +423,7 @@ const CLASES_COSTE = [
     aviso: c => `${quienPaga(c.p, 'Quitas', 'Quita')} ${deContadores(c)}` },
   { id: 'ponerContador',   // Devoted Druid. Se paga aunque otra carta haga que no se ponga ninguno (Vizier of Remedies)
     leer: (t, q) => { const m = t.match(/^put (a|an|one|two|three|\d+) ([+-]\d+\/[+-]\d+|\w+) counters? on (.+)$/i); return m && esElMismo(m[3], q) ? { n: cantidadEn(m[1]), tipo: contadorDe(m[2]) } : null; },
-    falta: () => null,
+    falta: c => { const x = impideContador(c.q, c.tipo); return x ? F('err', `${x.name} impide poner ese contador en ${c.q.name}: no puedes pagar el coste`, '118.3') : null; },   // lanzar.js
     pagar: c => { const ev = cambiarContadores(c.q, c.tipo, c.n); c.f.push(...conMensaje(ev, F('ok', ev.d ? `Pones ${deContadores({ ...c, n: ev.d })} en ${c.q.name}: es parte del coste (lleva ${ev.ahora})` : `El coste queda pagado sin poner contadores en ${c.q.name}`, '602.2b'))); disparar(ev); },
     aviso: c => `${quienPaga(c.p, 'Pones', 'Pone')} ${deContadores(c)}` },
   { id: 'mana',

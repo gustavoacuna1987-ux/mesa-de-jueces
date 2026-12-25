@@ -13,8 +13,11 @@ function splitClause(par) {
   const tapado = p.replace(RE_LISTA, s => s.replace(/,/g, '\u0001')), abrir = s => s.replace(/\u0001/g, ',').trim();
   const m = tapado.match(/^((?:whenever|when|at the beginning of)\b[^,]*(?:,[^,]*?)??),\s*(.+)$/i);
   if (!m) return null;
-  return { cond: abrir(m[1]), effect: abrir(m[2]), raw: p };
+  const cond = abrir(m[1]), effect = abrir(m[2]);
+  return { cond, effect: RE_OTRO_EN_LA_CONDICION.test(cond) ? effect.replace(/\bit deals damage equal to its power\b/i, 'that creature deals damage equal to its power') : effect, raw: p };
 }
+/** «Whenever a creature you control enters, it deals damage…»: «it» es la otra, no esta carta (Warstorm Surge). */
+const RE_OTRO_EN_LA_CONDICION = /^when(?:ever)? (?:(?:an?|another|each|one or more|equipped|enchanted) |.+? or another )/i;
 /** Habilidades disparadas de una carta: [{ cond, effect, raw }]. */
 definirCampo('disparos', (card, x) => x.parrafos.map((par, i) => {
   const cl = RE_EMPIEZA_DISPARO.test(par.replace(RE_PALABRA_HABILIDAD, '')) ? splitClause(par) : null, modos = cl && modosDeDisparo(cl.effect, x.parrafos.slice(i + 1));   // lanzar.js
@@ -40,7 +43,7 @@ function descriptorMatches(card, word) {
   if (w === 'permanent') return !/instant|sorcery/.test(tl);
   if (w === 'historic') return /legendary|artifact|saga/.test(tl);
   if (CARDTYPES.includes(w) || w === 'legendary' || w === 'basic' || w === 'snow' || w === 'token') return tl.includes(w);
-  return tl.includes(w);                       // subtipo: Eldrazi, Goblin, Dragon…
+  return singulares(w).some(x => tl.includes(x));   // subtipo: Eldrazi, Goblin, Dragon…
 }
 /** «with power 4 or greater», «with toughness 2 or less», «with mana value 3 or greater». */
 const RE_CON_VALOR = /\bwith (power|toughness|mana value) (\d+) or (greater|less)\b/;
@@ -64,7 +67,7 @@ function cumpleValor(q, m) {
 function spellMatchesFilter(card, filter) {
   if (!card) return { ok: true, sure: false };
   let f = filter.toLowerCase()
-    .replace(/\bfrom (your|anywhere)[^,]*/g, '')
+    .replace(/\bfrom (your|anywhere|exile|a graveyard|their)\b[^,]*/g, '')
     .replace(/\bthis (turn|way)\b/g, '')
     .replace(/\byour first\b/, '').replace(/\beach turn\b/, '')
     .trim();
@@ -135,6 +138,35 @@ function cumpleCuandoVida(cond, ev, src) {
   return { sure: true };
 }
 
+/* ---------- dejar el campo, a cualquier zona (CR 603.6c): Reveillark, Thragtusk, Vela the Night-Clad ---------- */
+const RE_CUANDO_SALE = /^when(?:ever)? (.+?)(?: enters or| dies or)? leaves the battlefield$/i;
+/** Quién tiene que salir: { propio, unida, otro (filtro), menosEsta }. null si no se entiende. */
+function quienSale(cond, nombre) {
+  const m = String(cond).trim().match(RE_CUANDO_SALE);
+  if (!m) return null;
+  const [, a, b] = m[1].match(/^(.+?) or (another .+)$/i) || [null, m[1], null], propio = nombraA(a, nombre);
+  if (propio && !b) return { propio };
+  if (!b && /^(?:enchanted|equipped) \w+$/i.test(a)) return { unida: true };
+  const s = (b || a).match(/^(an?|another) (.+)$/i), otro = s && leerFiltro(s[2]);
+  if (!s || (b && !propio) || otro.zona !== 'bf' || otro.mv || !filtroEntendido(otro)) return null;
+  return { propio, otro, menosEsta: /^another$/i.test(s[1]) };
+}
+function cumpleCuandoSale(cond, ev, src) {
+  const s = quienSale(cond, (src.card && src.card.n) || src.name), q = ev.perm;
+  if (!s) return null;
+  if (s.propio && q.id === src.id) return { sure: true };
+  if (s.unida) return src.adj === q.id ? { sure: true } : null;
+  if (!s.otro || (s.menosEsta && q.id === src.id) || (s.otro.quien === 'tu' && q.ctrl !== src.ctrl) || (s.otro.quien === 'rival' && q.ctrl === src.ctrl)) return null;
+  return s.otro.alternativas.some(ws => ws.every(w => descriptorEn(ev.era, q, w))) ? { sure: true } : null;   // como era justo antes (CR 603.10a)
+}
+/** «Whenever you cast a spell from your graveyard»: desde dónde se lanzó ('hand', 'gy', 'ex', 'cmd'; nada si no se sabe). */
+function desdeCalza(filtro, desde) {
+  const m = filtro.match(/\bfrom (anywhere other than your hand|(?:your|a|their) (?:hand|graveyard|library)|exile)\b/i);
+  if (!m || !desde) return true;
+  const z = m[1].toLowerCase();
+  return /other than/.test(z) ? desde !== 'hand' : /hand/.test(z) ? desde === 'hand' : /graveyard/.test(z) ? desde === 'gy' : /exile/.test(z) ? desde === 'ex' : false;
+}
+
 /* ---------- emparejar condición con evento ---------- */
 function condMatches(cond, ev, src) {
   const c = cond.toLowerCase();
@@ -145,7 +177,7 @@ function condMatches(cond, ev, src) {
   if (ev.type === 'cast') {
     const m = c.match(/when(?:ever)?\s+(you|an opponent|another player|a player|each player|one or more opponents)\s+casts?\s+(.+)$/);
     if (!m) return null;
-    if (!whoMatches(m[1], ev.ctrl, src.ctrl)) return null;
+    if (!whoMatches(m[1], ev.ctrl, src.ctrl) || !desdeCalza(m[2], ev.desde)) return null;
     const r = spellMatchesFilter(ev.card, m[2]);
     return r.ok ? { sure: r.sure } : null;
   }
@@ -193,6 +225,7 @@ function condMatches(cond, ev, src) {
     return { sure: true };
   }
   if (ev.type === 'vida') return cumpleCuandoVida(cond, ev, src);
+  if (ev.type === 'sale') return cumpleCuandoSale(cond, ev, src);
   if (ev.type === 'counters') {   // «Whenever one or more +1/+1 counters are put on this creature» (CR 122.6)
     const m = c.match(/counters? (?:are|is) put on (.+)$/);
     if (!m || !isSelf(m[1]) || ev.perm.id !== src.id) return null;
@@ -263,7 +296,7 @@ function extraTriggers(trig, srcPerm) {
 function collectTriggers(ev) {
   const found = [];
   const seats = ['you', 'opp'];
-  for (const p of seats) for (const src of [...S.bf[p], ...(ev.type === 'dies' && ev.perm && ev.perm.ctrl === p && !S.bf[p].includes(ev.perm) ? [ev.perm] : [])]) {   // «cuando muere» mira hacia atrás (CR 603.10a)
+  for (const p of seats) for (const src of [...S.bf[p], ...((ev.type === 'dies' || ev.type === 'sale') && ev.perm && ev.perm.ctrl === p && !S.bf[p].includes(ev.perm) ? [ev.perm] : [])]) {   // «cuando muere» mira hacia atrás (CR 603.10a)
     if (!src.card || caracteristicas(src).anula) continue;   // perdió sus habilidades (Imprisoned in the Moon…)
     const dadas = (src === ev.perm && ev.era ? ev.era : caracteristicas(src)).concedidas;   // «Enchanted creature has "Whenever…"»: el disparo es de la criatura
     for (const cl of [...triggerClauses(src.card), ...dadas.flatMap(t => triggerClauses(cartaDeTexto(t)))]) {
@@ -307,7 +340,7 @@ function fireTriggers(ev, causeId) {
     const obj = {
       id: uid++, kind: 'trigger', name: `${t.src.name} — ${t.cond}`, card: t.src.card, ctrl: t.ctrl,
       targets: '', effect: t.effect, optional: t.optional, cost: t.cost, pay: true,
-      copy: t.copy, copyAbil: t.copyAbil, causeId, srcPerm: t.src.id, auto: true, ...(t.modosDe ? { modosDe: t.modosDe } : {}),
+      copy: t.copy, copyAbil: t.copyAbil, causeId, srcPerm: t.src.id, auto: true, ...(t.src === ev.perm && ev.era ? { fuerzaAlIrse: ev.era.p } : {}), ...(t.modosDe ? { modosDe: t.modosDe } : {}),
     };
     S.stack.push(obj);
     const f = [

@@ -182,6 +182,9 @@ registrarDisparo({ tipo: 'entra', hacer: (ev, causa) => { fireTriggers({ type: '
 registrarDisparo({ tipo: 'entra', hacer: ev => { for (const tipo of new Set(ev.puestos)) fireTriggers({ type: 'counters', perm: ev.q, ctrl: ev.q.ctrl, tipo }, null); } });   // CR 122.6
 registrarDisparo({ tipo: 'contadores', hacer: ev => { if (!ev.alEntrar && ev.ahora > ev.previo) fireTriggers({ type: 'counters', perm: ev.q, ctrl: ev.q.ctrl, tipo: ev.contador }, null); } });
 registrarDisparo({ tipo: 'zona', hacer: ev => { if (ev.perm && ev.a === 'gy') fireTriggers({ type: 'dies', perm: ev.perm, ctrl: ev.perm.ctrl, era: ev.era }, null); } });
+registrarDisparo({ tipo: 'zona', hacer: ev => { if (ev.perm) fireTriggers({ type: 'sale', perm: ev.perm, ctrl: ev.perm.ctrl, era: ev.era }, null); } });   // a cualquier zona (CR 603.6c)
+/** Lo que su fuente dejó en la pila recuerda la fuerza que tenía al irse (CR 608.2h). */
+registrarConsecuencia({ tipo: 'zona', hacer: ev => { if (ev.perm && ev.era) for (const o of S.stack) if (o.srcPerm === ev.perm.id) o.fuerzaAlIrse = ev.era.p; } });
 
 /* ---------- ajustes a mano y cambios de lado: no son sucesos del juego, así que nada los reemplaza ni se dispara ---------- */
 const corregirVida = (p, n) => { S.life[p] = n; };

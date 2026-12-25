@@ -43,6 +43,9 @@ const JUGAR = {
     if (!S.hand.you.includes(n)) throw new Error(`${n} no está en tu mano`);
     return this.bien(lanzarDesdeMano('you', n));
   },
+  /** Desde tu cementerio: lanzar la carta (Gravecrawler) o activar su habilidad (Reassembling Skeleton). */
+  lanzaDelCementerio(n) { return this.bien(lanzarDelCementerio('you', n)); },
+  activaDelCementerio(n) { return this.bien(activarDesdeCementerio('you', n)); },
   resuelve(veces = 1) {
     while (veces-- > 0) { if (!S.stack.length) throw new Error('la pila está vacía'); this.bien(actNoResponse()); }
   },
@@ -346,6 +349,73 @@ const COMBOS = [
       { t: 'Sacrifica los tres Eldrazi Scion: {C}{C}{C}.', h: j => j.sacrifica('Eldrazi Scion', 3) },
       { t: 'Paga {2}{C} y parpadea otra vez a Brood Monitor.', h: j => { j.activa('Eldrazi Displacer', 'Exile another'); j.apunta('Brood Monitor'); j.resuelve(); } },
       { t: 'Se resuelve todo: tres Scion nuevos y 4 de daño a cada oponente.', h: j => j.resuelve(5) }] },
+  { id: 'crawler-altar', nombre: 'Gravecrawler + Phyrexian Altar + Blood Artist', familia: 'Cementerio', gana: 'Les quitas todas las vidas a los oponentes, una por una',
+    cartas: [['Gravecrawler', 'bf', null, 0, true], ['Phyrexian Altar', 'bf'], ['Blood Artist', 'bf'], ['Carrion Feeder', 'bf']], mana: '',
+    idea: 'Gravecrawler se puede lanzar desde el cementerio por {B} mientras controles otro Zombi. Phyrexian Altar lo sacrifica por ese mismo {B}, y cada muerte dispara a Blood Artist.',
+    ojo: 'Hace falta otro Zombi en el campo: aquí es Carrion Feeder, pero sirve cualquiera. Es un hechizo de criatura, así que solo funciona en tu fase principal, y si te exilian a Gravecrawler del cementerio se corta.',
+    vuelta: [
+      { t: 'Sacrifica Gravecrawler con Phyrexian Altar: {B}. Se dispara Blood Artist.', h: j => j.activa('Phyrexian Altar', 'Sacrifice a creature', 'B', 'Gravecrawler') },
+      { t: 'Blood Artist apunta a un oponente y se resuelve: pierde 1 vida y tú ganas 1.', h: j => { j.apunta('rival'); j.resuelve(); } },
+      { t: 'Lanza Gravecrawler desde el cementerio con ese {B} y resuelve: vuelve al campo.', h: j => { j.lanzaDelCementerio('Gravecrawler'); j.resuelve(); } }] },
+  { id: 'crawler-soultrader', nombre: 'Gravecrawler + Warren Soultrader + Blood Artist', familia: 'Cementerio', gana: 'Les quitas todas las vidas a los oponentes, una por una',
+    cartas: [['Gravecrawler', 'bf', null, 0, true], ['Warren Soultrader', 'bf'], ['Blood Artist', 'bf']], mana: '',
+    idea: 'Warren Soultrader paga 1 vida y sacrifica a Gravecrawler para crear un Treasure. Blood Artist te devuelve la vida, y el Treasure paga el {B} para lanzar otra vez a Gravecrawler.',
+    ojo: 'Warren Soultrader ya es Zombi, así que no hace falta otro. No puede sacrificarse a sí mismo. Resuelve a Blood Artist antes de seguir: es lo que te devuelve la vida que pagaste.',
+    vuelta: [
+      { t: 'Paga 1 vida y sacrifica a Gravecrawler con Warren Soultrader. Se dispara Blood Artist.', h: j => j.activa('Warren Soultrader', 'Treasure', null, 'Gravecrawler') },
+      { t: 'Blood Artist apunta a un oponente: pierde 1 vida y tú recuperas la tuya. Después entra el Treasure.', h: j => { j.apunta('rival'); j.resuelve(2); } },
+      { t: 'Sacrifica el Treasure por {B} y lanza a Gravecrawler desde el cementerio.', h: j => { j.gira('Treasure', 1, 'B'); j.lanzaDelCementerio('Gravecrawler'); j.resuelve(); } }] },
+  { id: 'mikaeus-triskelion', nombre: 'Mikaeus, the Unhallowed + Triskelion', familia: 'Cementerio', gana: 'Daño a cualquier objetivo, sin límite',
+    cartas: [['Mikaeus, the Unhallowed', 'bf'], ['Triskelion', 'bf']], mana: '', noUsa: { 'Mikaeus, the Unhallowed': 'Whenever a Human' },
+    idea: 'Mikaeus les da inmortal a tus criaturas que no son Humano. Triskelion usa todos sus contadores: con unos hace daño y con los otros se mata. Como murió sin contadores, vuelve con cuatro.',
+    ojo: 'Al morir no puede tener ningún contador +1/+1, así que hay que gastarlos todos. Mikaeus le da +1/+1: sin contadores es 2/2 y tiene que hacerse exactamente 2 de daño. Playmat no aplica la parte de Mikaeus sobre los Humanos que te hacen daño: aquí no se usa.',
+    inicio: [
+      { t: 'La primera vez tiene tres contadores. Quita uno y apunta a un oponente: 1 de daño.', h: j => { j.activa('Triskelion', 'any target'); j.apunta('rival'); j.resuelve(); } },
+      { t: 'Quita los otros dos apuntando a Triskelion: queda 2/2 con 2 de daño, muere y se dispara inmortal. Vuelve con sus tres contadores y uno más.', h: j => { for (let i = 0; i < 2; i++) { j.activa('Triskelion', 'any target'); j.apunta('Triskelion'); j.resuelve(); } j.resuelve(); } }],
+    vuelta: [
+      { t: 'Quita dos contadores apuntando a un oponente: 2 de daño.', h: j => { for (let i = 0; i < 2; i++) { j.activa('Triskelion', 'any target'); j.apunta('rival'); j.resuelve(); } } },
+      { t: 'Quita los otros dos apuntando a Triskelion: queda 2/2 con 2 de daño y muere.', h: j => { for (let i = 0; i < 2; i++) { j.activa('Triskelion', 'any target'); j.apunta('Triskelion'); j.resuelve(); } } },
+      { t: 'Se resuelve inmortal: vuelve otra vez con cuatro contadores.', h: j => j.resuelve() }] },
+  { id: 'mikaeus-finks', nombre: "Mikaeus, the Unhallowed + Kitchen Finks + Ashnod's Altar", familia: 'Cementerio', gana: 'Maná incoloro y vidas sin límite',
+    cartas: [['Mikaeus, the Unhallowed', 'bf'], ['Kitchen Finks', 'bf'], ["Ashnod's Altar", 'bf']], mana: '', noUsa: { 'Mikaeus, the Unhallowed': 'Whenever a Human' },
+    idea: 'Kitchen Finks tiene persistir y Mikaeus le da inmortal. Cuando muere con un +1/+1 la devuelve persistir, y cuando muere con un -1/-1 la devuelve inmortal: siempre hay una que funciona.',
+    ojo: 'La primera vez no tiene contadores y se disparan las dos: vuelve con la que se resuelva primero, y la otra no hace nada. Sirve cualquier criatura con persistir que no sea Humano. Playmat no aplica la parte de Mikaeus sobre los Humanos que te hacen daño: aquí no se usa.',
+    inicio: [{ t: "Sacrifica Kitchen Finks con Ashnod's Altar: {C}{C}. Se disparan persistir e inmortal; resuelve inmortal primero y vuelve con un +1/+1.", h: j => { j.activa("Ashnod's Altar", 'Sacrifice', null, 'Kitchen Finks'); j.resuelve(3); } }],
+    vuelta: [
+      { t: 'Sacrifícala: {C}{C}. Tenía un +1/+1, así que solo se dispara persistir. Vuelve con un -1/-1 y ganas 2 vidas.', h: j => { j.activa("Ashnod's Altar", 'Sacrifice', null, 'Kitchen Finks'); j.resuelve(2); } },
+      { t: 'Sacrifícala otra vez: {C}{C}. Tenía un -1/-1, así que solo se dispara inmortal. Vuelve con un +1/+1 y ganas 2 vidas.', h: j => { j.activa("Ashnod's Altar", 'Sacrifice', null, 'Kitchen Finks'); j.resuelve(2); } }] },
+  { id: 'finks-vizier', nombre: 'Kitchen Finks + Vizier of Remedies + Viscera Seer', familia: 'Cementerio', gana: 'Vidas sin límite, y ordenas tu biblioteca',
+    cartas: [['Kitchen Finks', 'bf', null, 0, true], ['Vizier of Remedies', 'bf'], ['Viscera Seer', 'bf']], mana: '',
+    idea: 'Persistir devuelve a Kitchen Finks con un contador -1/-1, pero Vizier of Remedies hace que se ponga uno menos: ninguno. Como nunca tiene contadores, siempre vuelve, y cada vez ganas 2 vidas.',
+    ojo: 'Viscera Seer sacrifica gratis y además adivina 1: con suficientes vueltas dejas arriba la carta que quieras. En esta mesa no hay biblioteca, así que esa parte no se ve. Melira, Sylvok Outcast cumple el papel de Vizier.',
+    vuelta: [
+      { t: 'Sacrifica a Kitchen Finks con Viscera Seer: se dispara persistir.', h: j => j.activa('Viscera Seer', 'Scry', null, 'Kitchen Finks') },
+      { t: 'Se resuelve persistir: vuelve sin ningún contador, gracias a Vizier of Remedies.', h: j => j.resuelve() },
+      { t: 'Se resuelve lo demás: ganas 2 vidas y adivinas 1.', h: j => j.resuelve(2) }] },
+  { id: 'redcap-melira', nombre: 'Murderous Redcap + Melira + Goblin Bombardment', familia: 'Cementerio', gana: 'Daño a cualquier objetivo, sin límite',
+    cartas: [['Murderous Redcap', 'bf', null, 0, true], ['Melira, Sylvok Outcast', 'bf'], ['Goblin Bombardment', 'bf']], mana: '', noUsa: { 'Melira, Sylvok Outcast': ['poison counters', 'lose infect'] },
+    idea: 'Melira no deja que tus criaturas reciban contadores -1/-1, así que persistir devuelve a Murderous Redcap las veces que quieras. Cada vez que entra hace daño igual a su fuerza, y Goblin Bombardment suma 1 más.',
+    ojo: 'Son 3 de daño por vuelta, y cada disparo elige su objetivo. Sirve cualquier carta que sacrifique criaturas gratis. Playmat no aplica lo que Melira dice sobre veneno e infectar: aquí no se usa.',
+    vuelta: [
+      { t: 'Sacrifica a Murderous Redcap con Goblin Bombardment y apunta a un oponente. Se dispara persistir.', h: j => { j.activa('Goblin Bombardment', 'Sacrifice', null, 'Murderous Redcap'); j.apunta('rival'); } },
+      { t: 'Se resuelve persistir: Redcap vuelve sin contadores y su disparo apunta a un oponente.', h: j => { j.resuelve(); j.apunta('rival'); } },
+      { t: 'Se resuelven los dos: 2 de daño de Redcap y 1 de Goblin Bombardment.', h: j => j.resuelve(2) }] },
+  { id: 'skeleton-altar', nombre: "Reassembling Skeleton + Ashnod's Altar + Pitiless Plunderer", familia: 'Cementerio', gana: 'Maná incoloro y criaturas que mueren, sin límite',
+    cartas: [['Reassembling Skeleton', 'gy'], ["Ashnod's Altar", 'bf'], ['Pitiless Plunderer', 'bf']], mana: 'CB',
+    idea: "Reassembling Skeleton vuelve del cementerio por {1}{B}. Sacrificarlo con Ashnod's Altar da {C}{C} y Pitiless Plunderer deja un Treasure para el {B}: gastas 2 y recibes 3.",
+    ojo: 'Vuelve girado, pero no importa: para sacrificarlo no hace falta girarlo. Se puede hacer en cualquier momento en que tengas prioridad. Con Blood Artist en el campo, cada vuelta también le quita 1 vida a un oponente.',
+    vuelta: [
+      { t: 'Paga {1}{B} y devuelve a Reassembling Skeleton del cementerio al campo.', h: j => { j.activaDelCementerio('Reassembling Skeleton'); j.resuelve(); } },
+      { t: "Sacrifica a Reassembling Skeleton con Ashnod's Altar: {C}{C}. Se dispara Pitiless Plunderer.", h: j => j.activa("Ashnod's Altar", 'Sacrifice', null, 'Reassembling Skeleton') },
+      { t: 'Se resuelve: entra un Treasure. Sacrifícalo por {B}: tienes otra vez {1}{B}, y {C} de ganancia.', h: j => { j.resuelve(); j.gira('Treasure', 1, 'B'); } }] },
+  { id: 'guide-lark', nombre: 'Karmic Guide + Reveillark + Goblin Bombardment', familia: 'Cementerio', gana: 'Daño a cualquier objetivo, sin límite',
+    cartas: [['Karmic Guide', 'bf', null, 0, true], ['Reveillark', 'bf', null, 0, true], ['Goblin Bombardment', 'bf']], mana: '', noUsa: { 'Karmic Guide': 'Echo' },
+    idea: 'Cuando Reveillark deja el campo devuelve a Karmic Guide, que tiene fuerza 2. Cuando Karmic Guide entra, devuelve a Reveillark. Cada una trae de vuelta a la otra.',
+    ojo: 'El orden importa: Karmic Guide tiene que estar en el cementerio antes de sacrificar a Reveillark, porque el objetivo se elige al dispararse. Reveillark puede traer a otra criatura más de fuerza 2 o menos. Playmat no cobra el eco de Karmic Guide: se paga en tu próximo mantenimiento.',
+    vuelta: [
+      { t: 'Sacrifica a Karmic Guide con Goblin Bombardment: 1 de daño a un oponente.', h: j => { j.activa('Goblin Bombardment', 'Sacrifice', null, 'Karmic Guide'); j.apunta('rival'); j.resuelve(); } },
+      { t: 'Sacrifica a Reveillark: su disparo apunta a Karmic Guide, y Goblin Bombardment a un oponente.', h: j => { j.activa('Goblin Bombardment', 'Sacrifice', null, 'Reveillark'); j.apunta('Karmic Guide'); j.apunta('rival'); } },
+      { t: 'Karmic Guide vuelve y apunta a Reveillark, que también vuelve. Después, 1 de daño más.', h: j => { j.resuelve(); j.apunta('Reveillark'); j.resuelve(2); } }] },
 ];
 /** Los disparos simultáneos se ordenan como quieras (CR 603.3b): Ulalek arriba. */
 function ulalekArriba() { const u = o => (/^Ulalek/.test(o.name) ? 1 : 0); S.stack.sort((a, b) => u(a) - u(b)); }
@@ -428,8 +498,9 @@ function fotoDeCombo() {
   const mios = new Set(S.bf.you.map(q => q.id)), soloClaves = x => !x.dp && !x.dt && x.claves, crece = x => !x.claves && (x.dp || 0) >= 0 && (x.dt || 0) >= 0;   // crece: +N/+N hasta el fin del turno (Umbral Mantle)
   // «gana prisa hasta el fin del turno»: cuenta una vez, y nada si ya la tenía impresa (CR 702.10c)
   const deTurno = q => [...new Set((S.hastaFin || []).filter(x => x.id === q.id && soloClaves(x)).flatMap(x => x.claves.map(c => c.join(' '))))].filter(k => !fichaDe(q.card).claves.some(c => `${c.nombre} ${c.valor}` === k)).sort();
-  const estado = q => { const { id, card, name, cont, token, ctrl, adj, tuvoMas, par, ...x } = q, claves = deTurno(q);
+  const estado = q => { const { id, card, name, cont, token, ctrl, adj, tuvoMas, par, volvio, ...x } = q, claves = deTurno(q);
     if (claves.length) x.deTurno = claves;
+    if (!q.token && VUELVEN.some(v => tieneClave(q, v.clave))) x.vuelve = VUELVEN.map(v => { const n = contadoresDe(q)[v.contador] || 0; return n && !volvio ? '+' : n; });   // con persistir o inmortal, un contador de más no siempre es mejor: la que ya murió y volvió tiene que quedar con los mismos (cementerio.js)
     if (parejaDe(q)) x.pareja = nombreBase(parejaDe(q).name);
     if (S.loyalty[q.id] === S.turn) x.lealtadUsada = true;   // cada planeswalker, no su número: el que volvió es otro (CR 400.7)
     if (!tipoVivo(q, 'creature') || tieneClave(q, 'haste')) delete x.sick;   // el mareo solo les importa a las criaturas sin prisa (CR 302.6, 702.10)
@@ -452,6 +523,11 @@ function fotoDeCombo() {
 }
 /** Avisos que no ponen en duda la vuelta: decisiones que se toman al resolver, vidas en 0, prioridad, multikicker sin pagar. */
 const AVISO_NORMAL = /^(?:603\.3|704\.5a|117\.|903\.10a|702\.33d|707\.12$)/;
+/** Un aviso al entrar que solo nombra lo que el combo no usa («Echo…») tampoco. */
+function avisoDeLoQueNoUsa(msg) {
+  const c = comboPorId(S.combo.id), no = Object.values((c && c.noUsa) || {}).flat(), partes = /^Playmat no aplica solo: /.test(msg) ? msg.match(/«[^»]*»/g) || [] : [];
+  return partes.length > 0 && partes.every(p => no.some(t => p.includes(t)));
+}
 /** De la foto a a la b: { gana, gasta } si b tiene todo lo de a; null si no se puede repetir. */
 function compararFotos(a, b) {
   if (a.fijo !== b.fijo) return null;
@@ -477,7 +553,7 @@ function mirarCombo() {
   const cartas = f => [...f.hay].filter(([c]) => /^(?:campo|mano|gy|ex)\|/.test(c)).reduce((n, x) => n + x[1], 0) + S.stack.length;
   const cambio = !ultima || ultima.fijo !== foto.fijo || JSON.stringify([...ultima.hay]) !== JSON.stringify([...foto.hay]) || ultima.pila.join() !== foto.pila.join();
   foto.lote = COMBO.lote; foto.elige = nuevas.some(e => e.eligeJugador);
-  foto.dudas = [...new Set(nuevas.flatMap(e => e.findings).filter(f => f.lvl === 'warn' && !AVISO_NORMAL.test(f.rule || '')).map(f => f.msg))];
+  foto.dudas = [...new Set(nuevas.flatMap(e => e.findings).filter(f => f.lvl === 'warn' && !AVISO_NORMAL.test(f.rule || '') && !avisoDeLoQueNoUsa(f.msg)).map(f => f.msg))];
   if (cambio && ultima && S.log.length === COMBO.vistos) {   // cambió sin que el motor hiciera nada: ajuste a mano
     if (cartas(foto) !== cartas(ultima)) F.length = 0;   // agregaste o sacaste cartas: se empieza a mirar de nuevo
     else foto.dudas.push('Cambiaste algo a mano entre medio');

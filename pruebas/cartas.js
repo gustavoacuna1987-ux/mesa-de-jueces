@@ -886,3 +886,89 @@ carta(['Greenbelt Guardian', 'Shang-Chi, Martial Mentor'], 'Exhaust y Power-up s
 carta('Hellraiser Goblin', 'da prisa; que deban atacar no lo obliga Playmat, y el mapa lo dice', ([n]) => {
   mesaCarta(); hay(n); cierto(tieneClave(hay('Grizzly Bears'), 'haste')); igual(coberturaCarta(cardByName(n)).map(h => h.estado), ['parcial']);
 });
+
+/* =========================================================================
+   CEMENTERIO: persistir, inmortal, volver y dejar el campo (laboratorio de combos, etapa 2d)
+   ========================================================================= */
+/** Muere de verdad (como si lo sacrificaras) y se resuelve todo. */
+const muere = q => { moverPermanente(q.id, 'gy'); resuelve(); };
+carta(['Kitchen Finks', 'Vizier of Remedies'], 'persistir: vuelve una vez con un -1/-1; con Vizier vuelve sin nada, siempre', ([k, v]) => {
+  mesaCarta(); const q = hay(k); q.tapped = true; muere(q); const r = elQue(k); igual([pt(r), r.tapped, conMareo(r), S.life.you, S.gy.you], ['2/1', false, true, 42, []]); cierto(r.id !== q.id, 'es un objeto nuevo');
+  muere(r); igual([cuantos(/Finks/), S.gy.you, S.life.you], [0, [k], 42], 'con un -1/-1 ya no vuelve');
+  mesaCarta(); hay(v); let x = hay(k); for (let i = 0; i < 3; i++) { muere(x); x = elQue(k); igual([pt(x), S.life.you], ['3/2', 42 + 2 * i]); }
+});
+carta(['Young Wolf', "Geralf's Messenger"], 'inmortal: vuelve una vez con un +1/+1; entra girado si así entra', ([y, g]) => {
+  mesaCarta(); muere(hay(y)); igual(pt(elQue(y)), '2/2'); muere(elQue(y)); igual(S.gy.you, [y]);
+  moverPermanente(hay(g).id, 'gy'); resuelveUno(); const q = elQue(g); igual([pt(q), q.tapped], ['4/3', true]); apunta(g, 'Oponente 1'); resuelve(); igual(S.life.opp, 38);
+});
+carta(['Kitchen Finks', 'Young Wolf'], 'no vuelve si la sacan del cementerio antes, ni si es una ficha; si era de otro, vuelve con su dueño', ([k, y]) => {
+  mesaCarta(); moverPermanente(hay(k).id, 'gy'); cierto(S.stack.length === 1); moverDeZona('you', 'gy', 0, 'ex'); resuelve(); igual([S.ex.you, S.bf.you.length], [[k], 0]);
+  mesaCarta(); const f = entrar('you', y, { token: true }).q; muere(f); igual([S.bf.you.length, S.gy.you], [0, []]);
+  mesaCarta(); const p = hay(y, 'opp'); ganarControl(p, 'you', {}); p.dueno = 'opp'; muere(p); igual([enCampo(y).length, enCampo(y, 'opp').length], [0, 1]);
+  mesaCarta(); moverPermanente(hay(k).id, 'ex'); igual(S.stack.length, 0, 'exiliada no es morir'); 
+});
+carta(['Mikaeus, the Unhallowed', 'Grizzly Bears', 'Pitiless Plunderer', 'Kitchen Finks'], '+1/+1 e inmortal a las que no son Humano; con persistir se alternan los contadores', ([m, b, p, k]) => {
+  mesaCarta(); const M = hay(m), o = hay(b), h = hay(p), r = hay(b, 'opp'); igual([pt(M), pt(o), pt(h), pt(r)], ['5/5', '3/3', '1/4', '2/2']); igual([M, o, h, r].map(q => tieneClave(q, 'undying')), [false, true, false, false]);
+  muere(o); igual(pt(elQue(b)), '4/4'); cierto(coberturaCarta(cardByName(m)).filter(x => x.estado !== 'si').length === 1, 'solo falta lo del Humano que hace daño');
+  mesaCarta(); hay(m); const f = hay(k); cambiarContadores(f, '-1/-1', 1); muere(f); igual(contadoresDe(elQue(k))['+1/+1'], 1); muere(elQue(k)); igual([contadoresDe(elQue(k))['-1/-1'], S.life.you], [1, 44]);
+});
+carta(['Mikaeus, the Unhallowed', 'Triskelion'], 'vuelve con sus tres contadores y uno más', ([m, t]) => {
+  mesaCarta(); hay(m); const q = hay(t); igual([pt(q), contadoresDe(q)['+1/+1']], ['5/5', 3]);
+  for (const a of ['Oponente 1', q, q]) { activaBien(q, 'Remove'); const o = S.stack[S.stack.length - 1], s = objetivosPedidos(o)[0]; elegirObjetivos(o.id, [[candidatosObjetivo(o, s).find(c => (a.id ? c.id === a.id : c.p === 'opp'))]]); resuelve(); }
+  const r = elQue(t); igual([S.life.opp, r.id !== q.id, pt(r), contadoresDe(r)['+1/+1']], [39, true, '6/6', 4]);
+});
+carta(['Grizzly Bears', 'Young Wolf'], 'un +1/+1 y un -1/-1 se anulan; si muere en ese momento, se va con los que tenía', ([b, y]) => {
+  mesaCarta(); const q = hay(b); cambiarContadores(q, '+1/+1', 3); cambiarContadores(q, '-1/-1', 1); revisarMuertes([]); igual([contadoresDe(q)['+1/+1'], contadoresDe(q)['-1/-1'] || 0, pt(q)], [2, 0, '4/4']);
+  const w = hay(y); cambiarContadores(w, '+1/+1', 1); cambiarContadores(w, '-1/-1', 2); revisarMuertes([]); resuelve(); igual([cuantos(/Wolf/), S.gy.you], [0, [y]], 'tenía un +1/+1 al morir (CR 704.3)');
+});
+carta(['Melira, Sylvok Outcast', 'Kitchen Finks', "Melira's Keepers", 'Solemnity', 'Devoted Druid', 'Triskelion'], 'los contadores que no se pueden poner', ([m, k, mk, s, d, t]) => {
+  mesaCarta(); hay(m); const q = hay(k), r = hay('Grizzly Bears', 'opp'), x = hay(d); muere(q); igual(pt(elQue(k)), '3/2'); ponerContadores(r, '-1/-1', 1, []); igual(pt(r), '1/1', 'solo las tuyas'); ponerContadores(elQue(k), '+1/+1', 1, []); igual(pt(elQue(k)), '4/3', 'los +1/+1 sí');
+  x.tapped = true; igual(activa(x, 'Untap').lvl, 'err', 'no puede pagar el coste (CR 118.3)');
+  mesaCarta(); const w = hay(mk); ponerContadores(w, '+1/+1', 1, []); igual(pt(w), '4/4'); hay(s); const e = entrar('opp', t); cierto(e); igual(pt(e.q), '1/1'); muere(hay(k)); igual(pt(elQue(k)), '3/2');
+});
+carta(['Gravecrawler', 'Carrion Feeder', 'Blood Artist'], 'se lanza desde el cementerio solo con un Zombi; no puede bloquear', ([g, c, b]) => {
+  mesaCarta('BB', { gy: [g] }); hay(b); cierto(lanzarDelCementerio('you', g).lvl === 'err', 'sin Zombi no'); igual([S.gy.you, S.pool.you], [[g], 'BB']); const z = hay(c);
+  cierto(lanzarDelCementerio('you', g).lvl !== 'err'); igual([S.gy.you, S.pool.you, S.stack.length], [[], 'B', 1]); moverPermanente(z.id, 'gy'); apunta(b, 'Oponente 1'); resuelve(); igual([enCampo(g).length, S.life.opp], [1, 39], 'el Zombi solo hace falta al empezar');
+  cierto(noPuedeBloquear(elQue(g))); cierto(!noPuedeBloquear(elQue(b)));
+  mesaCarta('BB', { gy: [g] }); hay(c, 'opp'); cierto(lanzarDelCementerio('you', g).lvl === 'err', 'el Zombi tiene que ser tuyo'); hay(c); S.step = PASO_DE('attack'); cierto(lanzarDelCementerio('you', g).lvl === 'err', 'es criatura: solo en tu fase principal');
+  mesaCarta('B', { gy: ['Grizzly Bears'] }); hay(c); cierto(lanzarDelCementerio('you', 'Grizzly Bears').lvl === 'err');
+});
+carta(['Reassembling Skeleton', 'Retrofitted Transmogrant'], 'vuelven solos del cementerio al campo, girados; con sus contadores', ([r, t]) => {
+  mesaCarta('CBCCCB', { gy: [r, t] }); cierto(activarDesdeCementerio('you', r).lvl !== 'err'); resuelve(); igual([elQue(r).tapped, S.gy.you, S.pool.you.length], [true, [t], 4]); cierto(activarDesdeCementerio('you', t).lvl !== 'err'); resuelve(); const q = elQue(t); igual([pt(q), q.tapped, S.pool.you], ['3/3', true, '']);
+});
+carta(['Reveillark', 'Karmic Guide', 'Grizzly Bears', 'Serra Angel', 'Tarmogoyf'], 'al dejar el campo devuelve hasta dos de fuerza 2 o menos', ([r, k, b, s]) => {
+  mesaCarta('', { gy: [k, b, s] }); moverPermanente(hay(r).id, 'gy'); igual(puedeApuntar(r), [b, k], 'ni Serra Angel ni Reveillark, que tienen 4'); apunta(r, [k, b]); resuelveUno(); apunta(k, r); resuelve(); igual([enCampo(r).length, enCampo(k).length, enCampo(b).length, S.gy.you], [1, 1, 1, [s]]);
+  S.gy.you = [b]; moverPermanente(elQue(r).id, 'ex'); cierto(S.stack.length === 1, 'también si se exilia'); 
+});
+carta(['Thragtusk', 'Thalakos Seer', 'Brandywine Farmer', 'Vela the Night-Clad', 'Lightning Greaves'], '«cuando deja el campo»: a cualquier zona, una vez', ([t, s, f, v]) => {
+  mesaCarta(); moverPermanente(hay(t).id, 'hand'); resuelve(); igual([cuantos(/Beast/), S.hand.you], [1, [t]]); muere(hay(s)); igual(S.hand.you.length, 2); 
+  mesaCarta(); const q = entrar('you', f); disparar(q); resuelve(); igual(cuantos(/Food/), 1); muere(q.q); igual(cuantos(/Food/), 2);
+  mesaCarta(); const V = hay(v), b = hay('Grizzly Bears'), o = hay('Grizzly Bears', 'opp'), l = hay('Lightning Greaves'); moverPermanente(l.id, 'gy'); moverPermanente(o.id, 'gy'); igual(S.stack.length, 0, 'ni artefactos ni las del rival'); moverPermanente(b.id, 'ex'); resuelve(); igual(S.life.opp, 39); muere(V); igual(S.life.opp, 38, 'ella misma también');
+});
+carta(['Murderous Redcap', 'Spikeshot Goblin', 'Skarrgan Skybreaker', 'Juri, Master of the Revue'], 'daño igual a su fuerza, también si ya no está', ([r, s, k, j]) => {
+  const alRival = () => { const o = [...S.stack].reverse().find(faltanObjetivos), sp = objetivosPedidos(o)[0]; elegirObjetivos(o.id, [[candidatosObjetivo(o, sp).find(c => c.p === 'opp')]]); };
+  mesaCarta(); const e = entrar('you', r); disparar(e); alRival(); resuelve(); igual(S.life.opp, 38); moverPermanente(e.q.id, 'gy'); resuelveUno(); alRival(); resuelve(); igual([S.life.opp, pt(elQue(r))], [37, '1/1'], 'vuelve con un -1/-1: hace 1');
+  mesaCarta(); const f = entrar('you', r); disparar(f); alRival(); cambiarContadores(f.q, '+1/+1', 2); moverPermanente(f.q.id, 'ex'); resuelve(); igual(S.life.opp, 36, 'la fuerza que tenía al irse (CR 608.2h)');
+  mesaCarta('RCC'); const q = hay(s); cambiarContadores(q, '+1/+1', 3); activaBien(q, 'deals'); alRival(); resuelve(); igual(S.life.opp, 36); const w = hay(k); activaBien(w, 'deals'); alRival(); resuelve(); igual([S.life.opp, cuantos(/Skarrgan/)], [30, 0], '3 más 3 por sed de sangre');
+  const J = hay(j); cambiarContadores(J, '+1/+1', 4); moverPermanente(J.id, 'gy'); alRival(); resuelve(); igual(S.life.opp, 25);
+});
+carta('Warstorm Surge', '«it» es la criatura que entra, no el encantamiento: Playmat avisa', ([n]) => {
+  mesaCarta(); hay(n); disparar(entrar('you', 'Serra Angel')); const e = resuelve(); igual(S.life.opp, 40); cierto(e.findings.some(f => /no sabe hacer/.test(f.msg)), mensajes(e));
+});
+carta(['Baru, Wurmspeaker', 'Imperious Perfect', 'Feline Sovereign', 'Forsaken Monument'], '«… que controlas obtienen +N/+N y tienen…», y los plurales raros', ([b, i, c, f]) => {
+  mesaCarta(); hay(b); const w = hay('Craw Wurm'), o = hay('Grizzly Bears'); igual([pt(w), pt(o), tieneClave(w, 'trample'), tieneClave(o, 'trample')], ['8/6', '2/2', true, false]);
+  hay(i); const e = hay('Llanowar Elves'); igual([pt(e), pt(elQue(i))], ['2/2', '2/2'], '«Elves» es Elf; ella no se cuenta'); hay(c); hay(f); const g = hay('Savannah Lions'); igual(pt(g), '3/2'); cierto(tieneClave(g, 'protection'));
+});
+carta(['Bladetusk Boar', 'Grizzly Bears', 'Hill Giant', 'Solemn Simulacrum'], 'intimidar: la bloquean artefactos o las de su color', ([b, g, h, s]) => {
+  for (const [n, bien] of [[g, false], [h, true], [s, true]]) { mesaCarta(); const a = hay(b), x = hay(n, 'opp'); ataca(a); S.stack = []; S.step = PASO_DE('block'); igual(actBlock([[x.id, a.id]]).lvl !== 'err', bien, n); }
+});
+carta(['Appa, Steadfast Guardian', 'Sol Ring'], 'mira desde dónde lanzaste', ([a, s]) => {
+  mesaCarta('CC'); hay(a); lanzaBien(s); igual(S.stack.length, 1, 'desde la mano no'); resuelve(); S.ex.you = ['Mind Stone']; actCast('you', 'Mind Stone', { desde: 'ex', gratis: true }); igual(S.stack.length, 2, 'desde el exilio sí');
+});
+carta(["Death Baron", "Joraga Treespeaker", "Homura, Human Ascendant", 'Ninja Teen'], '«other» vale solo para su grupo; lo del reverso y lo de un nivel que no tiene no se aplica', () => {
+  mesaCarta(''); hay('Death Baron'); hay('Reassembling Skeleton'); hay('Carrion Feeder'); hay('Grizzly Bears');
+  igual(['Death Baron', 'Reassembling Skeleton', 'Carrion Feeder', 'Grizzly Bears'].map(n => [pt(elQue(n)), tieneClave(elQue(n), 'deathtouch')]), [['2/2', false], ['2/2', true], ['2/2', true], ['2/2', false]]);
+  mesaCarta(''); const e = hay('Llanowar Elves'), b = hay('Grizzly Bears'), j = hay('Joraga Treespeaker'); hay('Homura, Human Ascendant'); hay('Ninja Teen');
+  igual([pt(b), tieneClave(b, 'flying'), tieneClave(b, 'menace')], ['2/2', false, false], 'ni la Esencia ni el nivel 2');
+  igual(habilidadesDePerm(e).filter(h => h.tipo === 'mana').length, 1, 'todavía no es de nivel 5');
+});

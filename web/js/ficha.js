@@ -50,6 +50,13 @@ definirCampo('texto', c => fullText(c));
 definirCampo('busqueda', (c, x) => norm(x.texto + ' ' + (c.kw || []).join(' ')));
 /** Párrafos sin el texto recordatorio entre paréntesis (los de las dos caras, si las tiene). */
 definirCampo('parrafos', c => (c.f ? c.f.map(cara => cara.ot || '').join('\n') : c.ot || '').replace(/\([^)]*\)/g, ' ').split('\n').map(s => s.trim()).filter(Boolean));
+/** Los párrafos que no valen de entrada: los del reverso (CR 712.6c, 710.2) y los de un nivel que todavía no tiene (CR 711.2, 717.3). */
+definirCampo('aparte', c => {
+  const caras = c.f ? c.f.map(cara => cara.ot || '') : [c.ot || ''], out = [];
+  caras.forEach((ot, i) => { let nivel = false;
+    for (const s of ot.replace(/\([^)]*\)/g, ' ').split('\n').map(t => t.trim()).filter(Boolean)) { if (/^(?:LEVEL \d|(?:\{[^}]+\})+: Level \d)/.test(s)) nivel = true; out.push(i > 0 || nivel); } });
+  return out;
+});
 /** Párrafos que no son habilidades disparadas: las instrucciones de un instantáneo o conjuro. */
 definirCampo('instrucciones', (c, x) => x.parrafos.filter(t => !RE_EMPIEZA_DISPARO.test(t.replace(RE_PALABRA_HABILIDAD, ''))));
 /** Líneas de palabras clave impresas: [{ texto, nombre, valor }] (caracteristicas.js). */
@@ -80,14 +87,17 @@ const LINEAS = [];
  * registrarLinea(id, re, { si, mapa })
  *   si(m, card)   → condición extra para que la línea valga (por defecto, siempre).
  *   mapa(m, card) → ¿el motor la hace solo? (por defecto sí; false = solo avisa, el mapa no la cuenta).
+ *   activa        → true: no vale si está en el reverso o en un nivel que la carta todavía no tiene.
  */
-function registrarLinea(id, re, { si = null, mapa = true } = {}) { LINEAS.push({ id, re, si, mapa }); }
+function registrarLinea(id, re, { si = null, mapa = true, activa = false } = {}) { LINEAS.push({ id, re, si, mapa, activa }); }
+/** ¿Ese párrafo solo está en el reverso o en un nivel? */
+const estaAparte = (x, par) => x.parrafos.every((t, i) => t !== par || x.aparte[i]);
 /** Líneas de la carta por tipo: Map id → [{ m, par }]. */
 definirCampo('lineas', (c, x) => {
   const out = new Map();
   for (const par of x.parrafos) for (const L of LINEAS) {
     const m = par.match(L.re);
-    if (!m || (L.si && !L.si(m, c))) continue;
+    if (!m || (L.si && !L.si(m, c)) || (L.activa && estaAparte(x, par))) continue;
     if (!out.has(L.id)) out.set(L.id, []);
     out.get(L.id).push({ m, par });
   }
@@ -100,7 +110,7 @@ const lineaDe = (card, id) => { const l = card && fichaDe(card).lineas.get(id); 
 /** La línea de un permanente de la mesa, si no perdió sus habilidades (CR 613.1f). */
 const lineaViva = (q, id) => (q && q.card && lineaDe(q.card, id) && !caracteristicas(q).anula ? lineaDe(q.card, id) : null);
 /** ¿El motor aplica solo este párrafo? (lo pregunta el mapa) */
-const lineaConocida = (card, par) => LINEAS.some(L => { const m = par.match(L.re); return m && (!L.si || L.si(m, card)) && (typeof L.mapa === 'function' ? L.mapa(m, card) : L.mapa); });
+const lineaConocida = (card, par) => LINEAS.some(L => { const m = par.match(L.re); return m && (!L.si || L.si(m, card)) && !(L.activa && estaAparte(fichaDe(card), par)) && (typeof L.mapa === 'function' ? L.mapa(m, card) : L.mapa); });
 
 /* ---------- efectos: el texto que se resuelve, convertido en pasos ---------- */
 const FRASES = [];

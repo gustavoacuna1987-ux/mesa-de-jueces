@@ -187,6 +187,7 @@ function actCast(p, name, opts = {}) {
 
   if (card && isType(card, 'land')) return actLand(p, name);
 
+  if (card && opts.desde === 'gy') f.push(permisoCementerio(p, card));   // cementerio.js
   if (opts.alResolver) f.push(F('ok', 'Se lanza mientras se resuelve otra habilidad: no importan los tiempos', '608.2g', 'Nadie recibe prioridad hasta que termine de resolverse; queda arriba de la pila.'));   // cascada.js
   else if (fast) {
     if (S.priority !== p) f.push(F('warn', `${pname(p)} no tiene la prioridad`, '117.1b', 'Solo se puede lanzar un hechizo cuando tienes la prioridad.'));
@@ -239,14 +240,14 @@ function actCast(p, name, opts = {}) {
     S.stack.push({ id: spellId, kind: 'spell', name: (card ? card.n : name) + (opts.copia ? ' (copia)' : ''), ...(opts.copia ? { isCopy: true } : {}), card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd,
       rebajas: total && total.rebajas.length ? total.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined, multikicker: opts.multikicker || undefined, evocado: opts.evocar && card && typeof costeEvocar === 'function' && costeEvocar(card) ? true : undefined });
     if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
-    if (!opts.fromCmd && !opts.copia) moverCarta(p, opts.desde === 'ex' ? 'ex' : 'hand', name, 'pila');   // solo una copia
+    if (!opts.fromCmd && !opts.copia) moverCarta(p, opts.desde || 'hand', name, 'pila');   // solo una copia
     S.priority = p; S.passes = 0;
     if (!opts.alResolver) f.push(F('note', `${p === 'you' ? 'Conservas' : pname(p) + ' conserva'} la prioridad tras lanzar`, '117.3c', 'Quien lanza un hechizo recibe de nuevo la prioridad y puede encadenar otra acción.'));
   }
-  const entry = push(`${pname(p)} lanza ${name}`, lvl, f);
+  const entry = push(`${pname(p)} lanza ${name}${opts.desde === 'gy' ? ' desde el cementerio' : ''}`, lvl, f);
   entry.spellId = spellId;
   if (total) COSTE_LANZADO.set(entry, total);
-  if (spellId && card) fireTriggers({ type: 'cast', card, ctrl: p }, spellId);
+  if (spellId && card) fireTriggers({ type: 'cast', card, ctrl: p, desde: opts.fromCmd ? 'cmd' : opts.copia ? null : opts.desde || 'hand' }, spellId);
   if (spellId && card && typeof dispararAlLanzar === 'function') dispararAlLanzar(p, card, spellId);   // «When you cast this spell»
   if (spellId && card && typeof dispararCascada === 'function') dispararCascada(p, card, spellId);   // Cascada (cascada.js)
   if (spellId && card && typeof dispararDesdeCementerio === 'function') dispararDesdeCementerio(p, card, spellId);   // Ugin's Binding (cementerio.js)
@@ -362,6 +363,8 @@ function actBlock(pairs) {
       f.push(F('err', `${b.name} no puede bloquear a ${a.name}: tiene Volar y el bloqueador no tiene volar ni alcance`, '702.9b'));
     if (tieneClave(a, 'menace') && nBloq < 2)
       f.push(F('err', `${a.name} tiene Amenaza: necesita dos o más bloqueadores`, '702.111b'));
+    if (tieneClave(a, 'intimidate') && !tipoVivo(b, 'artifact') && ![...caracteristicas(a).colores].some(c => caracteristicas(b).colores.includes(c)))
+      f.push(F('err', `${b.name} no puede bloquear a ${a.name}: tiene Intimidar y el bloqueador no es artefacto ni comparte un color con ella`, '702.13b'));
     const sinBloqueo = lineaViva(a, 'sinBloqueo');
     if (sinBloqueo) {
       const minimo = sinBloqueo[2] ? (NUMW[sinBloqueo[2].toLowerCase()] || +sinBloqueo[2] || 0) : 0;

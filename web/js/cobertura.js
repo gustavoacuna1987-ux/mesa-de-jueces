@@ -9,12 +9,13 @@
    ========================================================================= */
 
 /* ---------- momentos: ¿el motor detecta cuándo se dispara? ---------- */
-/** { ok, parcial, motivo } para la condición de un disparo («Whenever you cast…»). */
-function momentoDe(cond) {
+/** { ok, parcial, motivo } para la condición de un disparo («Whenever you cast…») de la carta con ese nombre. */
+function momentoDe(cond, nombre = '') {
   const c = String(cond || '').toLowerCase().trim();
   if (/^when you cast this spell$/.test(c)) return { ok: true };
   if (/^when you cast this spell and whenever this \w+ attacks$/.test(c)) return { ok: true };
   if (/^when(?:ever)? (?:you|an opponent|another player|a player|each player|one or more opponents) casts? /.test(c)) return { ok: true };
+  if (quienSale(cond, nombre)) return { ok: true };   // motor-disparos.js
   if (/\bleaves?\b/.test(c)) return { ok: false, motivo: `No detecta cuándo sale del campo: «${cond}»` };
   if (/\benters\b/.test(c)) return { ok: true };
   if (/\battacks\b/.test(c) && /^when/.test(c)) return { ok: true };
@@ -33,7 +34,8 @@ const CLAVE_SI = ['ward', 'evoke', 'devoid', 'flying', 'reach', 'menace', 'haste
   'kicker',   // paso 5: lanzar.js
   'multikicker',   // paso 8: lanzar.js
   'cascade',   // paso 10: cascada.js
-  'bloodthirst', 'soulbond'];   // paso 16: lanzar.js
+  'bloodthirst', 'soulbond',   // paso 16: lanzar.js
+  'persist', 'undying', 'intimidate'];   // cementerio.js, motor-reglas.js
 const CLAVE_AVISA = ['hexproof', 'shroud', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
 const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];
@@ -66,7 +68,7 @@ function leerCobertura(card) {
     const sinNombre = par.replace(RE_PALABRA_HABILIDAD, '');
     const cl = RE_EMPIEZA_DISPARO.test(sinNombre) ? splitClause(par) : null;
     if (cl) {
-      const mo = momentoDe(cl.cond);
+      const mo = momentoDe(cl.cond, card.n);
       const ck = /^when you cast this spell$/i.test(cl.cond.trim()) ? condicionKicker(cl.effect) : null;   // lanzar.js
       const modos = (triggerClauses(card).find(x => x.raw === cl.raw) || {}).modos;   // lanzar.js
       const ef = modos ? juntar(modos.opciones.map(e => leerEfecto(conNombrePropio(e, card)))) : leerEfecto(conNombrePropio(ck ? ck.resto : efectoParaLeer(cl), card));

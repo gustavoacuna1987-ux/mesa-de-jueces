@@ -10,7 +10,7 @@
    ========================================================================= */
 
 /* ---------- palabras clave ---------- */
-const PALABRAS_CLAVE = /^(?:flying|first strike|double strike|deathtouch|defender|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance|ward|flash|devoid|annihilator|kicker|multikicker|cycling|basic landcycling|\w+cycling|evoke|cascade|bloodthirst|emerge|equip|protection from|shroud|soulbond|prowess|convoke|changeling|split second|fear|intimidate|\w+walk)\b/i;
+const PALABRAS_CLAVE = /^(?:flying|first strike|double strike|deathtouch|defender|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance|ward|flash|devoid|annihilator|kicker|multikicker|cycling|basic landcycling|\w+cycling|evoke|cascade|bloodthirst|emerge|equip|protection from|shroud|soulbond|prowess|convoke|changeling|split second|fear|intimidate|persist|undying|\w+walk)\b/i;
 /** ¿El párrafo es una línea de palabras clave («Flying, trample, protection from instants»)? */
 const piezasClave = par => (/^enchant\b/i.test(par) ? [par.replace(/\.$/, '')] : par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/));
 const esLineaClave = par => /^enchant\b/i.test(par) || piezasClave(par).every(k => PALABRAS_CLAVE.test(k.trim()));
@@ -26,18 +26,17 @@ function leerClave(k) {
 const CLAVE_ES = { flying: 'volar', trample: 'arrolladora', haste: 'prisa', vigilance: 'vigilancia', menace: 'amenaza', reach: 'alcance',
   shroud: 'manto', hexproof: 'antimaleficio', annihilator: 'aniquilador', deathtouch: 'toque mortal', lifelink: 'vínculo vital',
   'first strike': 'daña primero', 'double strike': 'doble daño', indestructible: 'indestructible', defender: 'defensor', ward: 'custodia',
-  devoid: 'desprovisto', flash: 'destello', protection: 'protección', bloodthirst: 'sed de sangre', soulbond: 'emparejar' };
+  devoid: 'desprovisto', flash: 'destello', protection: 'protección', bloodthirst: 'sed de sangre', soulbond: 'emparejar',
+  persist: 'persistir', undying: 'inmortal', intimidate: 'intimidar' };
 
 /* ---------- efectos que cambian características ---------- */
-const RE_MEJORA = /^(other )?(.+?) you control get ([+-]\d+)\/([+-]\d+)\.?$/i;                 // Forsaken Monument, It That Heralds the End
+const RE_MEJORA = /^(?:each )?(other )?(.+?) you control gets? ([+-]\d+)\/([+-]\d+)(?: and (?:have|has) (.+?))?\.?$/i;   // Forsaken Monument, It That Heralds the End, Mikaeus
 const RE_CONCEDE = /^(?:each )?(other )?(.+?) you control (?:have|has) (.+?)\.?$/i;               // Garruk's Uprising, Path of Annihilation, Chromatic Lantern, Twins of Discord
 const RE_UNIDA = /^(enchanted|equipped|fortified) (creature|permanent|land|artifact|planeswalker)(?: gets ([+-]\d+)\/([+-]\d+))?(?: and)?(?: (?:has|have) (.+?))?\.?$/i;   // Eldrazi Conscription, Lightning Greaves
 const RE_ES_TIERRA = /^enchanted permanent is an? (colorless )?(\w+) with "([^"]+)" and loses all other card types and abilities\.?$/i;   // Imprisoned in the Moon
 const RE_TIPO_ELEGIDO = /^this creature is the chosen type in addition to its other types\.?$/i;  // Roaming Throne
 const RE_ANIQUILA_X = /^.+? has annihilator x, where x is the number of \+1\/\+1 counters on it\.?$/i;   // Ulamog, the Defiler
 const SUPERTIPOS = ['legendary', 'basic', 'snow', 'world'];
-/** «Colorless creatures» → ['colorless', 'creature']. */
-const palabrasFiltro = f => f.toLowerCase().split(/\s+/).filter(Boolean);
 /** Lo que concede un efecto: «trample and annihilator 2» → claves; «"{T}: Add {C}."» → habilidad. */
 function leerConcedido(txt) {
   const out = { claves: [], habilidades: [], sobra: [] };   // sobra: lo que no es palabra clave ni habilidad («can't be blocked»)
@@ -51,13 +50,26 @@ function leerConcedido(txt) {
 /** Lo que se dan mientras están emparejadas (CR 702.95): Deadeye Navigator, Silverblade Paladin. */
 const RE_EMPAREJADA = /^as long as (.+?) is paired with another creature, (?:each of those creatures|both creatures) (?:gets? ([+-]\d+)\/([+-]\d+))?(?: and )?(?:(?:has|have) ((?:[^."]|"[^"]*")+?))?\.?$/i;
 registrarLinea('emparejada', RE_EMPAREJADA, { si: (m, card) => nombraA(m[1], card.n), mapa: m => { const c = leerConcedido(m[4] || ''); return !!(m[2] || c.claves.length || c.habilidades.length); } });
-registrarLinea('mejora', RE_MEJORA);
-registrarLinea('concede', RE_CONCEDE, { si: m => !RE_MEJORA.test(m[0]), mapa: m => { const c = leerConcedido(m[3]); return !!(c.claves.length || c.habilidades.length); } });
+/** A quiénes alcanza: «Goblins and Orcs» → [['goblins'], ['orcs']]; «Skeletons you control and other Zombies»: el «other» vale solo para los segundos (Death Baron), y esos llevan `otras`. null si hay algo que Playmat no revisa («equipped creatures»): entonces no se aplica y se avisa. */
+const GRUPOS = new Map();
+function gruposDe(txt) {
+  const k = txt.toLowerCase();
+  if (!GRUPOS.has(k)) {
+    const dos = k.match(/^(.+?)(?: you control)? and other (.+)$/), partes = dos ? [dos[1], dos[2]] : [k];
+    const grupos = partes.map((t, i) => { const F0 = filtroPlural(t); return F0.zona === 'bf' && !F0.mv && filtroEntendido(F0) ? F0.alternativas.map(ws => (i ? Object.assign([...ws], { otras: true }) : ws)) : null; });   // gramatica.js
+    GRUPOS.set(k, grupos.every(Boolean) ? grupos.flat() : null);
+  }
+  return GRUPOS.get(k);
+}
+const RE_CONDICIONADO = /\b(?:as long as|during|unless|until|if(?! able))\b/i;
+registrarLinea('mejora', RE_MEJORA, { activa: true, si: m => !!gruposDe(m[2]) && !RE_CONDICIONADO.test((m[5] || '').replace(/"[^"]*"/g, '')) });
+registrarLinea('concede', RE_CONCEDE, { activa: true, si: m => !RE_MEJORA.test(m[0]) && !!gruposDe(m[2]), mapa: m => { const c = leerConcedido(m[3]); return !!(c.claves.length || c.habilidades.length); } });
 registrarLinea('unida', RE_UNIDA);
 /** «hexproof and can't be blocked»: lo que un aura o equipo dice y no se aplica. */
-const sobraDeUnida = par => { const m = par.match(RE_UNIDA), c = m ? m[5] : (par.match(RE_CONCEDE) || [])[3]; return c ? leerConcedido(c).sobra : []; };
+const loQueDa = par => (par.match(RE_MEJORA) || [])[5] || (par.match(RE_CONCEDE) || [])[3];
+const sobraDeUnida = par => { const m = par.match(RE_UNIDA), c = m ? m[5] : loQueDa(par); return c ? leerConcedido(c).sobra : []; };
 /** Lo que un párrafo le da entre comillas a otro permanente: el mapa revisa además si Playmat sabe hacer eso (cobertura.js). */
-const habilidadesQueDa = par => { const m = par.match(RE_UNIDA), c = m ? m[5] : (par.match(RE_CONCEDE) || [])[3] || (par.match(RE_EMPAREJADA) || [])[4]; return c ? leerConcedido(c).habilidades : []; };
+const habilidadesQueDa = par => { const m = par.match(RE_UNIDA), c = m ? m[5] : loQueDa(par) || (par.match(RE_EMPAREJADA) || [])[4]; return c ? leerConcedido(c).habilidades : []; };
 registrarLinea('esTierra', RE_ES_TIERRA);
 registrarLinea('tipoElegido', RE_TIPO_ELEGIDO);
 registrarLinea('aniquilaX', RE_ANIQUILA_X);
@@ -125,13 +137,13 @@ function calcularMesa() {
     if (C.anula) continue;
     for (const c of fichaDe(q.card).claves) if (c.nombre) sumarClave(C, c.nombre, c.valor);
   }
-  const coincide = (q, palabras) => palabras.every(w => descriptorEn(M.get(q.id), q, w));
+  const coincide = (q, txt, src) => (gruposDe(txt) || []).some(ws => !(ws.otras && q === src) && ws.every(w => descriptorEn(M.get(q.id), q, w)));
   for (const src of todos) {
     if (M.get(src.id).anula) continue;
-    for (const m of lineasDe(src.card, 'concede')) {
-      const dado = leerConcedido(m[3]);
+    for (const [otras, cuales, da] of [...lineasDe(src.card, 'concede').map(m => [m[1], m[2], m[3]]), ...lineasDe(src.card, 'mejora').filter(m => m[5]).map(m => [m[1], m[2], m[5]])]) {
+      const dado = leerConcedido(da);
       for (const q of S.bf[src.ctrl]) {
-        if ((m[1] && q === src) || !coincide(q, palabrasFiltro(m[2]))) continue;
+        if ((otras && q === src) || !coincide(q, cuales, src)) continue;
         const C = M.get(q.id);
         for (const c of dado.claves) sumarClave(C, c.nombre, c.valor, src.name);
         for (const h of dado.habilidades) { C.concedidas.push(h); C.origen.push({ fuente: src.name, texto: `«${h}»` }); }
@@ -175,7 +187,7 @@ function calcularMesa() {
   };
   for (const src of todos) {
     if (M.get(src.id).anula) continue;
-    for (const m of lineasDe(src.card, 'mejora')) for (const q of S.bf[src.ctrl]) if (!(m[1] && q === src) && coincide(q, palabrasFiltro(m[2]))) mod(q, +m[3], +m[4], src.name);
+    for (const m of lineasDe(src.card, 'mejora')) for (const q of S.bf[src.ctrl]) if (!(m[1] && q === src) && coincide(q, m[2], src)) mod(q, +m[3], +m[4], src.name);
     const unida = M.get(src.id).unidaA;
     if (unida) for (const m of lineasDe(src.card, 'unida')) if (m[3]) mod(unida, +m[3], +m[4], src.name);
     const pareja = M.get(src.id).pareja && enMesa(M.get(src.id).pareja);
@@ -188,6 +200,8 @@ function calcularMesa() {
   }
   return M;
 }
+/** «elves» → elf, «allies» → ally, «goblins» → goblin: las formas en que puede estar en la línea de tipo. */
+const singulares = w => [w, w.replace(/s$/, ''), w.replace(/ves$/, 'f'), w.replace(/ies$/, 'y'), w === 'mice' ? 'mouse' : w];
 /** ¿Cumple la palabra del filtro («colorless», «Eldrazi», «creatures»…) con estas características? */
 function descriptorEn(C, q, word) {
   const w = String(word).toLowerCase().replace(/[^a-z]/g, '');
@@ -201,7 +215,7 @@ function descriptorEn(C, q, word) {
   if (w === 'token' || w === 'tokens') return !!q.token;
   if (w === 'historic') return /legendary|artifact|saga/.test(C.tipos);
   const palabras = C.tipos.split(/[\s—-]+/);
-  return palabras.includes(w) || palabras.includes(w.replace(/s$/, ''));
+  return singulares(w).some(x => palabras.includes(x));
 }
 
 /* ---------- lo que usa el resto del motor ---------- */

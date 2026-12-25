@@ -44,6 +44,10 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
 - Los textos son propios: Commander Spellbook se enlaza, sus datos no se copian al repositorio.
 - Si el coste pide elegir cartas («Tap an untapped creature you control»), el paso las nombra: `j.activa('Earthcraft', 'Untap', null, 'Squirrel')`.
   En el motor, esas partes del coste están en `COSTE_SE_ELIGE` (`costes.js`): de ahí las leen la pantalla, el cementerio y los combos.
+- Cementerio: `j.lanzaDelCementerio('Gravecrawler')` y `j.activaDelCementerio('Reassembling Skeleton')`. Persistir, inmortal y volver
+  están en `web/js/cementerio.js`; «cuando deja el campo» es el evento `'sale'` de la pizarra.
+- Una línea que solo vale con la carta a la vista (mejoras a otras, «can't block») se registra con `activa: true` en
+  `registrarLinea`: así no se aplica la del reverso ni la de un nivel que la carta todavía no tiene.
 
 ## Datos al día
 - Cartas, legalidad, aclaraciones y reglamento se actualizan solo con `python3 herramientas/actualizar-datos.py` (nunca a mano): baja,

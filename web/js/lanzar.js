@@ -162,12 +162,28 @@ function actCiclo(p, nombre, k = 0) {
 registrarLinea('entraConContadores', /^(.+?) enters with (a|an|one|two|three|four|five|six|seven|eight|ten|\d+) ([\w+/-]+) counters? on it\.?$/i, { si: (m, card) => nombraA(m[1], card.n) });
 const cantidadEn = w => NUMW[String(w).toLowerCase()] || +w || 1;
 registrarReemplazo({ tipo: 'entra', si: ev => !!lineaDe(ev.q.card, 'entraConContadores'), cambia: ev => {
-  const m = lineaDe(ev.q.card, 'entraConContadores'), n = cantidadEn(m[2]), tipo = contadorDe(m[3]);
-  entraConContadores(ev, tipo, n);
+  const m = lineaDe(ev.q.card, 'entraConContadores'), n = cantidadEn(m[2]), tipo = contadorDe(m[3]), c = entraConContadores(ev, tipo, n);
+  if (c.nulo) return c.antes;
   return [F('ok', `${ev.q.name} entra con ${n === 1 ? 'un contador' : n + ' contadores'} de ${tipo}`, '614.1c', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después (CR 122.6).')];
 } });
 /* ---------- cuántos contadores se ponen: Vizier of Remedies, Hardened Scales, Branching Evolution (CR 614.1a) ---------- */
 const reContadores = cuanto => new RegExp(`^if one or more (?:([+-]\\d+\\/[+-]\\d+|\\w+) )?counters would be put on (.+?), ${cuanto} are put on (?:it|that \\w+) instead\\.?$`, 'i');
+/** «Creatures you control can't have -1/-1 counters put on them», «This creature can't have counters put on it», Solemnity (CR 614.17). Va primero: lo que no puede pasar no se cambia. */
+const RE_SIN_CONTADORES = /^(.+?) can't have (?:([+-]\d+\/[+-]\d+|\w+) )?counters put on (?:it|them)\.?$|^counters can't be put on (.+?)\.?$/i;
+const deQuienes = m => (m[1] || m[3]).replace(/, and /i, ', or ').replace(/\b(artifact|creature|enchantment|land)s\b/gi, '$1');
+registrarLinea('sinContadores', RE_SIN_CONTADORES, { si: (m, card) => nombraA(m[1] || '', card.n) || filtroEntendido(leerFiltro(deQuienes(m))) });
+/** ¿Qué permanente impide ponerle ese contador a q? null si nada. */
+function impideContador(q, contador) {
+  return [...S.bf.you, ...S.bf.opp].find(src => {
+    const m = lineaViva(src, 'sinContadores');
+    if (!m || (m[2] && contadorDe(m[2]) !== contador)) return false;
+    return m[1] && nombraA(m[1], src.card.n) ? src === q : cumpleFiltroPerm(q, leerFiltro(deQuienes(m)), src.ctrl);
+  }) || null;
+}
+registrarReemplazo({ tipo: 'contadores', si: ev => ev.d > 0 && !ev.aMano && !!impideContador(ev.q, ev.contador), cambia: ev => {
+  ev.nulo = true;
+  return [F('ok', `${ev.q.name} no recibe contadores ${ev.contador}: ${impideContador(ev.q, ev.contador).name} lo impide`, '614.17')];
+} });
 /** Primero «uno más» y después «el doble»: eliges el orden y así son más (CR 616.1). */
 for (const [id, cuanto, hacer] of [['contadoresMas', 'that many plus one (?:of each of those kinds of|\\S+) counters', n => n + 1], ['contadoresMenos', 'that many \\S+ counters minus one', n => n - 1], ['contadoresDoble', 'twice that many (?:of each of those kinds of|\\S+) counters', n => n * 2]]) {
   registrarLinea(id, reContadores(cuanto), { si: (m, card) => nombraA(m[2], card.n) || filtroEntendido(leerFiltro(m[2])) });
