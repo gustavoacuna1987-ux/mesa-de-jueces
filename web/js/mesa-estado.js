@@ -166,6 +166,8 @@ function activarHabilidad(p, id, h, eleccion = null) {
   if (e.lvl === 'err') return e;
   const n0 = e.findings.length, condRival = faltaRequisitoRival(p, h);   // Tectonic Edge (dinamicas.js)
   if (condRival) e.findings.push(condRival);
+  const limite = avisoRestriccion(h);
+  if (limite) e.findings.push(limite);
   if (h.tipo !== 'mana' && RE_DEVOLVER_IMPRONTA.test(h.efecto) && !cartaImpronta(q)) e.findings.push(F('warn', `${q.name} no tiene ninguna carta exiliada: se puede activar, pero no devuelve nada`, '607.2a'));
   const enPila = h.tipo === 'mana' ? null : S.stack[S.stack.length - 1];   // antes de pagar: pagar puede disparar otras cosas
   pagarCoste(p, q, h, e);
@@ -271,6 +273,7 @@ function restaurar(txt) {
   s.poolR = s.poolR || { you: [], opp: [] };
   s.gratis = s.gratis || [];
   s.hastaFin = s.hastaFin || [];
+  s.alFinal = s.alFinal || [];
   s.noBloquean = s.noBloquean || null;
   s.controlHastaFin = s.controlHastaFin || [];
   s.bocaAbajo = s.bocaAbajo || [];
@@ -311,7 +314,7 @@ function mesaNueva() {
   Object.assign(S, {
     contJug: {}, danoTurno: null, vidas: [], vidaTurno: null, arribaConocida: {},
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
-    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, marcas: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
+    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, marcas: { you: [], opp: [] }, gratis: [], hastaFin: [], alFinal: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
     stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null, combo: null,

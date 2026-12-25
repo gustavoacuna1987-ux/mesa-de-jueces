@@ -12,6 +12,7 @@ function ganarControl(q, nuevo, { hastaFin = false, fuente = '' } = {}) {
   const antes = q.ctrl;
   if (antes === nuevo || !S.bf[nuevo]) return [];
   if (!q.dueno) q.dueno = antes;
+  separarPareja(q);   // copiar.js
   pasarDeLado(q, nuevo);   // pizarra.js
   q.sick = true;   // no estuvo bajo tu control desde el inicio de tu turno (CR 302.6)
   q.attacking = false; q.blocking = null;

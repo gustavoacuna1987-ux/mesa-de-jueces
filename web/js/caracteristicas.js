@@ -10,7 +10,7 @@
    ========================================================================= */
 
 /* ---------- palabras clave ---------- */
-const PALABRAS_CLAVE = /^(?:flying|first strike|double strike|deathtouch|defender|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance|ward|flash|devoid|annihilator|kicker|multikicker|cycling|basic landcycling|\w+cycling|evoke|cascade|bloodthirst|emerge|equip|protection from|shroud|prowess|convoke|changeling|split second|fear|intimidate|\w+walk)\b/i;
+const PALABRAS_CLAVE = /^(?:flying|first strike|double strike|deathtouch|defender|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance|ward|flash|devoid|annihilator|kicker|multikicker|cycling|basic landcycling|\w+cycling|evoke|cascade|bloodthirst|emerge|equip|protection from|shroud|soulbond|prowess|convoke|changeling|split second|fear|intimidate|\w+walk)\b/i;
 /** ¿El párrafo es una línea de palabras clave («Flying, trample, protection from instants»)? */
 const piezasClave = par => (/^enchant\b/i.test(par) ? [par.replace(/\.$/, '')] : par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/));
 const esLineaClave = par => /^enchant\b/i.test(par) || piezasClave(par).every(k => PALABRAS_CLAVE.test(k.trim()));
@@ -26,7 +26,7 @@ function leerClave(k) {
 const CLAVE_ES = { flying: 'volar', trample: 'arrolladora', haste: 'prisa', vigilance: 'vigilancia', menace: 'amenaza', reach: 'alcance',
   shroud: 'manto', hexproof: 'antimaleficio', annihilator: 'aniquilador', deathtouch: 'toque mortal', lifelink: 'vínculo vital',
   'first strike': 'daña primero', 'double strike': 'doble daño', indestructible: 'indestructible', defender: 'defensor', ward: 'custodia',
-  devoid: 'desprovisto', flash: 'destello', protection: 'protección', bloodthirst: 'sed de sangre' };
+  devoid: 'desprovisto', flash: 'destello', protection: 'protección', bloodthirst: 'sed de sangre', soulbond: 'emparejar' };
 
 /* ---------- efectos que cambian características ---------- */
 const RE_MEJORA = /^(other )?(.+?) you control get ([+-]\d+)\/([+-]\d+)\.?$/i;                 // Forsaken Monument, It That Heralds the End
@@ -46,11 +46,14 @@ function leerConcedido(txt) {
   for (const k of String(txt).replace(/"[^"]*"/g, '').split(/,\s*(?:and\s+)?|\s+and\s+/)) { const c = leerClave(k); if (c) out.claves.push(c); }
   return out;
 }
+/** Lo que se dan mientras están emparejadas (CR 702.95): Deadeye Navigator, Silverblade Paladin. */
+const RE_EMPAREJADA = /^as long as (.+?) is paired with another creature, (?:each of those creatures|both creatures) (?:gets? ([+-]\d+)\/([+-]\d+))?(?: and )?(?:(?:has|have) ((?:[^."]|"[^"]*")+?))?\.?$/i;
+registrarLinea('emparejada', RE_EMPAREJADA, { si: (m, card) => nombraA(m[1], card.n), mapa: m => { const c = leerConcedido(m[4] || ''); return !!(m[2] || c.claves.length || c.habilidades.length); } });
 registrarLinea('mejora', RE_MEJORA);
 registrarLinea('concede', RE_CONCEDE, { si: m => !RE_MEJORA.test(m[0]), mapa: m => { const c = leerConcedido(m[3]); return !!(c.claves.length || c.habilidades.length); } });
 registrarLinea('unida', RE_UNIDA);
 /** Lo que un párrafo le da entre comillas a otro permanente: el mapa revisa además si Playmat sabe hacer eso (cobertura.js). */
-const habilidadesQueDa = par => { const m = par.match(RE_UNIDA), c = m ? m[5] : (par.match(RE_CONCEDE) || [])[3]; return c ? leerConcedido(c).habilidades : []; };
+const habilidadesQueDa = par => { const m = par.match(RE_UNIDA), c = m ? m[5] : (par.match(RE_CONCEDE) || [])[3] || (par.match(RE_EMPAREJADA) || [])[4]; return c ? leerConcedido(c).habilidades : []; };
 registrarLinea('esTierra', RE_ES_TIERRA);
 registrarLinea('tipoElegido', RE_TIPO_ELEGIDO);
 registrarLinea('aniquilaX', RE_ANIQUILA_X);
@@ -77,7 +80,7 @@ function sumarClave(C, nombre, valor, fuente) {
 let CAR_CACHE = { firma: null, mapa: null };
 function firmaMesa() {
   let s = '';
-  for (const p of ['you', 'opp']) { for (const q of S.bf[p]) s += `${q.id},${q.adj || ''},${q.tipo || ''},${q.cont ? JSON.stringify(q.cont) : ''};`; s += '|'; }
+  for (const p of ['you', 'opp']) { for (const q of S.bf[p]) s += `${q.id},${q.adj || ''},${q.tipo || ''},${q.cont ? JSON.stringify(q.cont) : ''},${q.par || ''},${q.gana ? JSON.stringify(q.gana) : ''};`; s += '|'; }
   return s + JSON.stringify(S.hastaFin || []);
 }
 /** Calcula las características de todos los permanentes de la mesa (por capas). */
@@ -108,6 +111,10 @@ function calcularMesa() {
     }
   }
   for (const a of todos) if (a.adj && enMesa(a.adj)) M.get(a.id).unidaA = enMesa(a.adj);
+  for (const q of todos) {   // emparejadas: las dos siguen siendo criaturas del mismo jugador (CR 702.95e)
+    const b = q.par && enMesa(q.par), esC = x => M.get(x.id).tipos.includes('creature');
+    if (b && b.par === q.id && b.ctrl === q.ctrl && esC(q) && esC(b)) M.get(q.id).pareja = b.id;
+  }
   // capa 6: palabras clave impresas, y lo que conceden las cartas que conservan sus habilidades
   for (const q of todos) {
     const C = M.get(q.id);
@@ -133,8 +140,18 @@ function calcularMesa() {
       for (const c of dado.claves) sumarClave(C, c.nombre, c.valor, src.name);
       for (const h of dado.habilidades) { C.concedidas.push(h); C.origen.push({ fuente: src.name, texto: `«${h}»` }); }   // Splinter Twin
     }
+    const pareja = M.get(src.id).pareja;
+    if (pareja) for (const m of lineasDe(src.card, 'emparejada')) {
+      const dado = leerConcedido(m[4] || '');
+      for (const id of [src.id, pareja]) {
+        const C = M.get(id);
+        for (const c of dado.claves) sumarClave(C, c.nombre, c.valor, src.name);
+        for (const h of dado.habilidades) { C.concedidas.push(h); C.origen.push({ fuente: src.name, texto: `«${h}»` }); }
+      }
+    }
     if (lineaDe(src.card, 'aniquilaX')) sumarClave(M.get(src.id), 'annihilator', contadoresDe(src)['+1/+1'] || 0, 'sus contadores +1/+1');
   }
+  for (const q of todos) for (const [k, v, fuente] of q.gana || []) sumarClave(M.get(q.id), k, v, fuente);   // «that token gains haste»
   for (const x of S.hastaFin || []) {   // habilidades «hasta el fin del turno» (Hideous Taskmaster, capa 6)
     const q = x.claves && todos.find(y => y.id === x.id);
     if (q) for (const [k, v] of x.claves) sumarClave(M.get(q.id), k, v, x.fuente + ', hasta el fin del turno');
@@ -157,6 +174,8 @@ function calcularMesa() {
     for (const m of lineasDe(src.card, 'mejora')) for (const q of S.bf[src.ctrl]) if (!(m[1] && q === src) && coincide(q, palabrasFiltro(m[2]))) mod(q, +m[3], +m[4], src.name);
     const unida = M.get(src.id).unidaA;
     if (unida) for (const m of lineasDe(src.card, 'unida')) if (m[3]) mod(unida, +m[3], +m[4], src.name);
+    const pareja = M.get(src.id).pareja && enMesa(M.get(src.id).pareja);
+    if (pareja) for (const m of lineasDe(src.card, 'emparejada')) if (m[2]) { mod(src, +m[2], +m[3], src.name); mod(pareja, +m[2], +m[3], src.name); }
   }
   for (const x of S.hastaFin || []) { const q = todos.find(y => y.id === x.id); if (q && (x.dp || x.dt)) mod(q, x.dp || 0, x.dt || 0, x.fuente + ' (hasta el fin del turno)'); }
   for (const q of todos) {

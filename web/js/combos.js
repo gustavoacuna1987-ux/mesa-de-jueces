@@ -44,12 +44,27 @@ const JUGAR = {
     }));
     return this.bien(elegirObjetivos(o.id, grupos));
   },
+  /** Elige el modo que contiene «trozo» en el objeto más alto que lo espera. */
+  modo(trozo) {
+    const o = [...S.stack].reverse().find(faltanModos);
+    if (!o) throw new Error('nada en la pila espera modos');
+    const k = modosDeObjeto(o).opciones.findIndex(t => t.includes(trozo));
+    return this.bien(elegirModos(o.id, k < 0 ? [] : [k]));
+  },
+  /** Gira para maná esa cantidad de permanentes con ese nombre. */
+  gira(n, veces, color = null) {
+    while (veces-- > 0) {
+      const q = S.bf.you.find(x => nombreBase(x.name) === n && !x.tapped), h = q && habilidadesDePerm(q).find(x => x.tipo === 'mana');
+      if (!h) throw new Error(`${n}: no queda ninguna enderezada`);
+      this.bien(activarHabilidad('you', q.id, h, color));
+    }
+  },
   sacrifica(n, veces) { while (veces-- > 0) this.activa(n, 'Add'); },
 };
 
 /* ---------- la lista: cartas públicas, explicadas con palabras propias ----------
-   cartas: [nombre, zona, une, contadores] (bf campo, hand mano, gy cementerio; une = va unida a esa carta;
-   contadores = con cuántos +1/+1 parte). vida: con cuánta partes, si no es la normal.
+   cartas: [nombre, zona, une, contadores, mareo] (bf campo, hand mano, gy cementerio; une = va unida a esa carta;
+   contadores = con cuántos +1/+1 parte; mareo = recién entró). noUsa: { carta: texto de lo que Playmat no hace y este combo no usa }. vida: con cuánta partes, si no es la normal.
    inicio: lo que se hace una vez. vuelta: lo que se repite. Cada paso: { t: qué se hace y por qué, h: la jugada }. */
 const COMBOS = [
   { id: 'basalt-monument', nombre: 'Basalt Monolith + Forsaken Monument', familia: 'Maná', gana: 'Maná incoloro sin límite',
@@ -170,6 +185,78 @@ const COMBOS = [
       { t: 'Paga 50 vidas y apunta a un oponente.', h: j => { j.activa('Aetherflux Reservoir', '50 damage'); j.apunta('rival'); } },
       { t: 'Resuelve: 50 de daño, y Exquisite Blood se dispara.', h: j => j.resuelve() },
       { t: 'Se resuelve Exquisite Blood: ganas 50 vidas y estás como al principio.', h: j => j.resuelve() }] },
+  { id: 'kiki-conscripts', nombre: 'Kiki-Jiki, Mirror Breaker + Zealous Conscripts', familia: 'Copiar', gana: 'Criaturas 3/3 con prisa, sin límite',
+    cartas: [['Kiki-Jiki, Mirror Breaker', 'bf'], ['Zealous Conscripts', 'bf']], mana: '',
+    idea: 'Kiki-Jiki se gira para copiar a Zealous Conscripts. La copia, al entrar, toma el control de un permanente y lo endereza: eliges a Kiki-Jiki, que ya es tuyo, y puede copiar otra vez.',
+    ojo: 'Las copias se sacrifican al empezar el paso final: hay que atacar este mismo turno. Si un rival mata a Kiki-Jiki en respuesta, la última copia no tiene a quién enderezar y se acaba.',
+    vuelta: [
+      { t: 'Gira Kiki-Jiki apuntando a Zealous Conscripts y resuelve: entra una copia con prisa y se dispara.', h: j => { j.activa('Kiki-Jiki, Mirror Breaker', 'Create'); j.apunta('Zealous Conscripts'); j.resuelve(); } },
+      { t: 'El disparo de la copia apunta a Kiki-Jiki: se endereza y todo queda como al principio, con una criatura más.', h: j => { j.apunta('Kiki-Jiki, Mirror Breaker'); j.resuelve(); } }] },
+  { id: 'kiki-pestermite', nombre: 'Kiki-Jiki, Mirror Breaker + Pestermite', familia: 'Copiar', gana: 'Criaturas voladoras 2/1 con prisa, sin límite',
+    cartas: [['Kiki-Jiki, Mirror Breaker', 'bf'], ['Pestermite', 'bf']], mana: '',
+    idea: 'Cada copia de Pestermite gira o endereza un permanente al entrar. Si endereza a Kiki-Jiki, hay otra copia.',
+    ojo: 'Las copias vuelan y tienen prisa, pero se sacrifican al empezar el paso final. Kiki-Jiki no puede copiar criaturas legendarias.',
+    vuelta: [
+      { t: 'Gira Kiki-Jiki apuntando a Pestermite y resuelve: entra la copia y se dispara.', h: j => { j.activa('Kiki-Jiki, Mirror Breaker', 'Create'); j.apunta('Pestermite'); j.resuelve(); } },
+      { t: 'La copia endereza a Kiki-Jiki.', h: j => { j.apunta('Kiki-Jiki, Mirror Breaker'); j.resuelve(); } }] },
+  { id: 'twin-exarch', nombre: 'Splinter Twin + Deceiver Exarch', familia: 'Copiar', gana: 'Criaturas 1/4 con prisa, sin límite',
+    cartas: [['Deceiver Exarch', 'bf'], ['Splinter Twin', 'bf', 'Deceiver Exarch']], mana: '',
+    idea: 'Splinter Twin le da a Deceiver Exarch la habilidad de copiarse a sí mismo. Cada copia, al entrar, endereza al original.',
+    ojo: 'Las copias se exilian al empezar el paso final. El Exarch original no puede tener mareo de invocación: por eso se suele jugar al final del turno del rival y encantarlo en el tuyo.',
+    vuelta: [
+      { t: 'Gira Deceiver Exarch con la habilidad de Splinter Twin y resuelve: entra una copia con prisa.', h: j => { j.activa('Deceiver Exarch', 'Create a token'); j.resuelve(); } },
+      { t: 'La copia se dispara: eliges el modo «enderezar» y apuntas al original.', h: j => { j.modo('Untap'); j.apunta('Deceiver Exarch'); j.resuelve(); } }] },
+  { id: 'saheeli-felidar', nombre: 'Saheeli Rai + Felidar Guardian', familia: 'Copiar', gana: 'Criaturas 1/4 con prisa, sin límite',
+    cartas: [['Saheeli Rai', 'bf'], ['Felidar Guardian', 'bf']], mana: '', noUsa: { 'Saheeli Rai': 'Search your library' },
+    idea: 'Saheeli copia a Felidar Guardian con su −2. La copia, al entrar, parpadea a Saheeli: vuelve como un planeswalker nuevo, con 3 de lealtad y sin haber usado su habilidad este turno.',
+    ojo: 'Se hace en tu fase principal con la pila vacía. Las copias se exilian al empezar el paso final. El −7 de Saheeli no se usa aquí, y Playmat no lo hace solo.',
+    vuelta: [
+      { t: 'Usa el −2 de Saheeli apuntando a Felidar Guardian y resuelve: entra una copia con prisa.', h: j => { j.activa('Saheeli Rai', 'Create a token'); j.apunta('Felidar Guardian'); j.resuelve(); } },
+      { t: 'La copia exilia a Saheeli y la devuelve: es un objeto nuevo, con toda su lealtad.', h: j => { j.apunta('Saheeli Rai'); j.resuelve(); } }] },
+  { id: 'dualcaster-twinflame', nombre: 'Dualcaster Mage + Twinflame', familia: 'Copiar', gana: 'Criaturas 2/2 con prisa, sin límite',
+    cartas: [['Memnite', 'bf'], ['Twinflame', 'hand'], ['Dualcaster Mage', 'hand']], mana: 'RRRRR',
+    idea: 'Con Twinflame esperando en la pila, Dualcaster Mage lo copia y la copia apunta al propio Dualcaster. Entra otro Dualcaster, que vuelve a copiar el Twinflame original.',
+    ojo: 'Necesitas otra criatura (aquí Memnite, sirve cualquiera) para lanzar Twinflame con un objetivo. También funciona con Heat Shimmer o Molten Duplication. Si contrarrestan el Twinflame original, ya no hay qué copiar.',
+    inicio: [
+      { t: 'Lanza Twinflame apuntando a Memnite, y no lo resuelvas todavía.', h: j => { j.lanza('Twinflame'); j.apunta('Memnite'); } },
+      { t: 'En respuesta lanza Dualcaster Mage, que tiene destello. Al entrar se dispara y apunta a Twinflame.', h: j => { j.lanza('Dualcaster Mage'); j.resuelve(); j.apunta('Twinflame'); } }],
+    vuelta: [
+      { t: 'Se resuelve el disparo: hay una copia de Twinflame, y le cambias el objetivo a Dualcaster Mage.', h: j => { j.resuelve(); j.apunta('Dualcaster Mage'); } },
+      { t: 'Se resuelve la copia: entra otro Dualcaster Mage con prisa. Su disparo apunta de nuevo al Twinflame original.', h: j => { j.resuelve(); j.apunta('Twinflame'); } }] },
+  { id: 'kiki-angel', nombre: 'Kiki-Jiki, Mirror Breaker + Restoration Angel', familia: 'Parpadear', gana: 'Criaturas voladoras 3/4 con prisa, sin límite',
+    cartas: [['Kiki-Jiki, Mirror Breaker', 'bf'], ['Restoration Angel', 'bf']], mana: '',
+    idea: 'La copia de Restoration Angel exilia a Kiki-Jiki y lo devuelve al campo. Vuelve como una carta nueva: enderezado, y con prisa puede copiar de inmediato.',
+    ojo: 'Restoration Angel no puede parpadear a otro ángel, pero Kiki-Jiki es un trasgo. Las copias se sacrifican al empezar el paso final.',
+    vuelta: [
+      { t: 'Gira Kiki-Jiki apuntando a Restoration Angel y resuelve: entra la copia y se dispara.', h: j => { j.activa('Kiki-Jiki, Mirror Breaker', 'Create'); j.apunta('Restoration Angel'); j.resuelve(); } },
+      { t: 'La copia parpadea a Kiki-Jiki: vuelve enderezado y con prisa.', h: j => { j.apunta('Kiki-Jiki, Mirror Breaker'); j.resuelve(); } }] },
+  { id: 'deadeye-drake', nombre: 'Deadeye Navigator + Peregrine Drake', familia: 'Parpadear', gana: 'Maná sin límite',
+    cartas: [['Deadeye Navigator', 'bf'], ['Peregrine Drake', 'hand'], ...Array.from({ length: 5 }, () => ['Island', 'bf'])], mana: '',
+    idea: 'Al emparejarse, Deadeye Navigator le da a Peregrine Drake la habilidad de parpadearse por {1}{U}. Cada vez que el Drake entra, endereza cinco tierras: gastas 2 y recuperas 5.',
+    ojo: 'Con cinco tierras que den 1 sobran 3 por vuelta; con tres ya sobra 1. Al volver, el Drake es una carta nueva: hay que emparejarlo otra vez, y Playmat pone ese disparo solo.',
+    inicio: [
+      { t: 'Gira las cinco Island y lanza Peregrine Drake. Al entrar pasan dos cosas: se empareja con Deadeye Navigator y endereza las cinco tierras.', h: j => { j.gira('Island', 5); j.lanza('Peregrine Drake'); j.resuelve(3); } }],
+    vuelta: [
+      { t: 'Gira las cinco Island: {U}{U}{U}{U}{U}.', h: j => j.gira('Island', 5) },
+      { t: 'Paga {1}{U} y parpadea a Peregrine Drake: sale y vuelve al campo.', h: j => { j.activa('Peregrine Drake', 'Exile this creature'); j.resuelve(); } },
+      { t: 'Se resuelven los dos disparos: quedan emparejados y se enderezan las tierras.', h: j => j.resuelve(2) }] },
+  { id: 'flicker-mago', nombre: 'Ghostly Flicker + Archaeomancer + Peregrine Drake', familia: 'Parpadear', gana: 'Maná y hechizos lanzados sin límite',
+    cartas: [['Archaeomancer', 'bf', null, 0, true], ['Peregrine Drake', 'bf', null, 0, true], ['Ghostly Flicker', 'hand'], ...Array.from({ length: 5 }, () => ['Island', 'bf'])], mana: '',
+    idea: 'Ghostly Flicker parpadea a las dos criaturas a la vez: Archaeomancer te devuelve Ghostly Flicker a la mano y Peregrine Drake endereza cinco tierras. Gastas 3 y recuperas 5.',
+    ojo: 'Ghostly Flicker va al cementerio antes de que Archaeomancer se dispare, por eso lo puede recuperar. Si te exilian el cementerio en respuesta, se corta. Mnemonic Wall cumple el papel de Archaeomancer.',
+    vuelta: [
+      { t: 'Gira las cinco Island: {U}{U}{U}{U}{U}.', h: j => j.gira('Island', 5) },
+      { t: 'Lanza Ghostly Flicker por {2}{U} apuntando a las dos criaturas y resuelve: salen juntas y vuelven juntas.', h: j => { j.lanza('Ghostly Flicker'); j.apunta('Archaeomancer', 'Peregrine Drake'); j.resuelve(); } },
+      { t: 'Archaeomancer devuelve Ghostly Flicker a tu mano y Peregrine Drake endereza las tierras.', h: j => { j.apunta('Ghostly Flicker'); j.resuelve(2); } }] },
+  { id: 'displacer-brood', nombre: 'Eldrazi Displacer + Brood Monitor + Impact Tremors', familia: 'Parpadear', gana: 'Daño a cada oponente, sin límite',
+    cartas: [['Eldrazi Displacer', 'bf'], ['Brood Monitor', 'bf'], ['Impact Tremors', 'bf']], mana: 'CCC',
+    idea: 'Parpadear a Brood Monitor cuesta {2}{C}, y al entrar deja tres Eldrazi Scion que dan {C} cada uno: el siguiente parpadeo se paga solo. Impact Tremors hace 1 de daño por cada criatura que entra: cuatro por vuelta.',
+    ojo: 'Necesitas {2}{C} para el primer parpadeo. Sin Impact Tremors el combo igual da vueltas, pero no gana nada: hace falta algo que mire a las criaturas entrar o morir.',
+    inicio: [{ t: 'Con el maná que tienes, Eldrazi Displacer parpadea a Brood Monitor. Entra girado y deja tres Eldrazi Scion: 4 de daño.', h: j => { j.activa('Eldrazi Displacer', 'Exile another'); j.apunta('Brood Monitor'); j.resuelve(6); } }],
+    vuelta: [
+      { t: 'Sacrifica los tres Eldrazi Scion: {C}{C}{C}.', h: j => j.sacrifica('Eldrazi Scion', 3) },
+      { t: 'Paga {2}{C} y parpadea otra vez a Brood Monitor.', h: j => { j.activa('Eldrazi Displacer', 'Exile another'); j.apunta('Brood Monitor'); j.resuelve(); } },
+      { t: 'Se resuelve todo: tres Scion nuevos y 4 de daño a cada oponente.', h: j => j.resuelve(5) }] },
 ];
 /** Los disparos simultáneos se ordenan como quieras (CR 603.3b): Ulalek arriba. */
 function ulalekArriba() { const u = o => (/^Ulalek/.test(o.name) ? 1 : 0); S.stack.sort((a, b) => u(a) - u(b)); }
@@ -188,7 +275,7 @@ const RE_AL_ENTRAR = /^when (?:this|.+?) \w+ enters\b|^(?:this|.+?) \w+ enters (
 const faltaDeCombo = c => [...new Set(c.cartas.map(x => x[0]))].map(n => {
   const card = cardByName(n), yaEsta = c.cartas.every(x => x[0] !== n || x[1] === 'bf');
   if (!card) return { nombre: n, habs: [{ motivo: 'No está en la base de cartas' }] };
-  return { nombre: n, habs: coberturaCarta(card).filter(h => h.estado !== 'si' && !(yaEsta && RE_AL_ENTRAR.test(h.texto))) };
+  return { nombre: n, habs: coberturaCarta(card).filter(h => h.estado !== 'si' && !(c.noUsa && c.noUsa[n] && h.texto.includes(c.noUsa[n])) && !(yaEsta && RE_AL_ENTRAR.test(h.texto))) };
 }).filter(x => x.habs.length);
 
 /* ---------- la mesa aparte ---------- */
@@ -197,11 +284,11 @@ const COMBO = { guardada: null, fotos: [], lote: 0, vistos: 0, vuelta: null };
 function montarCombo(c) {
   S.fmt = 'commander'; mesaNueva(); S.autoTriggers = true;
   const puestas = [];
-  for (const [n, zona, une, mas] of c.cartas) {
+  for (const [n, zona, une, mas, mareo] of c.cartas) {
     const card = cardByName(n), nombre = card ? card.n : n;
     if (zona === 'hand') anotarEnLaMano('you', nombre);
     else if (zona === 'gy') moverCarta('you', 'pila', nombre, 'gy');
-    else { const q = agregarAlCampo('you', nombre); q.tapped = false; if (mas) cambiarContadores(q, '+1/+1', mas); puestas.push([q, une]); }
+    else { const q = agregarAlCampo('you', nombre); q.tapped = false; q.sick = !!mareo; if (mas) cambiarContadores(q, '+1/+1', mas); puestas.push([q, une]); }
   }
   for (const [q, une] of puestas) { const t = une && puestas.find(x => x[0] !== q && x[0].name === une); if (t) unirA(q.id, t[0].id, { manual: true }); }
   S.pool.you = c.mana || '';
@@ -249,7 +336,14 @@ const CONTADOR_MALO = /^(?:-\d\/-\d|stun|aturdimiento)$/;
 function fotoDeCombo() {
   const hay = new Map(), sumar = (k, n = 1) => hay.set(k, (hay.get(k) || 0) + n);
   const nombreDe = id => { const q = buscarPerm(id); return q ? q.name : ''; };
-  const estado = q => { const { id, card, name, cont, token, ctrl, adj, tuvoMas, ...x } = q; if (!tipoVivo(q, 'creature')) delete x.sick;   // el mareo solo les importa a las criaturas (CR 302.6)
+  const mios = new Set(S.bf.you.map(q => q.id)), soloClaves = x => !x.dp && !x.dt && x.claves;
+  // «gana prisa hasta el fin del turno»: cuenta una vez, y nada si ya la tenía impresa (CR 702.10c)
+  const deTurno = q => [...new Set((S.hastaFin || []).filter(x => x.id === q.id && soloClaves(x)).flatMap(x => x.claves.map(c => c.join(' '))))].filter(k => !fichaDe(q.card).claves.some(c => `${c.nombre} ${c.valor}` === k)).sort();
+  const estado = q => { const { id, card, name, cont, token, ctrl, adj, tuvoMas, par, ...x } = q, claves = deTurno(q);
+    if (claves.length) x.deTurno = claves;
+    if (parejaDe(q)) x.pareja = nombreBase(parejaDe(q).name);
+    if (S.loyalty[q.id] === S.turn) x.lealtadUsada = true;   // cada planeswalker, no su número: el que volvió es otro (CR 400.7)
+    if (!tipoVivo(q, 'creature') || tieneClave(q, 'haste')) delete x.sick;   // el mareo solo les importa a las criaturas sin prisa (CR 302.6, 702.10)
     return JSON.stringify([adj ? nombreDe(adj) : '', Object.entries(x).filter(e => e[1] && e[0] !== 'dueno').sort()]); };
   for (const q of S.bf.you) {
     sumar(`${q.token ? 'ficha' : 'campo'}|${nombreBase(q.name)}|${estado(q)}`);
@@ -263,8 +357,8 @@ function fotoDeCombo() {
   sumar('biblioteca', S.lib.you.length);
   sumar('lanzados', (S.lanzados || []).length);
   const porTurno = [...S.bf.you, ...S.bf.opp].some(q => triggerClauses(q.card).some(cl => /for the first time/i.test(cl.cond)));   // la primera vez del turno no se repite
-  const fijo = JSON.stringify([porTurno && S.vidaTurno ? S.vidaTurno.ya : 0, S.turn, S.active, S.step, S.lands, S.loyalty, (S.pend || []).map(d => d.tipo), S.bf.opp.map(q => [q.name, estado(q), q.cont]), S.hastaFin, S.gratis, S.rebajaSig, S.marcas]);
-  return { fijo, hay, pila: S.stack.map(o => `${o.name.replace(/(?: \(copia\))+$/, '')}|${o.targets || ''}|${o.pay === false ? 'no' : ''}`) };
+  const fijo = JSON.stringify([porTurno && S.vidaTurno ? S.vidaTurno.ya : 0, S.turn, S.active, S.step, S.lands, (S.pend || []).map(d => d.tipo), S.bf.opp.map(q => [q.name, estado(q), q.cont]), (S.hastaFin || []).filter(x => buscarPerm(x.id) && !(mios.has(x.id) && soloClaves(x))), S.gratis, S.rebajaSig, S.marcas]);
+  return { fijo, hay, pila: S.stack.map(o => `${o.name.replace(/ \((?:copia|ficha)\)/g, '')}|${o.targets || ''}|${o.pay === false ? 'no' : ''}`) };
 }
 /** Avisos que no ponen en duda la vuelta: decisiones que se toman al resolver, vidas en 0, prioridad, multikicker sin pagar. */
 const AVISO_NORMAL = /^(?:603\.3|704\.5a|117\.|903\.10a|702\.33d)/;

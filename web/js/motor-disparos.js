@@ -16,7 +16,10 @@ function splitClause(par) {
   return { cond: abrir(m[1]), effect: abrir(m[2]), raw: p };
 }
 /** Habilidades disparadas de una carta: [{ cond, effect, raw }]. */
-definirCampo('disparos', (card, x) => x.parrafos.filter(par => RE_EMPIEZA_DISPARO.test(par.replace(RE_PALABRA_HABILIDAD, ''))).map(splitClause).filter(Boolean));
+definirCampo('disparos', (card, x) => x.parrafos.map((par, i) => {
+  const cl = RE_EMPIEZA_DISPARO.test(par.replace(RE_PALABRA_HABILIDAD, '')) ? splitClause(par) : null, modos = cl && modosDeDisparo(cl.effect, x.parrafos.slice(i + 1));   // lanzar.js
+  return modos ? { ...cl, modos } : cl;
+}).filter(Boolean));
 const triggerClauses = card => fichaDe(card).disparos;
 
 /* ---------- ¿el hechizo encaja con el filtro del disparo? ---------- */
@@ -212,7 +215,6 @@ function analyseEffect(effect) {
   if (/copy all other activated and triggered abilities you control/.test(c)) out.copyAbil = true;
   if (/copy all spells you control/.test(c)) out.copy = 'allYourSpells';
   else if (/copy (it|that spell|the spell)/.test(c)) out.copy = 'cause';
-  else if (/copy target (instant|sorcery|spell)/.test(c)) out.copy = 'target';
   return out;
 }
 
@@ -254,7 +256,7 @@ function collectTriggers(ev) {
       const m = condMatches(cl.cond, ev, src);
       if (!m) continue;
       const efecto = ev.type === 'vida' ? conCantidad(cl.effect, Math.abs(ev.d)) : cl.effect, eff = analyseEffect(efecto);
-      const base = { src, ctrl: src.ctrl, cond: cl.cond, effect: efecto, sure: m.sure, ...eff };
+      const base = { src, ctrl: src.ctrl, cond: cl.cond, effect: efecto, sure: m.sure, ...eff, ...(cl.modos ? { modosDe: ev.type === 'vida' ? { ...cl.modos, opciones: cl.modos.opciones.map(t => conCantidad(t, Math.abs(ev.d))) } : cl.modos } : {}) };
       const amp = extraTriggers(base, src);
       found.push({ ...base, amp: amp.why });
       for (let i = 0; i < amp.extra; i++) found.push({ ...base, amp: amp.why, isExtra: true });
@@ -289,7 +291,7 @@ function fireTriggers(ev, causeId) {
     const obj = {
       id: uid++, kind: 'trigger', name: `${t.src.name} — ${t.cond}`, card: t.src.card, ctrl: t.ctrl,
       targets: '', effect: t.effect, optional: t.optional, cost: t.cost, pay: true,
-      copy: t.copy, copyAbil: t.copyAbil, causeId, srcPerm: t.src.id, auto: true,
+      copy: t.copy, copyAbil: t.copyAbil, causeId, srcPerm: t.src.id, auto: true, ...(t.modosDe ? { modosDe: t.modosDe } : {}),
     };
     S.stack.push(obj);
     const f = [

@@ -419,7 +419,7 @@ function renderPila() {
       ${dmg.some(d => d) ? `<div><span class="grande">${igual ? dmg[0] : dmg.join(' / ')}</span> <span class="chica muted">de daño a ${igual ? '<b>cada</b> oponente' : 'los oponentes'}</span></div>` : ''}
       <div class="cifras"><span><b>${t.spells}</b>hechizos</span><span><b>${t.triggers}</b>disparos</span><span><b>${t.copies}</b>copias</span><span><b>${t.tokens}</b>fichas</span></div></div>`;
   }
-  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? (d.custodia ? `custodia: ¿${esc(pname(d.quien))} paga?` : `¿pagó ${esc(d.coste)}?`) : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : d.tipo === 'tomarArriba' ? 'mirar las de arriba' : d.tipo === 'cascada' ? `¿lanzas ${esc(d.carta)}?` : d.tipo === 'exilioRival' ? `${esc(pname(d.def))} exilia de su biblioteca` : d.tipo === 'exiliarCementerio' ? `¿exilias ${esc(d.nombre)}?` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
+  for (const d of S.pend || []) h += `<button class="op pri pend-dec" data-pend="${d.id}"><span class="ot">${esc(d.fuente)}: ${d.tipo === 'adivinar' ? `adivinar ${d.n}` : d.tipo === 'contadores' ? '¿cuántos contadores quitaste?' : d.tipo === 'buscarVarias' ? 'buscar y exiliar' : d.tipo === 'unir' ? '¿a qué se une?' : d.tipo === 'pagaOno' ? (d.custodia ? `custodia: ¿${esc(pname(d.quien))} paga?` : `¿pagó ${esc(d.coste)}?`) : d.tipo === 'sacrificar' ? `${esc(pname(d.p))} sacrifica ${d.n}` : d.tipo === 'paridad' ? '¿par o impar?' : d.tipo === 'enderezar' ? `endereza hasta ${d.n}` : d.tipo === 'emparejar' ? '¿con quién se empareja?' : d.tipo === 'tomarArriba' ? 'mirar las de arriba' : d.tipo === 'cascada' ? `¿lanzas ${esc(d.carta)}?` : d.tipo === 'exilioRival' ? `${esc(pname(d.def))} exilia de su biblioteca` : d.tipo === 'exiliarCementerio' ? `¿exilias ${esc(d.nombre)}?` : 'buscar en la biblioteca'}</span><span class="estado">Decidir</span><span class="os">Falta tu decisión de cuando se resolvió</span></button>`;
   if (!S.stack.length) h += '<div class="vacio">La pila está vacía: el jugador activo puede lanzar conjuros y jugar tierras en sus fases principales.</div>';
   else {
     h += `<div class="chica muted" style="margin:2px 0 6px">Arriba se resuelve primero · toca un objeto para verlo</div>`;
@@ -593,6 +593,7 @@ function abrirImpronta(id) {
 
 /* ---------- decisiones al entrar o al resolver ---------- */
 function abrirDecision(dec) {
+  MESA.preguntada.add(dec.clave);   // ya está abierta: al tocar una opción no se vuelve a abrir en blanco
   if (dec.tipo === 'impronta') return abrirImpronta(dec.q.id);
   if (dec.tipo === 'tipo') return abrirTipo(dec.q.id);
   if (dec.tipo === 'unir') return abrirUnir(dec.q.id);
@@ -607,6 +608,8 @@ function abrirDecision(dec) {
   if (dec.tipo === 'exilioRival') return abrirExilioRival(d.id);
   if (dec.tipo === 'exiliarCementerio') return abrirExiliarCementerio(d.id);
   if (dec.tipo === 'paridad') return abrirParidad(d.id);
+  if (dec.tipo === 'enderezar') return abrirEnderezar(d.id);
+  if (dec.tipo === 'emparejar') return abrirEmparejar(d.id);
   if (dec.tipo === 'adivinar') return abrirMirar(d.p, d.n, { como: 'adivinar', fijo: true, titulo: `${esc(d.fuente)}: adivinar ${d.n}`, listo: lista => cumplirAdivinar(d.id, lista) });
   if (dec.tipo === 'buscar') return abrirBusquedaPend(d.id);
   if (dec.tipo === 'contadores') return abrirContadores(d.id);
@@ -619,20 +622,21 @@ function abrirModos(stackId) {
   const elegidos = [];
   abrirHoja(`${esc(o0.name)}: modos`, cuerpo => {
     const o = S.stack.find(x => x.id === stackId);
-    const m = o && modosDeHechizo(o.card);
+    const m = o && modosDeObjeto(o), disparo = o && o.kind !== 'spell';
     if (!o || !m || o.modos || o.modosMano) return cerrarHoja();
     const veces = k => elegidos.filter(x => x === k).length;
     const cuantos = m.min === m.max ? `${m.min}` : `entre ${m.min} y ${m.max}`;
     const ops = m.opciones.map((t, k) => ({ id: 'mo' + k, grupo: k === 0 ? `Elige ${cuantos}${m.repetir ? ' (puedes repetir)' : ''}` : '',
       titulo: `${veces(k) ? (veces(k) > 1 ? `${veces(k)}× ` : '✓ ') : ''}${esc(t)}`.replace(/(\{[^}]+\})+/g, x => manaHTML(x)), cerrar: false,
-      sub: m.repetir && veces(k) && elegidos.length < m.max ? 'Toca de nuevo para elegirlo otra vez' : '',
+      sub: !modoPosible(o, k) ? 'No tiene ningún objetivo legal: no se puede elegir (CR 700.2b)' : m.repetir && veces(k) && elegidos.length < m.max ? 'Toca de nuevo para elegirlo otra vez' : '',
       fn: () => { if (!m.repetir && veces(k)) elegidos.splice(elegidos.indexOf(k), 1); else if (elegidos.length < m.max) elegidos.push(k); return null; } }));
     if (elegidos.length >= m.min && elegidos.length) ops.unshift({ id: 'moOk', titulo: `Listo: ${elegidos.length} modo${elegidos.length > 1 ? 's' : ''}`, pri: true,
       sub: elegidos.length < m.max ? `Puedes elegir hasta ${m.max}` : 'Después se eligen los objetivos de cada uno', fn: () => elegirModos(stackId, elegidos) });
     if (elegidos.length) ops.push({ id: 'moBorrar', grupo: 'Otra opción', titulo: 'Empezar de nuevo', cerrar: false, fn: () => { elegidos.length = 0; return null; } });
+    if (disparo && m.min > 0 && !m.opciones.some((t, k) => modoPosible(o, k))) ops.unshift({ id: 'moSin', titulo: 'Quitar el disparo de la pila', pri: true, sub: 'Ningún modo se puede elegir (CR 700.2b)', fn: () => sinObjetivosLegales(stackId) });
     ops.push({ id: 'moMano', grupo: elegidos.length ? '' : 'Otra opción', titulo: 'Los elijo en la mesa', sub: 'Playmat no hará el efecto: hazlo tú', fn: () => modosAMano(stackId) });
     pintarConOpciones(cuerpo, o.card, o.name, ops, {
-      arriba: `<p class="chica" style="margin:0 0 10px">«${esc(m.linea)}» Los modos se eligen al lanzar, antes que los objetivos ${reglaHTML('601.2b')}. Elegidos: ${elegidos.length} de ${m.max}.</p>` });
+      arriba: `<p class="chica" style="margin:0 0 10px">«${esc(m.linea)}» Los modos se eligen al ${disparo ? 'poner el disparo en la pila' : 'lanzar'}, antes que los objetivos ${reglaHTML(disparo ? '700.2b' : '601.2b')}. Elegidos: ${elegidos.length} de ${m.max}.</p>` });
   }, { nueva: true });
 }
 /* ---------- objetivos (CR 601.2c, 603.3d) ---------- */
@@ -650,9 +654,10 @@ function abrirObjetivos(stackId) {
     const ya = est.listas[k] || (est.listas[k] = []);
     const cands = candidatosObjetivo(o, sp).filter(c => !ya.some(x => x.zona === c.zona && (x.id ?? x.nombre) === (c.id ?? c.nombre)));
     const dueño = c => { if (c.zona === 'jugador') return ` <span class="muted">(${S.life[c.p]} vidas)</span>`; const q = c.zona === 'bf' && buscarPerm(c.id); return q && q.ctrl !== o.ctrl ? ` <span class="muted">(de ${esc(pname(q.ctrl))})</span>` : c.zona === 'gy' ? ' <span class="muted">(cementerio)</span>' : c.zona === 'pila' ? ' <span class="muted">(en la pila)</span>' : ''; };
-    const ops = cands.map((c, i) => ({ id: 'ob' + i, grupo: i === 0 ? `Elige ${sp.hasta ? `hasta ${sp.n}: ` : sp.n > 1 ? sp.n + ': ' : ''}${filtroAlEspanol(sp.filtro)}` : '',
+    const ops = cands.map((c, i) => ({ id: 'ob' + i, grupo: i === 0 ? `Elige ${sp.libre && sp.hasta ? 'cuántos quieras: ' : sp.hasta ? `hasta ${sp.n}: ` : sp.n > 1 ? sp.n + ': ' : ''}${filtroAlEspanol(sp.filtro)}` : '',
       titulo: `${esc(c.nombre)}${dueño(c)}`, pri: i === 0, sub: c.aviso ? esc(c.aviso) : '', cerrar: false,
       fn: () => { ya.push(c); return ya.length >= sp.n ? avanzar() : null; } }));
+    if (o.previosObj) ops.push({ id: 'obIgual', grupo: 'Es una copia', titulo: `Dejar el mismo: ${esc(o.previosObj.flat().map(x => x.nombre).join(', '))}`, sub: 'Puedes cambiarlo o dejarlo como estaba (CR 707.10c)', fn: () => dejarObjetivos(stackId) });
     if (sp.hasta || ya.length) ops.push({ id: 'obNo', grupo: cands.length ? 'Otra opción' : '', titulo: ya.length ? 'Listo con estos' : 'Ninguno',
       sub: sp.hasta && !ya.length ? 'Dice «hasta»: puedes no elegir (CR 601.2c)' : '', cerrar: false, fn: avanzar });
     if (!cands.length && !ya.length && !sp.hasta) ops.push({ id: 'obSin', grupo: 'No hay objetivos legales', titulo: o.kind === 'spell' ? 'Avisar: no se podía lanzar' : 'Quitar el disparo de la pila',
@@ -845,6 +850,35 @@ function abrirParidad(id) {
       { id: 'pPar', grupo: 'Esas criaturas no pueden bloquear este turno', titulo: 'Par', pri: cuenta(true) >= cuenta(false), sub: `El 0 es par · ${cuenta(true)} criatura(s) del rival`, fn: () => cumplirParidad(id, true) },
       { id: 'pImpar', titulo: 'Impar', pri: cuenta(false) > cuenta(true), sub: `${cuenta(false)} criatura(s) del rival`, fn: () => cumplirParidad(id, false) },
     ], { arriba: `<p class="chica" style="margin:0 0 10px">Se mira el valor de maná de cada criatura ${reglaHTML('202.3')}.</p>` });
+  }, { nueva: true });
+}
+
+/* ---------- enderezar hasta N y emparejar (copiar.js) ---------- */
+function abrirEnderezar(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  const elegidos = new Set();
+  abrirHoja(`Endereza hasta ${d0.n}`, cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    const qs = d.ids.map(buscarPerm).filter(Boolean);
+    const ops = qs.map((q, i) => ({ id: 'en' + q.id, grupo: i === 0 ? 'Tus giradas' : '', titulo: `${elegidos.has(q.id) ? '✓ ' : ''}${esc(q.name)}`, cerrar: false,
+      fn: () => { if (elegidos.has(q.id)) elegidos.delete(q.id); else if (elegidos.size < d.n) elegidos.add(q.id); return null; } }));
+    ops.unshift({ id: 'enOk', titulo: elegidos.size ? `Enderezar ${elegidos.size}` : 'No enderezar ninguna', pri: elegidos.size > 0, fn: () => cumplirEnderezar(id, [...elegidos]) });
+    pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">Se elige al resolverse, no usa objetivos ${reglaHTML('608.2d')}. Elegidas: ${elegidos.size} de ${d.n}.</p>` });
+  }, { nueva: true });
+}
+function abrirEmparejar(id) {
+  const d0 = (S.pend || []).find(x => x.id === id);
+  if (!d0) return;
+  abrirHoja('¿Con quién se empareja?', cuerpo => {
+    const d = (S.pend || []).find(x => x.id === id);
+    if (!d) return cerrarHoja();
+    const ops = S.bf[d.p].filter(q => q.id !== d.de && libreParaPareja(q, d.p)).map((q, i) => ({ id: 'em' + q.id, grupo: i === 0 ? 'Criaturas tuyas sin pareja' : '', pri: i === 0, titulo: esc(q.name), fn: () => cumplirEmparejar(id, q.id) }));
+    ops.push({ id: 'emNo', grupo: 'Otra opción', titulo: 'No emparejar', fn: () => cumplirEmparejar(id, null) });
+    pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, ops, {
+      arriba: `<p class="chica" style="margin:0 0 10px">Siguen emparejadas mientras las dos sean criaturas en el campo y las controles tú ${reglaHTML('702.95a')}.</p>` });
   }, { nueva: true });
 }
 
@@ -1213,7 +1247,7 @@ function abrirPermanente(ids) {
       ops.push({ id: 'mando', titulo: 'Volver a la zona de mando', sub: 'Puedes hacerlo si va al cementerio o al exilio (CR 903.9a)', fn: () => { sacarDeLaMesa(q1); push(`${q1.name} vuelve a la zona de mando`, 'ok', [F('ok', 'El comandante puede volver a la zona de mando', '903.9a', '')]); } });
     ops.push({ id: 'quitar', titulo: 'Quitar de la mesa', sub: 'Sin dejar registro: para corregir el tablero', fn: () => sacarDeLaMesa(q1) });
     const estado = [q1.tapped ? 'girado' : 'enderezado', q1.sick && criatura ? (tieneClave(q1, 'haste') ? 'con mareo, pero tiene prisa' : 'con mareo') : '', q1.token ? 'ficha' : '', cartaImpronta(q1) ? `exilió ${q1.imprint}` : '', q1.tipo ? `tipo ${q1.tipo}` : '', resumenContadores(q1),
-      q1.adj && buscarPerm(q1.adj) ? `unida a ${buscarPerm(q1.adj).name}` : '', q1.dueno && q1.dueno !== p ? `${p === 'you' ? 'la controlas tú' : 'la controla ' + pname(p)}; es de ${q1.dueno === 'you' ? 'ti' : pname(q1.dueno)}` : p === 'you' ? 'la controlas tú' : `controla ${pname(p)}`].filter(Boolean).join(' · ');
+      parejaDe(q1) ? `emparejada con ${esc(parejaDe(q1).name)}` : '', q1.adj && buscarPerm(q1.adj) ? `unida a ${buscarPerm(q1.adj).name}` : '', q1.dueno && q1.dueno !== p ? `${p === 'you' ? 'la controlas tú' : 'la controla ' + pname(p)}; es de ${q1.dueno === 'you' ? 'ti' : pname(q1.dueno)}` : p === 'you' ? 'la controlas tú' : `controla ${pname(p)}`].filter(Boolean).join(' · ');
     const vivas = textoCaracteristicas(q1);
     pintarConOpciones(cuerpo, c, q1.name, ops, { arriba: `<div class="chica muted" style="margin-bottom:8px">${esc(estado)}</div>${vivas ? `<div class="chica vivas" style="margin:-4px 0 8px">${esc(vivas)} ${reglaHTML('613.1')}</div>` : ''}` });
   }, { nueva: true });
@@ -1233,7 +1267,7 @@ function abrirObjeto(id) {
     if (ob.optional) ops.push({ id: 'pay', titulo: ob.cost ? (ob.pay ? `No pagar ${esc(ob.cost)}` : `Pagar ${esc(ob.cost)}`) : (ob.pay ? 'No hacerlo («puedes»)' : 'Sí hacerlo («puedes»)'), sub: `La decisión y el pago se hacen al resolver (CR 603.5)${ob.cost && manaDelCoste(ob.cost) ? ` · tu reserva: ${esc(S.pool[ob.ctrl] || 'vacía')}` : ''}`, cerrar: false, fn: () => { ob.pay = !ob.pay; } });
     if (!tope) ops.push({ id: 'sube', titulo: 'Subir una posición', sub: 'Solo vale entre disparos que fueron a la pila a la vez (CR 603.3b)', cerrar: false, fn: () => moverEnPila(id, 1) });
     if (i > 0) ops.push({ id: 'baja', titulo: 'Bajar una posición', cerrar: false, fn: () => moverEnPila(id, -1) });
-    if (ob.kind === 'spell' && modosDeHechizo(ob.card) && !ob.modos) ops.push({ id: 'mods', titulo: 'Elegir los modos', pri: true, sub: 'Se eligen al lanzar, antes que los objetivos (CR 601.2b)', fn: () => { delete ob.modosMano; setTimeout(() => abrirModos(id), 0); } });
+    if (modosDeObjeto(ob) && !ob.modos) ops.push({ id: 'mods', titulo: 'Elegir los modos', pri: true, sub: ob.kind === 'spell' ? 'Se eligen al lanzar, antes que los objetivos (CR 601.2b)' : 'Se eligen al ponerlo en la pila, antes que los objetivos (CR 700.2b)', fn: () => { delete ob.modosMano; setTimeout(() => abrirModos(id), 0); } });
     if (ob.kicker) ops.push({ id: 'kick', titulo: `Pagaste el kicker ${ob.kicker.join(' y ')}`, sub: 'CR 702.33a', fn: () => {} });
     if (ob.evocado) ops.push({ id: 'evoc', titulo: 'Se lanzó por evocar: al entrar se sacrifica', sub: 'CR 702.74a', fn: () => {} });
     if (ob.multikicker) ops.push({ id: 'mkick', titulo: `Pagaste el multikicker ${vecesEnTexto(ob.multikicker)}`, sub: 'CR 702.33c', fn: () => {} });

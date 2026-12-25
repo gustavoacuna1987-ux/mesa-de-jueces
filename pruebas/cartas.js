@@ -637,3 +637,119 @@ carta('Teferi, Temporal Pilgrim', 'al robar, su contador es de lealtad de verdad
 carta('Ambitious Assault', 'no sabe qué es «modificada»: avisa, no decide', ([n]) => {
   mesaCarta('RCC'); const b = hay('Grizzly Bears'); lanzaBien(n); const e = resuelve(); igual([pt(b), S.hand.you], ['4/2', []]); cierto(/Revisa la condición/.test(mensajes(e)), mensajes(e));
 });
+
+/* ---------- copiar, parpadear y enderezar (laboratorio de combos, etapa 2b; copiar.js) ---------- */
+/** Elige un modo del disparo que lo espera. */
+const eligeModo = trozo => JUGAR.modo(trozo);
+/** Pasa por el paso final y resuelve lo que salga. */
+const alFinal = () => { empieza('end'); resuelve(); };
+carta('Kiki-Jiki, Mirror Breaker', 'la copia entra con prisa, sin legendarias, y se sacrifica al empezar el paso final', ([n]) => {
+  mesaCarta(); const k = hay(n), v = hay('Vito, Thorn of the Dusk Rose'), b = hay('Grizzly Bears'), r = hay('Serra Angel', 'opp');
+  activaBien(k, 'Create a token'); const o = S.stack[0]; igual(candidatosObjetivo(o, objetivosPedidos(o)[0]).map(x => x.id), [b.id], 'ni las legendarias ni las del rival'); cierto(v && r);
+  cambiarContadores(b, '+1/+1', 3); apunta(n, b); resuelve();
+  const c = elQue('Grizzly Bears'); igual(enCampo('Grizzly Bears').length, 2); const f = enCampo('Grizzly Bears').find(q => q.token);
+  igual([pt(f), tieneClave(f, 'haste'), tieneClave(b, 'haste'), k.tapped, c === b], ['2/2', true, false, true, true], 'copia lo impreso, no los contadores (CR 707.2)');
+  alFinal(); igual([enCampo('Grizzly Bears'), S.gy.you, S.alFinal], [[b], [], []]);
+  alFinal(); igual(enCampo('Grizzly Bears').length, 1, 'sale una sola vez');
+});
+carta('Kiki-Jiki, Mirror Breaker', 'copia lo que el original dice: una copia de una copia también tiene prisa, y Brood Monitor trae sus tres fichas', ([n]) => {
+  mesaCarta(); const k = hay(n); hay('Brood Monitor'); activaBien(k, 'Create a token'); apunta(n, elQue('Brood Monitor')); resuelve(); igual(enCampo('Eldrazi Scion').length, 3);
+  k.tapped = false; activaBien(k, 'Create a token'); apunta(n, enCampo('Brood Monitor').find(q => q.token)); resuelve();
+  igual([enCampo('Brood Monitor').filter(q => tieneClave(q, 'haste')).length, enCampo('Eldrazi Scion').length], [2, 6]);
+  const guardada = serializar(); restaurar(guardada); igual(enCampo('Brood Monitor').filter(q => tieneClave(q, 'haste')).length, 2, 'al guardar y volver sigue con prisa');
+  alFinal(); igual([enCampo('Brood Monitor').length, enCampo('Eldrazi Scion').length], [1, 6]);
+});
+carta('Kiki-Jiki, Mirror Breaker', 'si le sacan el objetivo no crea nada; si roban la ficha, no la puedes sacrificar', ([n]) => {
+  mesaCarta(); const k = hay(n), b = hay('Grizzly Bears'); activaBien(k, 'Create a token'); apunta(n, b); moverPermanente(b.id, 'gy'); resuelve(); igual([S.bf.you.length, (S.alFinal || []).length], [1, 0]);
+  const c = hay('Serra Angel'); k.tapped = false; activaBien(k, 'Create a token'); apunta(n, c); resuelve();
+  ganarControl(enCampo('Serra Angel').find(q => q.token), 'opp'); alFinal(); igual([enCampo('Serra Angel').length, enCampo('Serra Angel', 'opp').length], [1, 1], 'CR 701.21a');
+});
+carta('Splinter Twin', 'la criatura encantada se copia a sí misma; la copia no trae el aura y se exilia al final', ([n]) => {
+  mesaCarta(); const b = hay('Grizzly Bears'), a = hay(n); unirA(a.id, b.id, { manual: true });
+  activaBien(b, 'Create a token'); resuelve(); const f = enCampo('Grizzly Bears').find(q => q.token);
+  igual([tieneClave(f, 'haste'), habilidadesDePerm(f).length, enCampo(n).length], [true, 0, 1]);
+  b.tapped = false; activaBien(b, 'Create a token'); moverPermanente(b.id, 'gy'); resuelve(); igual(cuantos(/Grizzly/), 2, 'si el original se fue, igual se copia como era (CR 608.2h)');
+  alFinal(); igual([cuantos(/Grizzly/), S.gy.you.slice().sort()], [0, ['Grizzly Bears', n]]);
+});
+carta('Heat Shimmer', 'copia cualquier criatura, y la ficha misma dice que se exilia', ([n]) => {
+  mesaCarta('RCC', { mano: [n] }); const r = hay('Serra Angel', 'opp'); lanzaBien(n); apunta(n, r); resuelve();
+  const f = elQue('Serra Angel'); igual([f.token, tieneClave(f, 'haste'), tieneClave(f, 'flying'), pt(f)], [true, true, true, '4/4']); alFinal(); igual([cuantos(/Serra/), cuantos(/Serra/, 'opp')], [0, 1]);
+});
+carta(['Molten Duplication', 'Saheeli Rai'], 'la copia además es un artefacto y gana prisa', () => {
+  mesaCarta('RC', { mano: ['Molten Duplication'] }); const b = hay('Grizzly Bears'); lanzaBien('Molten Duplication'); apunta('Molten Duplication', b); resuelve();
+  let f = enCampo('Grizzly Bears').find(q => q.token); igual(['artifact', 'creature', 'bear'].map(t => tipoVivo(f, t)), [true, true, true]); cierto(tieneClave(f, 'haste') && !tipoVivo(b, 'artifact')); alFinal(); igual([cuantos(/Grizzly/), S.gy.you], [1, ['Molten Duplication']]);
+  S.step = 3; S.stack = []; const s = hay('Saheeli Rai'); activaBien(s, 'Create a token'); apunta('Saheeli', b); resuelve(); f = enCampo('Grizzly Bears').find(q => q.token);
+  igual([lealtadDe(s), tieneClave(f, 'haste'), tipoVivo(f, 'artifact')], [1, true, true]); empieza('cleanup'); cierto(tieneClave(f, 'haste'), '«gains haste» sin plazo no se acaba en la limpieza'); alFinal(); igual(cuantos(/Grizzly/), 1);
+});
+carta('Twinflame', 'una copia por cada objetivo; cada objetivo después del primero cuesta {2}{R}', ([n]) => {
+  mesaCarta('RRCCC', { mano: [n] }); const a = hay('Grizzly Bears'), b = hay('Serra Angel'); lanzaBien(n); igual(S.pool.you.length, 3); apunta(n, [a, b]); igual(S.pool.you, '', 'paga {2}{R} por el segundo'); resuelve();
+  igual([cuantos(/Grizzly/), cuantos(/Serra/), S.bf.you.filter(q => q.token && tieneClave(q, 'haste')).length], [2, 2, 2]); alFinal(); igual(S.bf.you.map(q => q.id), [a.id, b.id]);
+  mesaCarta('RC', { mano: [n] }); hay('Grizzly Bears'); lanzaBien(n); apunta(n, []); resuelve(); igual(S.bf.you.length, 1, 'también se puede lanzar sin objetivos');
+});
+carta('Dualcaster Mage', 'la copia conserva el objetivo o elige otro; la copia de Twinflame no paga ni cambia de cantidad', ([n]) => {
+  mesaCarta('RRRCCC'); S.hand.you = ['Lightning Bolt', n]; const b = hay('Serra Angel', 'opp'); lanzaBien('Lightning Bolt'); apunta('Lightning Bolt', b); lanzaBien(n); S.passes = passesNeeded(); actResolve();
+  apunta(n, 'Lightning Bolt'); S.passes = passesNeeded(); actResolve(); const c = S.stack[1]; igual([c.isCopy, faltanObjetivos(c)], [true, true]);
+  dejarObjetivos(c.id); igual([c.objetivos[0][0].id, faltanObjetivos(c)], [b.id, false]); resuelve(); igual([b.dano || 0, cuantos(/Serra/, 'opp'), S.gy.you], [6, 0, ['Lightning Bolt']], '3 + 3 a un 4/4');
+  mesaCarta('RRRRRCCC'); S.hand.you = ['Twinflame', n]; const x = hay('Grizzly Bears'), y = hay('Memnite'); lanzaBien('Twinflame'); apunta('Twinflame', x); lanzaBien(n); S.passes = passesNeeded(); actResolve();
+  apunta(n, 'Twinflame'); S.passes = passesNeeded(); actResolve(); const k = S.stack[1], pool = S.pool.you; igual(objetivosPedidos(k)[0].n, 1, 'un objetivo, como el original (CR 707.10c)');
+  apunta('Twinflame (copia)', y); igual(S.pool.you, pool); resuelve(); igual([enCampo('Memnite').length, enCampo('Grizzly Bears').length], [2, 2]);
+});
+carta('Naru Meha, Master Wizard', 'solo copia hechizos tuyos, y la copia de un hechizo con modos mantiene el modo', ([n]) => {
+  mesaCarta('UUUCCCCC'); S.hand.you = ['Izzet Charm', n]; S.pool.you = 'URUUCCCC'; const b = hay('Grizzly Bears', 'opp'); lanzaBien('Izzet Charm'); JUGAR.modo('damage'); apunta('Izzet Charm', b); lanzaBien(n); S.passes = passesNeeded(); actResolve();
+  apunta(n, 'Izzet Charm'); S.passes = passesNeeded(); actResolve(); const c = S.stack[1]; igual([c.modos, faltanModos(c)], [S.stack[0].modos, false], 'CR 707.10');
+  S.stack[0].ctrl = 'opp'; S.stack.push({ id: uid++, kind: 'trigger', name: n, card: cardByName(n), ctrl: 'you', effect: 'copy target instant or sorcery spell you control.', targets: '' }); const t = S.stack[2]; igual(candidatosObjetivo(t, objetivosPedidos(t)[0]).map(x => x.id), [c.id]);
+});
+carta('Deceiver Exarch', 'elige el modo al dispararse, y un modo sin objetivos no se puede elegir', ([n]) => {
+  mesaCarta(); const w = hay('Wastes'); w.tapped = true; disparar(entrar('you', n)); const o = S.stack[0]; igual([faltanModos(o), faltanObjetivos(o), siguienteDecision().tipo], [true, false, 'modos']);
+  igual(elegirModos(o.id, [1]).lvl, 'err', 'el rival no tiene permanentes (CR 700.2b)'); eligeModo('Untap'); apunta(n, w); resuelve(); igual(w.tapped, false);
+  const r = hay('Wastes', 'opp'); disparar(entrar('you', n)); eligeModo('Tap target'); apunta(n, r); resuelve(); igual(r.tapped, true);
+});
+carta(['Pestermite', 'Bounding Krasis'], 'gira o endereza: hace lo contrario de como estaba, y es opcional', l => {
+  for (const n of l) { mesaCarta(); const b = hay('Grizzly Bears', 'opp'); for (const quiere of [true, false]) { disparar(entrar('you', n)); apunta(n, b); resuelve(); igual(b.tapped, quiere); }
+    disparar(entrar('you', n)); apunta(n, b); S.stack[0].pay = false; resuelve(); igual(b.tapped, false); }
+});
+carta('Zealous Conscripts', 'toma el control, endereza y da prisa; al terminar el turno se devuelve', ([n]) => {
+  mesaCarta(); const r = hay('Serra Angel', 'opp'); r.tapped = true; disparar(entrar('you', n)); apunta(n, r); resuelve(); igual([r.ctrl, r.tapped, tieneClave(r, 'haste')], ['you', false, true]);
+  empieza('cleanup'); igual([r.ctrl, tieneClave(r, 'haste')], ['opp', false]);
+});
+carta(['Village Bell-Ringer', 'Hyrax Tower Scout', 'Corridor Monitor'], 'enderezan tus criaturas, o la que elijas', ([v, h, c]) => {
+  mesaCarta(); const a = hay('Grizzly Bears'), w = hay('Wastes'), r = hay('Grizzly Bears', 'opp'), todos = [a, w, r]; todos.forEach(q => { q.tapped = true; });
+  disparar(entrar('you', v)); resuelve(); igual(todos.map(q => q.tapped), [false, true, true]);
+  disparar(entrar('you', h)); apunta(h, r); resuelve(); igual(r.tapped, false); a.tapped = true; disparar(entrar('you', c)); apunta(c, a); resuelve(); igual(a.tapped, false);
+});
+carta(['Peregrine Drake', 'Palinchron', 'Great Whale', 'Cloud of Faeries'], '«hasta N tierras»: si hay más giradas, eliges cuáles', l => {
+  for (const n of l) {
+    const max = { 'Peregrine Drake': 5, 'Cloud of Faeries': 2 }[n] || 7; mesaCarta(); const ts = Array.from({ length: max }, () => hay('Island')); const b = hay('Grizzly Bears'); b.tapped = true;
+    const gira = () => ts.forEach(q => { q.tapped = true; }); gira(); disparar(entrar('you', n)); resuelve(); igual([ts.some(q => q.tapped), b.tapped], [false, true], n);
+    ts.push(hay('Forest')); gira(); disparar(entrar('you', n)); resuelve(); const d = pendiente('enderezar'); igual(ts.every(q => q.tapped), true);
+    igual(cumplirEnderezar(d.id, ts.map(q => q.id)).lvl, 'err', 'son hasta ' + max); cumplirEnderezar(d.id, ts.slice(1).map(q => q.id)); igual([ts[0].tapped, ts.slice(1).some(q => q.tapped), S.pend.length], [true, false, 0]);
+  }
+  S.pool.you = 'UUCC'; activaBien(hay('Palinchron'), 'Return this'); resuelve(); igual(S.hand.you, ['Palinchron']);
+});
+carta(['Restoration Angel', 'Felidar Guardian'], 'exilian y devuelven otra carta tuya, como un objeto nuevo', ([r, f]) => {
+  mesaCarta(); const b = hay('Grizzly Bears'), a = hay('Serra Angel'), w = hay('Wastes'); cambiarContadores(b, '+1/+1', 2); b.tapped = true;
+  disparar(entrar('you', r)); let o = S.stack[0]; igual(candidatosObjetivo(o, objetivosPedidos(o)[0]).map(x => x.id), [b.id], 'ni ángeles ni tierras'); cierto(a);
+  apunta(r, b); resuelve(); const n = elQue('Grizzly Bears'); cierto(n.id !== b.id); igual([pt(n), n.tapped, n.sick, S.ex.you], ['2/2', false, true, []]);
+  const yo = entrar('you', f); disparar(yo); o = S.stack[0]; const c = candidatosObjetivo(o, objetivosPedidos(o)[0]).map(x => x.id); igual([c.includes(yo.q.id), c.includes(w.id)], [false, true], '«another»: no a sí mismo');
+  w.tapped = true; apunta(f, w); resuelve(); igual(elQue('Wastes').tapped, false);
+});
+carta(['Restoration Angel', 'Eldrazi Displacer'], '«bajo tu control» se queda contigo; «bajo el de su dueño» lo devuelve, y girado', ([r, d]) => {
+  mesaCarta(); const x = hay('Grizzly Bears', 'opp'); ganarControl(x, 'you'); disparar(entrar('you', r)); apunta(r, x); resuelve(); let q = elQue('Grizzly Bears'); igual([q.ctrl, q.dueno], ['you', 'opp']);
+  S.pool.you = 'CCC'; activaBien(hay(d), 'Exile another'); apunta(d, q); resuelve(); q = elQue('Grizzly Bears', 'opp'); igual([q.tapped, q.dueno, cuantos(/Grizzly/)], [true, undefined, 0]);
+  const t = entrar('opp', 'Memnite', { token: true }).q; S.pool.you = 'CCC'; const k = elQue(d); activaBien(k, 'Exile another'); apunta(d, t); resuelve(); igual(cuantos(/Memnite/, 'opp'), 0, 'una ficha exiliada no vuelve (CR 111.7)');
+});
+carta('Ghostly Flicker', 'salen juntas y vuelven juntas: cada una ve entrar a la otra', ([n]) => {
+  mesaCarta('UCC', { mano: [n] }); const a = hay('Soul Warden'), b = hay('Grizzly Bears'); lanzaBien(n); apunta(n, [a, b]); resuelve(); igual([S.bf.you.length, S.life.you, S.gy.you], [2, 41, [n]]);
+  mesaCarta('UCC', { mano: [n] }); const c = hay('Soul Warden'), e = hay('Grizzly Bears'); lanzaBien(n); apunta(n, [c, e]); moverPermanente(e.id, 'gy'); resuelve(); igual([S.bf.you.length, S.life.you], [1, 40], 'la que sigue siendo legal igual parpadea');
+});
+carta(['Deadeye Navigator', 'Silverblade Paladin'], 'emparejadas se dan su habilidad; si una se va, se acaba', ([d, s]) => {
+  mesaCarta(); const b = hay('Grizzly Bears'), p = entrar('you', s); disparar(p); resuelve(); igual([parejaDe(b), tieneClave(b, 'double strike'), tieneClave(p.q, 'double strike')], [p.q, true, true]);
+  const c = entrar('you', 'Memnite'); disparar(c); igual(S.stack.length, 0, 'ya tiene pareja (CR 702.95d)');
+  moverPermanente(b.id, 'gy'); igual([parejaDe(p.q), tieneClave(p.q, 'double strike')], [null, false]);
+  const n = entrar('you', d); disparar(n); igual(S.stack.length, 2, 'se dispara la que entra y la que estaba sin pareja'); S.stack.pop(); resuelve(); cumplirEmparejar(pendiente('emparejar').id, c.q.id);
+  S.pool.you = 'UC'; activaBien(c.q, 'Exile this creature'); S.stack.length = 1; S.passes = passesNeeded(); actResolve(); const m = elQue('Memnite'); cierto(m.id !== c.q.id); igual([parejaDe(n.q), S.stack.length], [null, 2]);
+  S.stack.forEach(o => { o.pay = false; }); resuelve(); igual(parejaDe(m), null, 'es opcional');
+});
+carta('Eerie Interlude', 'exilia las que quieras y vuelven todas en el paso final', ([n]) => {
+  mesaCarta('WCC', { mano: [n] }); const a = hay('Grizzly Bears'), b = hay('Soul Warden'); lanzaBien(n); apunta(n, [a, b]); resuelve(); igual([S.bf.you, S.ex.you.length], [[], 2]); alFinal(); igual([S.bf.you.length, S.ex.you, S.life.you], [2, [], 41]);
+});

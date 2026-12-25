@@ -25,10 +25,23 @@ function leerModos(card, pars) {
   return { min, max: repetir ? max : Math.min(max, opciones.length), repetir, linea: pars[i], opciones };
 }
 /** ¿Falta elegir los modos de un hechizo en la pila? */
-const faltanModos = o => !!o && o.kind === 'spell' && !o.modos && !o.modosMano && !!modosDeHechizo(o.card);
+const faltanModos = o => !!o && !o.modos && !o.modosMano && !!modosDeObjeto(o);
+/** Los modos de un objeto de la pila: los de su carta si es un hechizo, o los de ese disparo («When this creature enters, choose one —»). */
+const modosDeObjeto = o => (o.kind === 'spell' ? modosDeHechizo(o.card) : o.modosDe || null);
+/** Modos de un disparo, leídos de las viñetas que siguen a su párrafo. */
+const RE_MODOS_DISPARO = /^choose (one or both|one or more|one|two|three|any number)\s*[—–.]?$/i;
+function modosDeDisparo(efecto, siguientes) {
+  const m = efecto.trim().match(RE_MODOS_DISPARO), opciones = [];
+  for (const p of m ? siguientes : []) { if (!/^[•●▪]/.test(p)) break; opciones.push(p.replace(/^[•●▪]\s*/, '')); }
+  if (!opciones.length) return null;
+  const palabra = m[1].toLowerCase(), [min, max] = CANTIDAD_MODOS[palabra] || (palabra === 'one or more' ? [1, opciones.length] : [0, opciones.length]);
+  return { min, max: Math.min(max, opciones.length), repetir: false, linea: efecto.trim(), opciones };
+}
+/** Un modo que pide un objetivo que no existe no se puede elegir (CR 700.2b). */
+const modoPosible = (o, k) => o.kind === 'spell' || leerEfecto(conNombrePropio(modosDeObjeto(o).opciones[k], o.card), { kind: o.kind }).objetivos.every(sp => sp.hasta || candidatosObjetivo(o, sp).length >= sp.n);
 /** Texto que resuelve un hechizo con modos: los elegidos, en el orden impreso (CR 700.2a). */
 function textoDeModos(o) {
-  const m = modosDeHechizo(o.card);
+  const m = modosDeObjeto(o);
   if (!m || !o.modos) return null;
   return o.modos.slice().sort((a, b) => a - b).map(k => m.opciones[k]).filter(Boolean).join('\n');
 }
@@ -36,16 +49,17 @@ function textoDeModos(o) {
 function elegirModos(stackId, indices) {
   const o = S.stack.find(x => x.id === stackId);
   if (!o) return push('Elegir modos', 'err', [F('err', 'Ese hechizo ya no está en la pila', '601.2b')]);
-  const m = modosDeHechizo(o.card);
+  const m = modosDeObjeto(o), disparo = o.kind !== 'spell';
   if (!m) return push('Elegir modos', 'err', [F('err', `${o.name} no tiene modos`, '700.2')]);
   const f = [];
   if (indices.length < m.min || indices.length > m.max) f.push(F('err', `Hay que elegir ${m.min === m.max ? m.min : `entre ${m.min} y ${m.max}`} (elegiste ${indices.length})`, '700.2'));
   if (!m.repetir && new Set(indices).size !== indices.length) f.push(F('err', 'No se puede elegir el mismo modo dos veces: la carta no lo permite', '700.2d'));
+  for (const k of indices) if (m.opciones[k] && !modoPosible(o, k)) f.push(F('err', `«${m.opciones[k]}» no tiene ningún objetivo legal: no se puede elegir`, '700.2b'));
   if (f.length) return push(`${o.name}: modos`, 'err', f);
   o.modos = indices.slice();
   const cuenta = {};
   indices.forEach(k => { cuenta[k] = (cuenta[k] || 0) + 1; });
-  f.push(F('ok', Object.keys(cuenta).sort((a, b) => a - b).map(k => `${cuenta[k] > 1 ? cuenta[k] + '× ' : ''}«${m.opciones[k]}»`).join(' · '), '601.2b', 'Los modos se eligen al lanzar, antes que los objetivos; no se pueden cambiar después.'));
+  f.push(F('ok', Object.keys(cuenta).sort((a, b) => a - b).map(k => `${cuenta[k] > 1 ? cuenta[k] + '× ' : ''}«${m.opciones[k]}»`).join(' · '), disparo ? '700.2b' : '601.2b', `Los modos se eligen al ${disparo ? 'poner el disparo en la pila' : 'lanzar'}, antes que los objetivos; no se pueden cambiar después.`));
   if (m.repetir && Object.values(cuenta).some(n => n > 1)) f.push(F('note', 'Un modo elegido dos veces se hace dos veces, cada uno con su propio objetivo', '700.2d'));
   return push(`${o.name}: modos elegidos`, 'ok', f);
 }
@@ -54,7 +68,7 @@ function modosAMano(stackId) {
   const o = S.stack.find(x => x.id === stackId);
   if (!o) return null;
   o.modosMano = true;
-  return push(`${o.name}: modos a mano`, 'note', [F('note', 'Los modos se eligen en la mesa; Playmat no hará el efecto: hazlo tú', '601.2b')]);
+  return push(`${o.name}: modos a mano`, 'note', [F('note', 'Los modos se eligen en la mesa; Playmat no hará el efecto: hazlo tú', o.kind === 'spell' ? '601.2b' : '700.2b')]);
 }
 
 /* ---------- kicker ---------- */

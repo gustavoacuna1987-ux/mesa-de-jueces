@@ -346,7 +346,7 @@ function dispararAlLanzar(p, card, spellId) {
     const amp = extraTriggers({}, { id: spellId, card, ctrl: p, name: card.n, esHechizo: true });
     for (let i = 0; i <= amp.extra; i++) {
       S.stack.push({ id: uid++, kind: 'trigger', name: `${card.n} — al lanzarlo`, card, ctrl: p, targets: '', effect: efecto,
-        optional: eff.optional, cost: eff.cost, pay: true, copy: eff.copy, copyAbil: eff.copyAbil, causeId: spellId, srcPerm: null, auto: true });
+        optional: eff.optional, cost: eff.cost, pay: true, copy: eff.copy, copyAbil: eff.copyAbil, causeId: spellId, srcPerm: null, auto: true, ...(cl.modos ? { modosDe: cl.modos } : {}) });
       const f = [F('note', 'Se dispara al lanzar el hechizo: va a la pila encima de él y se resuelve antes', '603.3',
         'Aunque contrarresten el hechizo, este disparo se resuelve igual.')];
       if (i) f.push(F('note', `Disparo adicional por ${amp.why.join(', ')}`, '603.2d'));
@@ -403,6 +403,7 @@ const efectoSinCondiciones = efecto => String(efecto || '').replace(RE_GASTO, ''
 
 /** «Activate only if you control seven or more lands»: el hallazgo de error si no se cumple, o null. */
 function faltaRequisito(p, h) {
+  if (S.active !== p && /Activate (?:this ability )?only during your turn(?= and |\.)/i.test((h && h.efecto) || '')) return F('err', 'Solo se puede activar durante tu turno', '602.5b');
   const m = String((h && h.efecto) || '').match(RE_ACTIVAR_SI);
   if (!m) return null;
   const n = numeroEn(m[1]), tipo = tipoSingular(m[2]), hay = cuantosControla(p, tipo);
@@ -417,6 +418,18 @@ function faltaRequisitoRival(p, h) {
   if (!m) return null;
   const n = numeroEn(m[1]), tipo = tipoSingular(m[2]), hay = cuantosControla(OPP(p), tipo);
   return hay >= n ? null : F('warn', `Solo se puede activar si un oponente controla ${n} o más ${TIPO_ES[tipo] || m[2]} (en la mesa tiene ${hay}): confírmalo`, '602.5b');
+}
+
+/** «Activate only once each turn», «…if you have no cards in hand»: la restricción que no sabe revisar, o ''. */
+function restriccionSinRevisar(efecto) {
+  const m = String(efecto || '').match(/Activate (?:this ability )?only ([^.]+)\./i);
+  if (!m || RE_ACTIVAR_SI.test(' ' + m[0]) || /^if an opponent controls \w+ or more (?:lands?|artifacts?|creatures?|enchantments?)$/i.test(m[1])) return '';
+  return m[1].replace(/^(?:as a sorcery|as an instant|any time (?:you could cast|it makes sense)[^,]*|during your turn(?= and |$))(?: and )?/i, '').trim();   // la velocidad de conjuro y «en tu turno» sí las revisa
+}
+/** Sin el aviso, una habilidad de «una vez por turno» parecería servir para un combo sin fin. */
+function avisoRestriccion(h) {
+  const r = restriccionSinRevisar(h && h.efecto);
+  return r ? F('warn', /\bonce\b/i.test(r) ? `Tiene un límite de veces que Playmat no cuenta: «Activate ${/^only/i.test(r) ? r : 'only ' + r}»` : `Solo se puede activar en ciertos casos: «Activate only ${r}». Confírmalo`, '602.5b') : null;
 }
 
 /* ---------- maná que hace algo cuando se gasta: Path of Ancestry y Opal Palace (CR 106.6) ---------- */

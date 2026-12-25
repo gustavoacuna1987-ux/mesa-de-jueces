@@ -74,7 +74,7 @@ function tokenCard(a) {
 
 /** De dónde salen los efectos que se ejecutan AL RESOLVERSE este objeto. */
 function effectSource(obj) {
-  if (obj.kind === 'trigger' || obj.kind === 'ability') return obj.effect || '';
+  if (obj.kind === 'trigger' || obj.kind === 'ability') return (obj.modosDe && textoDeModos(obj)) || obj.effect || '';
   if (!obj.card) return '';
   // Un hechizo de permanente solo entra al campo: su texto son habilidades del
   // permanente, no instrucciones que se ejecuten al resolver (CR 608.3a).
@@ -104,9 +104,19 @@ function applyEffects(obj) {
         return;
       }
     }
+    if (paso.siHizo && c.noHecho) {   // «Sacrifice this land. If you do, draw a card.» y ya no estaba
+      c.f.push(F('note', `No se hizo lo anterior: «${paso.s}» no hace nada`, '608.2c'));
+      if (paso.g && paso.g.objetivo) c.k++;
+      return;
+    }
+    c.noHecho = false;
     if (paso.frase) c.f.push(...(paso.frase.hacer(obj, paso.m) || []));
     else if (paso.g) hacerOracion(obj, paso.g, paso.s, c);
-    else for (const a of paso.acts) hacerAccion(obj, a, c);
+    else {
+      const ya = c.born.length;
+      for (const a of paso.acts) hacerAccion(obj, a, c);
+      if (c.born.length > ya) c.previos = c.born.slice(ya).map(ev => ev.q);   // «create a token… Sacrifice it at…»
+    }
   });
   // las fichas entran a la vez: se disparan los "entra" ya con todas en mesa (CR 603.6)
   for (const ev of c.born) disparar(ev);

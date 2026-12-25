@@ -78,7 +78,7 @@ const S = {
   cmdTaken: { you: 0 },                    // daño de comandante que tú has recibido
   cmdCast: { you: 0, opp: 0 },             // veces lanzado desde la zona de mando
   commander: { you: '', opp: '' },
-  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [],
+  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], alFinal: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [],
   lands: { you: 0, opp: 0 },
   bf: { you: [], opp: [] },
   hand: { you: [], opp: [] },
@@ -427,15 +427,9 @@ function actResolve() {
     let targets = [];
     if (o.copy === 'allYourSpells') targets = S.stack.filter(x => x.kind === 'spell' && x.ctrl === o.ctrl);
     else if (o.copy === 'cause') targets = S.stack.filter(x => x.id === o.causeId);
-    else targets = S.stack.filter(x => x.kind === 'spell' && x.ctrl === o.ctrl).slice(-1);
     if (!targets.length) f.push(F('warn', 'No queda ningún hechizo en la pila que copiar', '707.10', 'Si el hechizo original ya se resolvió, no hay nada que copiar.'));
-    for (const t of targets) {
-      S.stack.push({ id: uid++, kind: 'spell', name: t.name + ' (copia)', card: t.card, ctrl: o.ctrl, targets: t.targets, isCopy: true, kicker: t.kicker, multikicker: t.multikicker, evocado: t.evocado });   // copia las decisiones al lanzar (CR 707.10)
-      S.tally.copies++;
-      f.push(F('ok', `Se pone en la pila una copia de ${t.name}`, '707.10', 'Una copia NO se lanza: no dispara habilidades de "cuando lanzas un hechizo" ni paga costes.'));
-      if (isPermanentSpell(t.card))
-        f.push(F('note', `Al resolverse, la copia de ${t.name} se convertirá en una FICHA, no en la carta`, '111.13', 'CR 608.3f: una copia de un hechizo de permanente entra al campo como ficha, y no cuenta como ficha "creada".'));
-    }
+    const nuevos = oracionesDe(o.effect).some(x => RE_COPIA_OBJETIVOS.test(x));   // «you may choose new targets for the copies»
+    for (const t of targets) { const c = copiaEnPila(t, o.ctrl, f); if (nuevos) otrosObjetivos(c); }   // copiar.js (CR 707.10)
     if (o.copyAbil) {
       const abils = S.stack.filter(x => (x.kind === 'trigger' || x.kind === 'ability') && x.ctrl === o.ctrl && x.id !== o.id);
       for (const a of abils) {
@@ -587,7 +581,7 @@ function advance(f) {
   const quien = S.active;
   const KEY = { upkeep: 'upkeep', draw: 'draw step', main1: 'precombat main phase', begin: 'combat', end: 'end step', main2: 'postcombat main phase' };
   const k = KEY[step().k];
-  if (k) setTimeout(() => { fireTriggers({ type: 'step', step: k, player: quien }, null); if (typeof renderAll === 'function') renderAll(); }, 0);
+  if (k) setTimeout(() => { fireTriggers({ type: 'step', step: k, player: quien }, null); if (k === 'end step') dispararAlFinal(); if (typeof renderAll === 'function') renderAll(); }, 0);
 }
 
 function push(text, lvl, findings) {

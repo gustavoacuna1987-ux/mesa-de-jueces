@@ -2329,6 +2329,16 @@ prueba('Ficha: no aplica a ti lo que es de otro, ni ahora lo que pasa después, 
     igual(plan(t).pasos.length, 0, t), igual(plan(t).faltan.length, 1, t);
   igual(pasosDe(plan('Each opponent loses 2 life and you gain 2 life.')), ['dmgOpp+gain']);
 });
+prueba('Ficha: «Activate only…» que no sabe revisar se avisa, y no pasa por combo sin fin (CR 602.5b)', () => {
+  const r = t => restriccionSinRevisar(`Draw a card. Activate only ${t}.`);
+  igual(['as a sorcery', 'as an instant', 'during your turn', 'if you control three or more artifacts', 'if an opponent controls four or more lands'].map(r), ['', '', '', '', '']);
+  igual(['once each turn', 'as a sorcery and only once each turn', 'if you have no cards in hand'].map(r), ['once each turn', 'only once each turn', 'if you have no cards in hand']);
+  mesaNueva(); S.step = 3; const k = agregarAlCampo('you', 'Kitsa, Otterball Elite'); k.sick = false; S.pool.you = 'CC';
+  const e = activarHabilidad('you', k.id, habilidadesDePerm(k).find(h => /Copy target/.test(h.efecto))); igual(e.lvl, 'warn'); cierto(e.findings.some(f => /power is 3/.test(f.msg)));
+  igual(coberturaCarta(k.card).find(h => /Copy target/.test(h.texto)).estado, 'parcial');
+  igual(coberturaCarta(cardByName('See Double')).filter(h => /instead/.test(h.texto)).map(h => h.estado), ['parcial'], 'no revisa si puedes elegir los dos modos');
+  igual(coberturaCarta(cardByName('Tarelily, Lovestruck Archer')).find(h => /lifelink/.test(h.texto)).estado, 'no', 'no aplica la mitad que depende de si es Enano');
+});
 prueba('Ficha: las condiciones que no sabe revisar no se dan por cumplidas (CR 608.2c)', () => {
   igual(plan('If you attacked this turn, draw a card.').faltan.length, 1);
   mesaConBiblioteca(['Wastes', 'Swamp']);
@@ -2340,9 +2350,11 @@ prueba('Ficha: las condiciones que no sabe revisar no se dan por cumplidas (CR 6
 });
 prueba('Ficha: «puedes pagar… Si lo haces» y las copias con algo más se resuelven completas', () => {
   igual(plan('you may pay {2}. If you do, draw a card.').faltan, []);
-  cierto(plan('you may sacrifice this land. If you do, draw a card.').faltan.length === 2, 'si no sabe la primera, tampoco hace la segunda');
+  igual(plan('you may sacrifice this land. If you do, draw a card.').faltan, []);
+  cierto(plan('you may collect evidence 4. If you do, draw a card.').faltan.length === 2, 'si no sabe la primera, tampoco hace la segunda');
   igual(plan('copy that spell. You may choose new targets for the copy. You gain 1 life.').faltan, []);
-  igual(plan('Copy target instant or sorcery spell.', 'ability').faltan.length, 1, 'una habilidad activada que copia no se da por hecha');
+  igual(pasosDe(plan('Copy target instant or sorcery spell.', 'ability')), ['copiarHechizo']);
+  igual(plan('Copy target activated or triggered ability you control.', 'ability').faltan.length, 1, 'copiar una habilidad elegida no se da por hecho');
 });
 prueba('Ficha: lo que no sabe revisar no lo adivina: filtros raros, dependencias y hechizos de dos mitades', () => {
   for (const t of ['Destroy target creature with flying.', 'Gain control of target creature until end of turn, untap that creature, and it gains haste until end of turn.', 'Shuffle your graveyard into your library, then draw seven cards.', 'You gain 1 life for each modified creature you control.'])
@@ -2532,6 +2544,15 @@ const SUMA_VUELTA = {
   'archangel-feeder': ['2 vidas para ti', '1 contador +1/+1 en Archangel of Thune'],   // en Spike Feeder: −1 + 1
   'paladin-mentor': ['1 vida para ti'],
   'reservoir-exquisite': ['50 vidas menos para el oponente que elijas'],            // −50 + 50 para ti
+  'kiki-conscripts': ['1 ficha de Zealous Conscripts'],
+  'kiki-pestermite': ['1 ficha de Pestermite'],
+  'twin-exarch': ['1 ficha de Deceiver Exarch'],
+  'saheeli-felidar': ['1 ficha de Felidar Guardian'],                               // Saheeli: 3 − 2, y vuelve con 3
+  'dualcaster-twinflame': ['1 ficha de Dualcaster Mage'],
+  'kiki-angel': ['1 ficha de Restoration Angel'],
+  'deadeye-drake': ['3 de maná {U}'],                                               // 5 − 2
+  'flicker-mago': ['2 de maná {U}', '1 hechizo lanzado'],                           // 5 − 3
+  'displacer-brood': ['cada oponente pierde 4 vidas'],                              // Brood Monitor y tres Scion; los Scion pagan {2}{C}
 };
 for (const c of COMBOS) prueba(`Combo de la lista: ${c.nombre} da la vuelta y suma lo que debe`, () => {
   igual(faltaDeCombo(c), [], 'Playmat hace todas sus cartas');

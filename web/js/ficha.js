@@ -38,6 +38,9 @@ function cartaDeTexto(texto) {
   return TEXTOS_DADOS.get(texto);
 }
 
+/** Una copia con habilidades de más («except it has haste»): los párrafos se agregan al final (copiar.js, CR 707.9a). */
+const agregarTexto = (c, parrafos) => ({ ot: [c.ot || '', ...parrafos].filter(Boolean).join('\n') });
+
 /* ---------- los datos básicos ---------- */
 /** «Landfall — Whenever…» → «Whenever…»: la palabra de habilidad no cambia nada (CR 207.2c). */
 const RE_PALABRA_HABILIDAD = /^[A-ZÁÉÍÓÚ][\w' -]{2,24}\s+—\s+/;
@@ -65,11 +68,11 @@ function nombraA(que, nombreCarta) {
 /** «put a +1/+1 counter on Heliod» → «… on this permanent»: la carta se nombra a sí misma (CR 201.5). */
 definirCampo('reNombre', c => {
   const n = String(c.n || '').split(' // ').flatMap(x => [x, x.split(',')[0]]).filter(x => x.length > 2).sort((a, b) => b.length - a.length);
-  return n.length ? new RegExp(`\\bcounters? on (?:${n.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=[.,]|$| and )`, 'g') : null;
+  return n.length ? new RegExp(`\\b(counters? on|[Ss]acrifice|[Ee]xile|[Rr]eturn|[Uu]ntap) (?:${n.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=[.,]|$| and | to its owner)`, 'g') : null;
 });
-const conNombrePropio = (texto, card) => { const re = card && fichaDe(card).reNombre; return re ? String(texto || '').replace(re, m => m.replace(/ on .*$/, ' on this permanent')) : texto; };
+const conNombrePropio = (texto, card) => { const re = card && fichaDe(card).reNombre; return re ? String(texto || '').replace(re, (m, verbo) => `${verbo} this permanent`) : texto; };
 /** Al avisar lo que falta, la carta vuelve a llamarse por su nombre. */
-const conSuNombre = (texto, card) => (card && fichaDe(card).reNombre && !/on this permanent/.test(card.ot || '') ? texto.replace(/(counters?) on this permanent/g, `$1 on ${card.n.split(/,| \/\/ /)[0]}`) : texto);
+const conSuNombre = (texto, card) => (card && fichaDe(card).reNombre && !/this permanent/.test(card.ot || '') ? texto.replace(/(counters? on|sacrifice|exile|return|untap) this permanent/gi, `$1 ${card.n.split(/,| \/\/ /)[0]}`) : texto);
 
 /* ---------- líneas: efectos permanentes escritos en un párrafo entero ---------- */
 const LINEAS = [];
@@ -118,6 +121,7 @@ const registrarResolutor = (campo, hacer) => RESOLUTORES.set(campo, hacer);
 const RE_NO_ES_INSTRUCCION = [
   /^activate only\b/i, /^spend this mana only\b/i, /^(?:then )?shuffle\.?$/i,
   /^it'?s still a land\.?$/i, /^[\s.,;—-]*$/, /^(?:it|they) (?:has|have) "/i,   // habilidades de la ficha creada
+  /^(?:strive — )?this spell costs (?:\{[^}]+\})+ more to cast for each target beyond the first\.?$/i,   // copiar.js: se cobra al elegir los objetivos
   /^add an additional \{C\}\.?$/i,   // Forsaken Monument: lo suma al girar para maná (mesa-estado.js, CR 605.1b)
 ];
 const noEsInstruccion = s => RE_NO_ES_INSTRUCCION.some(re => re.test(s));
@@ -131,7 +135,7 @@ const RE_DESPUES = /\bat the beginning\b|\bat end\b|\bnext\b|\bwhenever\b|\bembl
 const RE_PUEDES_PAGAR = /^you may pay (?:\{[^}]+\})+\.?$/i;
 const RE_SI_LO_HACES = /^if you do, /i;
 /** Las copias de hechizos y habilidades: las pone actResolve en la pila (CR 707.10). */
-const RE_COPIA = /\bcopy (?:it|that spell|the spell|all spells you control|target (?:instant|sorcery|spell)|all other activated and triggered abilities you control)\b/i;
+const RE_COPIA = /\bcopy (?:it|that spell|the spell|all spells you control|all other activated and triggered abilities you control)\b/i;
 const RE_COPIA_OBJETIVOS = /^you may choose (?:a )?new targets? for (?:the|that|those|any of the) cop(?:y|ies)\.?$/i;
 
 /** «Copy it if you gained life this turn»: una copia con una condición que no sabe revisar no se hace, se avisa. */
@@ -178,10 +182,11 @@ function armarPlan(texto, kind, lealtad) {
   resto = resto.replace(RE_GASTO, ' ').replace(RE_ACTIVAR_SI, ' ').replace(/[ \t]+/g, ' ').trim();
   // 2. el resto, oración por oración
   const lineas = resto.split('\n').map(l => l.trim()).filter(l => l && !(kind === 'spell' && esLineaClave(l)));
-  let decidir = false, previaEntendida = true, primera = true;
+  let decidir = false, previaEntendida = true, primera = true, siSeHizo = false;
   const falta = s => { plan.faltan.push(s.replace(/[\uE000-\uE001]\d*/g, '').trim()); previaEntendida = false; };
   const leerTexto = (s, esPedazo) => {
     if (esPedazo) s = s.replace(/^[\s,.;]+/, '').replace(/^(?:then|and)\s+/i, '');
+    if (/^if you do,?$/i.test(s) && previaEntendida && !primera) { siSeHizo = true; return; }   // «If you do, search your library…»: lo que sigue es una frase especial
     if (!s || noEsInstruccion(s) || (esPedazo && esResto(s))) return;
     plan.total++;
     if (kind === 'trigger') {
@@ -191,23 +196,25 @@ function armarPlan(texto, kind, lealtad) {
       if (primera && RE_PUEDES_PAGAR.test(s)) return;
     }
     if (/^[•●▪]/.test(s)) return falta(s);
-    let t = s, si = '';
+    let t = s, si = '', siHizo = false;
     const cond = t.match(RE_SI_CONTROLAS) || t.match(RE_SI_CONTROLAS_UNA);
     if (cond) { si = t; t = t.slice(cond[0].length); }
-    else if (RE_SI_LO_HACES.test(t) && previaEntendida && !primera) t = t.replace(RE_SI_LO_HACES, '');
+    else if (RE_SI_LO_HACES.test(t) && previaEntendida && !primera) { t = t.replace(RE_SI_LO_HACES, ''); siHizo = true; }
     const g = leerOracion(s) || (t !== s ? leerOracion(t) : null);
     if (g) {
-      const antes = plan.pasos.some(x => x.g && x.g.objetivo);   // «that creature», «they», «it»: el objetivo anterior
+      const antes = plan.pasos.some(x => x.g && (x.g.objetivo || x.g.crea));   // «that creature», «they», «it»: el objetivo anterior
+      const refiere = antes || plan.pasos.some(x => (x.g && x.g.si) || (x.acts && x.acts.some(a => a.k === 'token')));   // o la propia carta, o la ficha recién creada
       if (g.verbo === 'enderezarse' && antes && /^untap it\b/i.test(t)) g.verbo = 'enderezarEsos';
-      if (/Esos$/.test(g.verbo) && !antes) return falta(s);   // no se sabe a quién se refiere
+      if (g.verbo === 'nuevosObjetivos' && !plan.pasos.some(x => x.g && x.g.verbo === 'copiarHechizo')) return falta(s);
+      if (/Esos$/.test(g.verbo) && !refiere) return falta(s);   // no se sabe a quién se refiere
       if (g.verbo === 'danar' && g.ello && antes) return falta(s);   // «it deals…»: lo haría el objetivo anterior, no esta carta
-      plan.pasos.push({ s, g, si }); previaEntendida = true; return;
+      plan.pasos.push({ s, g, si, siHizo }); previaEntendida = true; return;
     }
     if (kind === 'trigger' && primera) t = t.replace(/^you may (?=gain \d)/i, 'you ');   // si no quieres, se decide en la pila (CR 603.5)
     const acts = RE_CONDICION.test(t) ? [] : parseEffects(t), sobra = sobraDe(acts.sobra);
     if (!acts.length || RE_DESPUES.test(sobra) || sobraDe(acts.antes) ||   // «baraja tu mano…, then draw seven»: depende de lo anterior
         (decidir && acts.some(a => a.k === 'draw'))) return falta(s);
-    plan.pasos.push({ s, acts, si }); previaEntendida = true;
+    plan.pasos.push({ s, acts, si, siHizo }); previaEntendida = true;
     if (sobra) {   // «Draw a card, then discard a card»: roba, y lo otro se avisa
       plan.total++; plan.faltan.push(sobra); }
   };
@@ -217,7 +224,7 @@ function armarPlan(texto, kind, lealtad) {
       const marca = z.match(/^\uE000(\d+)\uE001$/);
       if (!marca) { if (z.trim()) leerTexto(z.trim(), trozos.length > 1); continue; }
       const h = halladas[+marca[1]];
-      plan.total++; plan.pasos.push(h); previaEntendida = true;
+      plan.total++; plan.pasos.push(siSeHizo ? { ...h, siHizo: true } : h); previaEntendida = true; siSeHizo = false;
       if (h.frase.decide) decidir = true;
       const dentro = h.frase.dentro && h.frase.dentro(h.m);
       if (dentro) { const pd = leerEfecto(dentro, { kind, lealtad }); plan.faltan.push(...pd.faltan); plan.total += pd.total; }

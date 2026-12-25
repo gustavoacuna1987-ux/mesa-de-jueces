@@ -33,7 +33,7 @@ const CLAVE_SI = ['ward', 'evoke', 'devoid', 'flying', 'reach', 'menace', 'haste
   'kicker',   // paso 5: lanzar.js
   'multikicker',   // paso 8: lanzar.js
   'cascade',   // paso 10: cascada.js
-  'bloodthirst'];   // paso 16: lanzar.js
+  'bloodthirst', 'soulbond'];   // paso 16: lanzar.js
 const CLAVE_AVISA = ['hexproof', 'shroud', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
 const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];
@@ -68,16 +68,17 @@ function leerCobertura(card) {
     if (cl) {
       const mo = momentoDe(cl.cond);
       const ck = /^when you cast this spell$/i.test(cl.cond.trim()) ? condicionKicker(cl.effect) : null;   // lanzar.js
-      const ef = leerEfecto(conNombrePropio(ck ? ck.resto : efectoParaLeer(cl), card));
+      const modos = (triggerClauses(card).find(x => x.raw === cl.raw) || {}).modos;   // lanzar.js
+      const ef = modos ? juntar(modos.opciones.map(e => leerEfecto(conNombrePropio(e, card)))) : leerEfecto(conNombrePropio(ck ? ck.resto : efectoParaLeer(cl), card));
       const estado = !mo.ok ? 'no' : ef.faltan.length ? estadoParcial(ef) : 'si';
       const motivo = !mo.ok ? mo.motivo : ef.faltan.length ? `No sabe hacer: «${conSuNombre(ef.faltan.join(' '), card)}»` : '';
-      out.push({ tipo: 'disparo', texto: par, estado, motivo, enCampo: !/^when you cast this spell/i.test(cl.cond), momentoNo: !mo.ok });
+      out.push({ tipo: 'disparo', texto: par, estado, motivo, enCampo: !/^when you cast this spell/i.test(cl.cond), momentoNo: !mo.ok, ...(modos ? { modos: true } : {}) });
       continue;
     }
     const h = habs.find(x => sinNombre === x.texto || par.endsWith(x.texto));
     if (h) {
       const sinCobrar = partesDeCoste({ name: card.n, card }, h).filter(c => c.clase === 'otro').map(c => `«${c.texto}»`).join(' y ');   // costes.js
-      const costeAMano = sinCobrar ? `El coste pide ${sinCobrar}: hazlo a mano` : '';
+      const limite = restriccionSinRevisar(par), costeAMano = sinCobrar ? `El coste pide ${sinCobrar}: hazlo a mano` : limite ? `No revisa cuándo se puede activar: «${limite}»` : '';   // dinamicas.js
       if (h.tipo === 'mana') {
         const ok = /commander's color identity/i.test(h.efecto) || (typeof opcionesDeMana === 'function' && opcionesDeMana(h.efecto, 'you').length) || (typeof manaCombinacion === 'function' && manaCombinacion(h.efecto)) || manaQueAgrega(h.efecto) || RE_MANA_IMPRONTA.test(h.efecto) || RE_MANA_POR_CONTADOR.test(h.efecto.trim());
         out.push({ tipo: 'activada', texto: par, estado: !ok ? 'no' : costeAMano ? 'parcial' : 'si', motivo: ok ? costeAMano : 'No sabe cuánto maná agrega: anótalo en la reserva' });
@@ -91,7 +92,8 @@ function leerCobertura(card) {
     }
     const modal = esHechizo && RE_MODOS_HECHIZO.test(par) ? modosDeHechizo(card) : null;   // lanzar.js
     if (modal) {   // «Choose three.» + viñetas: una sola habilidad, como las activadas con modos
-      const ef = juntar(modal.opciones.map(e => leerEfecto(e, { kind: 'spell' })));
+      const ef = juntar(modal.opciones.map(e => leerEfecto(e, { kind: 'spell' }))), otra = par.match(/\bif [^.]*\binstead\b/i);
+      if (otra) { ef.faltan.push(otra[0]); ef.total++; }   // «If you control a commander…, you may choose both instead»
       out.push({ tipo: 'hechizo', texto: par, estado: ef.faltan.length ? estadoParcial(ef) : 'si', motivo: ef.faltan.length ? `No sabe hacer: «${ef.faltan.join(' ')}»` : '', modos: true });
       continue;
     }

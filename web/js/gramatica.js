@@ -73,12 +73,13 @@ function filtroAlEspanol(F0) {
   if (F0.zona === 'jugador') return jug;
   if (F0.cualquiera) return 'cualquier objetivo: un jugador, una criatura, un planeswalker o una batalla';
   if (F0.jugadores) return `${jug} o ${filtroAlEspanol({ ...F0, jugadores: null })}`;
-  const W = { permanent: 'permanente', permanents: 'permanentes', creature: 'criatura', creatures: 'criaturas', artifact: 'artefacto', enchantment: 'encantamiento',
+  const W = { lands: 'tierras', artifacts: 'artefactos', enchantments: 'encantamientos', planeswalkers: 'planeswalkers', nontoken: 'que no es ficha', white: 'de color blanco', blue: 'de color azul', black: 'de color negro', red: 'de color rojo', green: 'de color verde',
+    permanent: 'permanente', permanents: 'permanentes', creature: 'criatura', creatures: 'criaturas', artifact: 'artefacto', enchantment: 'encantamiento',
     land: 'tierra', planeswalker: 'planeswalker', nonland: 'que no es tierra', nonbasic: 'no básica', basic: 'básica', colorless: 'incolora', colored: 'con color', spell: 'hechizo', eldrazi: 'Eldrazi' };
   const alt = F0.alternativas.map(ws => {
-    const sust = ws.filter(w => ['permanent', 'permanents', 'creature', 'creatures', 'artifact', 'enchantment', 'land', 'planeswalker'].includes(w));
+    const sust = ws.filter(w => ['permanent', 'permanents', 'creature', 'creatures', 'artifact', 'enchantment', 'land', 'planeswalker', 'lands', 'artifacts', 'enchantments', 'planeswalkers'].includes(w)), varios = sust.some(w => /s$/.test(w));
     const adj = ws.filter(w => !sust.includes(w));
-    return [...sust.map(w => W[w] || w), ...adj.map(w => W[w] || w)].join(' ') || 'permanente';
+    return [...sust.map(w => W[w] || w), ...adj.map(w => (varios ? (W[w] || w).replace('que no es ', 'que no son ').replace('ficha', 'fichas') : W[w] || w))].join(' ') || 'permanente';
   });
   const base = alt.length > 1 ? `${alt.slice(0, -1).join(', ')} o ${alt[alt.length - 1]}` : alt[0];
   const z = F0.zona === 'gy' ? 'carta de ' + base + ' de tu cementerio' : F0.zona === 'pila' ? 'hechizo' + (base && base !== 'permanente' ? ' ' + base : '') : base;
@@ -91,6 +92,7 @@ const nEn = w => (w == null ? 1 : /^\d+$/.test(w) ? +w : N_EN[String(w).toLowerC
 /** «(up to )(two )target X» → spec de objetivo. */
 function specObjetivo(hasta, cuantos, filtro, extra = {}) {
   const F0 = leerFiltro(filtro);
+  if (/^any/i.test(hasta || '')) return { n: 99, hasta: true, libre: true, filtro: F0, ...extra };   // «any number of target creatures»
   return { n: nEn(cuantos), hasta: !!hasta, filtro: F0, ...extra };
 }
 const OBJ = '(?:you may )?';
@@ -115,8 +117,12 @@ const RE_OTRO_SUJETO = /^(?:target|that|each|equipped|enchanted|those|the|anothe
 const ORACIONES = [
   { verbo: 'revivir', re: re_(`^${OBJ}return (up to )?(?:(one|two) )?target (.+?) from your graveyard to (the battlefield|your hand)\\.?$`),
     lee: (m, t) => ({ destino: /battlefield/i.test(m[4]) ? 'bf' : 'hand', objetivo: specObjetivo(m[1], m[2], m[3] + ' card from your graveyard'), puedes: puedes(t) }) },
-  { verbo: 'exiliar', re: re_(`^${OBJ}exile (up to )?(?:(one|two|three) )?target (.+?)(, then return (?:it|that card) to the battlefield( tapped)? under its owner's control)?\\.?$`),
-    lee: (m, t) => ({ verbo: m[4] ? 'parpadear' : 'exiliar', girada: !!m[5], objetivo: specObjetivo(m[1], m[2], m[3]), puedes: puedes(t) }) },
+  { verbo: 'exiliar', re: re_(`^${OBJ}exile (up to |any number of )?(?:(one|two|three) )?(?:(other|another) )?target (.+?)(, then return (?:it|them|that card|those cards) to the battlefield( tapped)? under (?:(?:its|their) owners?'?s?'? control|(your) control))?\\.?$`),
+    lee: (m, t) => ({ verbo: m[5] ? 'parpadear' : 'exiliar', girada: !!m[6], mio: !!m[7], objetivo: specObjetivo(m[1], m[2], m[4], { otro: !!m[3] }), puedes: puedes(t) }) },
+  { verbo: 'parpadear', re: re_(`^${OBJ}exile this (?:creature|permanent|artifact|enchantment|land), then return it to the battlefield( tapped)? under (?:its owner's control|(your) control)\\.?$`),
+    lee: (m, t) => ({ si: true, girada: !!m[1], mio: !!m[2], puedes: puedes(t) }) },
+  { verbo: 'irse', re: re_(`^${OBJ}(?:(sacrifice|exile) this (?:creature|permanent|artifact|enchantment|land|aura|equipment|vehicle|token)|return this (?:creature|permanent|artifact|enchantment|land|aura|equipment|vehicle|token) to its owner's hand)\\.?$`),
+    lee: (m, t) => ({ si: true, a: { sacrifice: 'gy', exile: 'ex' }[(m[1] || '').toLowerCase()] || 'hand', puedes: puedes(t) }) },
   { verbo: 'destruir', re: re_(`^${OBJ}destroy (up to )?(?:(one|two|three) )?target (.+?)\\.?$`),
     lee: (m, t) => ({ objetivo: specObjetivo(m[1], m[2], m[3]), puedes: puedes(t) }) },
   { verbo: 'aMano', re: re_(`^${OBJ}return (up to )?(?:(one|two) )?target (.+?) to (?:its|their) owners?'s? hands?\\.?$`),
@@ -136,8 +142,10 @@ const ORACIONES = [
     lee: m => ({ n: (/gain/i.test(m[2]) ? 1 : -1) * m[3], tuyas: m[5] ? (/gain/i.test(m[4]) ? 1 : -1) * m[5] : 0, objetivo: { n: 1, hasta: false, filtro: leerBlanco('target ' + m[1]) } }) },
   { verbo: 'contadores', re: re_(`^${OBJ}put (a|an|one|two|three|\\d+) ([+-]\\d+\\/[+-]\\d+|\\w+) counters? on (up to )?(?:(one|two|another) )?target (.+?)\\.?$`),
     lee: m => ({ n: nEn(m[1]), tipo: m[2], objetivo: specObjetivo(m[3], /another/i.test(m[4]) ? null : m[4], m[5], { otro: /another/i.test(m[4]) }) }) },
-  { verbo: 'girar', re: re_(`^${OBJ}(tap|untap) (up to )?(?:(one|two) )?target (.+?)\\.?$`),
-    lee: m => ({ verbo: m[1].toLowerCase() === 'tap' ? 'girar' : 'enderezar', objetivo: specObjetivo(m[2], m[3], m[4]) }) },
+  { verbo: 'girar', re: re_(`^${OBJ}(tap or untap|tap|untap) (up to |any number of )?(?:(one|two|three) )?(?:(other|another) )?target (.+?)\\.?$`),
+    lee: (m, t) => ({ verbo: { tap: 'girar', untap: 'enderezar' }[m[1].toLowerCase()] || 'girarOEnderezar', objetivo: specObjetivo(m[2], m[3], m[5], { otro: !!m[4] }), puedes: puedes(t) }) },
+  { verbo: 'enderezarTodas', re: /^untap (?:all|each) (.+?)\.?$/i, lee: (m, t) => (/\btarget\b/i.test(t) ? null : { cada: filtroPlural(m[1]) }) },
+  { verbo: 'enderezarHasta', re: re_(`^${OBJ}untap up to (one|two|three|four|five|six|seven|\\d+) ((?!.*\\btarget\\b).+?)\\.?$`), lee: m => ({ n: nEn(m[1]), filtro: filtroPlural(m[2]) }) },   // copiar.js
   { verbo: 'enderezarse', re: /^untap (?:this (?:artifact|creature|land|permanent)|it)\.?$/i },
   { verbo: 'contadores', re: /^put (a|an|one|two|three|\d+) ([+-]\d+\/[+-]\d+|\w+) counters? on each (.+?)\.?$/i,
     lee: m => ({ n: nEn(m[1]), tipo: m[2], cada: filtroPlural(m[3]) }) },
@@ -152,9 +160,9 @@ const ORACIONES = [
     lee: m => ({ hastaFin: !!m[2], objetivo: specObjetivo('up to ', 'one', `${m[1]} an opponent controls`, { cadaRival: true }) }) },   // control.js
   { verbo: 'controlar', re: re_(`^${OBJ}gain control of (up to )?(?:(one|two) )?target (.+?)( until end of turn)?\\.?$`),
     lee: m => ({ hastaFin: !!m[4], objetivo: specObjetivo(m[1], m[2], m[3]) }) },
-  { verbo: 'enderezarEsos', re: /^untap (?:those creatures|that creature|them|those permanents)\.?$/i },
-  { verbo: 'concederEsos', re: /^(?:they|it|that creature|those creatures) gains? (.+?) until end of turn\.?$/i,
-    lee: m => { const { claves } = leerConcedido(m[1]); return claves.length ? { claves } : null; } },
+  { verbo: 'enderezarEsos', re: /^untap (?:them|that (?:creature|permanent|land|artifact|token)|those (?:creatures|permanents|lands|artifacts|tokens))\.?$/i },
+  { verbo: 'concederEsos', re: /^(?:they|it|that (?:creature|permanent|token)|those (?:creatures|permanents|tokens)) gains? (.+?)( until end of turn)?\.?$/i,
+    lee: m => { const { claves } = leerConcedido(m[1]); return claves.length && (m[2] || claves.every(c => CLAVES_DE_TURNO.includes(c.nombre)) && !/"|\bfor as long\b|\buntil\b/i.test(m[1])) ? { claves, siempre: !m[2] } : null; } },
   { verbo: 'controlarJugador', re: /^you gain control of target opponent during that player's next turn\.?$/i },
   { verbo: 'nada', re: /^after that turn, that player takes an extra turn\.?$/i },   // lo hace controlarJugador
   { verbo: 'paridad', re: /^(?:whenever you attack, )?choose odd or even\.?$/i },
@@ -181,7 +189,7 @@ function leerOracion(s) {
   if (!t || /^[•●▪]/.test(t)) return null;
   for (const O of ORACIONES) {
     const m = t.match(O.re), datos = m && (O.lee ? O.lee(m, t) : {});
-    if (datos) { const g = { verbo: O.verbo, ...datos }; return filtroEntendido(g.objetivo && g.objetivo.filtro) && filtroEntendido(g.cada) ? g : null; }
+    if (datos) { const g = { verbo: O.verbo, ...datos }; return filtroEntendido(g.objetivo && g.objetivo.filtro) && filtroEntendido(g.cada) && filtroEntendido(g.filtro) ? g : null; }
   }
   return null;
 }
@@ -190,7 +198,8 @@ function leerOracion(s) {
 /** Los objetivos que pide un objeto de la pila: [spec + { i (paso), texto }]. Salen de su plan (ficha.js). */
 function objetivosPedidos(o) {
   if (!o || o.objetivoId) return [];   // ya lo eligió al activar (Aetheric Amplifier, Equipar)
-  return planDe(o).objetivos;
+  const specs = planDe(o).objetivos;
+  return o.previosObj ? specs.map((sp, k) => ({ ...sp, n: (o.previosObj[k] || []).length, hasta: !(o.previosObj[k] || []).length })) : specs;   // una copia cambia de objetivo, no de cantidad (CR 707.10c)
 }
 /** Lo que impide apuntar a un permanente: manto (cualquiera) y antimaleficio (rivales) (CR 702.18a, 702.11b). */
 function noSePuedeApuntar(q, ctrl, fuente = null) {
@@ -241,11 +250,14 @@ function elegirObjetivos(stackId, porSpec) {
     f.push(F('ok', elegidos.length ? `Objetivo: ${elegidos.map(x => x.nombre).join(' y ')}` : `Sin objetivo para «${sp.texto}» (dice «hasta»)`, REGLA_OBJETIVO[o.kind] || '601.2c'));
     elegidos.filter(x => candidatosObjetivo(o, sp).find(c => c.id === x.id && c.aviso && !/custodia/.test(c.aviso))).forEach(x => f.push(F('warn', `${x.nombre} ${candidatosObjetivo(o, sp).find(c => c.id === x.id).aviso}`, '702.21a')));
   }
+  const cobro = cobroEsfuerzo(o, porSpec.flat().length);   // copiar.js: Twinflame
   o.objetivos = porSpec.map(l => (l || []).map(x => ({ ...x })));
+  delete o.previosObj;
   o.targets = o.objetivos.flat().map(x => x.nombre).join(', ');
   if (typeof dispararCustodia === 'function') f.push(...dispararCustodia(o, o.objetivos.flat().filter(x => x.zona === 'bf').map(x => x.id)));   // custodia.js (CR 702.21a)
   f.push(F('note', 'Los objetivos se eligen al poner el objeto en la pila y se revisan al resolverse', '608.2b', 'Si un objetivo deja de ser legal antes, esa parte no hace nada.'));
   const e = push(`${o.name.split(' — ')[0]}: objetivos elegidos`, 'ok', f);
+  if (cobro) { o.esfuerzo = (o.esfuerzo || 0) + cobro.veces; e.findings.push(F('note', `Cada objetivo después del primero cuesta más: se cobra ${cobro.coste}`, '601.2f')); pagarMana(o.ctrl, cobro.coste, e, o.card); }
   if (o.objetivos.flat().some(x => x.zona === 'jugador')) e.eligeJugador = true;   // combos.js: en otra vuelta puedes elegir a otro
   return e;
 }
@@ -277,6 +289,19 @@ function moverPorEfecto(q, destino, f, verbo) {
   const e = moverPermanente(q.id, destino);
   if (e) f.push(F('ok', `${q.name} ${verbo}`, destino === 'gy' ? '701.8a' : destino === 'ex' ? '406.2' : '400.7'));
 }
+/** Las cartas exiliadas vuelven juntas al campo, como objetos nuevos (CR 400.7). mio: bajo el control de quien lo hizo. Devuelve los permanentes. */
+function volverDelExilio(o, cosas, { girada = false, mio = false }, f) {
+  const evs = [];
+  for (const x of cosas) {
+    if (x.ficha) { f.push(F('note', `${x.nombre} era una ficha: deja de existir y no vuelve`, '111.7')); continue; }
+    if (!moverCarta(x.p, 'ex', x.nombre, 'pila')) continue;
+    const p = mio ? o.ctrl : x.p, ev = entrar(p, x.nombre, { sick: true, girada, ...(p !== x.p ? { dueno: x.p } : {}) });
+    f.push(F('ok', `${x.nombre} vuelve al campo${girada ? ' girado' : ''} como un objeto nuevo`, '400.7', 'Pierde contadores, auras y lo que tenía; dispara «cuando entra».'), ...hallazgosDe(ev));
+    evs.push(ev);
+  }
+  evs.forEach(ev => disparar(ev));
+  return evs.map(ev => ev.q);
+}
 /** «Each other creature you control»: los que cumplen, sin la propia fuente si dice «other». */
 const cadaUno = (o, F0) => [...S.bf.you, ...S.bf.opp].filter(q => cumpleFiltroPerm(q, F0, o.ctrl) && !(q.id === o.srcPerm && /\bother\b/i.test(F0.texto)));
 /** Un jugador gana (n > 0) o pierde vidas por el efecto de o (CR 119.3). */
@@ -297,6 +322,11 @@ const VERBOS = {
   enderezarEsos: (o, g, { f, esos }) => { esos.forEach(q => { q.tapped = false; f.push(F('ok', `Se endereza ${q.name}`, '701.26b')); }); },
   concederEsos: (o, g, { f, esos, fuente }) => {
     esos.forEach(q => {
+      if (g.siempre) {   // «That token gains haste»: sin plazo, dura mientras esté en el campo (CR 611.2a)
+        q.gana = [...(q.gana || []), ...g.claves.map(c => [c.nombre, c.valor, fuente])];
+        f.push(F('ok', `${q.name} gana ${g.claves.map(c => CLAVE_ES[c.nombre] || c.nombre).join(', ')}`, '613.1f'));
+        return;
+      }
       S.hastaFin = [...(S.hastaFin || []), { id: q.id, dp: 0, dt: 0, claves: g.claves.map(c => [c.nombre, c.valor]), fuente }];
       f.push(F('ok', `${q.name} gana ${g.claves.map(c => `${CLAVE_ES[c.nombre] || c.nombre}${c.valor !== true ? ' ' + c.valor : ''}`).join(', ')} hasta el fin del turno`, '613.1f'));
     });
@@ -320,16 +350,19 @@ const VERBOS = {
   vidaObjetivo: (o, g, { f, elegidos }) => { elegidos.forEach(x => vidasDe(x.p, g.n, o, f)); vidasDe(o.ctrl, g.tuyas, o, f); },
   controlarJugador: (o, g, { f }) => { f.push(...controlarJugador(o)); },
   exiliar: (o, g, { f, perms }) => { perms.forEach(q => moverPorEfecto(q, 'ex', f, 'se exilia')); },
-  parpadear: (o, g, { f, perms }) => {
-    for (const q of perms) {
-      const p = q.dueno || q.ctrl, nombre = q.name, ficha = q.token;
-      moverPorEfecto(q, 'ex', f, 'se exilia');
-      if (ficha) { f.push(F('note', `${nombre} era una ficha: deja de existir y no vuelve`, '111.7')); continue; }
-      if (!moverCarta(p, 'ex', nombre, 'pila')) continue;   // vuelve bajo el control de su dueño
-      const ev = entrar(p, nombre, { sick: true, girada: g.girada });
-      f.push(F('ok', `${nombre} vuelve al campo${g.girada ? ' girado' : ''} como un objeto nuevo`, '400.7', 'Pierde contadores, auras y lo que tenía; dispara «cuando entra».'), ...hallazgosDe(ev));
-      disparar(ev);
-    }
+  parpadear: (o, g, { f, perms, src }) => {
+    const qs = g.si ? (src ? [src] : []) : perms, cosas = qs.map(q => ({ p: q.dueno || q.ctrl, nombre: q.name, ficha: q.token }));
+    if (g.si && !src) f.push(F('note', 'El permanente ya no está en el campo: no pasa nada', '608.2b'));
+    qs.forEach(q => moverPorEfecto(q, 'ex', f, 'se exilia'));   // salen todas y vuelven todas
+    return volverDelExilio(o, cosas, g, f);
+  },
+  irse: (o, g, { f, src, c }) => {
+    if (!src || (g.a === 'gy' && src.ctrl !== o.ctrl)) c.noHecho = true;
+    if (!src) f.push(g.a === 'hand' && o.kind === 'trigger' ? F('warn', 'La carta ya no está en el campo: si su texto la devuelve desde otra zona, hazlo a mano', '400.7') : F('note', 'El permanente ya no está en el campo: no pasa nada', '608.2b'));
+    else if (g.a === 'gy') {
+      if (src.ctrl !== o.ctrl) f.push(F('note', `No controlas ${src.name}: no la puedes sacrificar`, '701.21a'));
+      else { moverPermanente(src.id, 'gy'); f.push(F('ok', `Sacrificas ${src.name}`, '701.21a')); }
+    } else moverPorEfecto(src, g.a, f, g.a === 'ex' ? 'se exilia' : 'vuelve a la mano de su dueño');
   },
   destruir: (o, g, { f, perms }) => {
     for (const q of perms) {
@@ -341,14 +374,16 @@ const VERBOS = {
   },
   aMano: (o, g, { f, perms }) => { perms.forEach(q => moverPorEfecto(q, 'hand', f, 'vuelve a la mano de su dueño')); },
   revivir: (o, g, { f, elegidos }) => {
+    const nuevos = [];
     for (const x of elegidos) {
       const ev = moverCarta(x.p, 'gy', x.nombre, g.destino === 'hand' ? 'hand' : 'pila');
       if (!ev) continue;
       if (g.destino === 'hand') { f.push(...conMensaje(ev, F('ok', `${x.nombre} vuelve de tu cementerio a tu mano`, '400.7'))); continue; }
       const en = entrar(x.p, x.nombre, { sick: true });
       f.push(F('ok', `${x.nombre} vuelve de tu cementerio al campo`, '400.7'), ...hallazgosDe(en));
-      disparar(en);
+      disparar(en); nuevos.push(en.q);
     }
+    if (nuevos.length) return nuevos;
   },
   contrarrestar: (o, g, { f, elegidos }) => {
     for (const x of elegidos) {
@@ -361,6 +396,13 @@ const VERBOS = {
   mejorar: (o, g, { f, perms }) => { perms.forEach(q => { mejorarHastaFin(q, g.dp, g.dt, o.name.split(' — ')[0]); f.push(F('ok', `${q.name} recibe ${g.dp >= 0 ? '+' : ''}${g.dp}/${g.dt >= 0 ? '+' : ''}${g.dt} hasta el fin del turno → ${ptVivo(q) || '?'}`, '613.4c')); }); },
   girar: (o, g, { f, perms }) => { perms.forEach(q => { q.tapped = true; f.push(F('ok', `Se gira ${q.name}`, '701.26a')); }); },
   enderezar: (o, g, { f, perms }) => { perms.forEach(q => { q.tapped = false; f.push(F('ok', `Se endereza ${q.name}`, '701.26b')); }); },
+  girarOEnderezar: (o, g, { f, perms }) => { perms.forEach(q => { q.tapped = !q.tapped; f.push(F('ok', `Se ${q.tapped ? 'gira' : 'endereza'} ${q.name}`, q.tapped ? '701.26a' : '701.26b', 'Girar lo que ya está girado no hace nada: por eso se hace lo contrario de como estaba. Si no quieres, desmarca «Hacerlo» en la pila.')); }); },
+  enderezarTodas: (o, g, { f }) => {
+    const qs = cadaUno(o, g.cada).filter(q => q.tapped);
+    qs.forEach(q => { q.tapped = false; });
+    f.push(F('ok', qs.length ? `Se enderezan ${qs.length}: ${qs.map(q => q.name).join(', ')}` : `No hay nada girado que enderezar (${filtroAlEspanol(g.cada)})`, '701.26b'));
+  },
+  enderezarHasta: (o, g, { f }) => { enderezarHasta(o, g, f); },   // copiar.js
   enderezarse: (o, g, { f, src }) => { if (src) { src.tapped = false; f.push(F('ok', `Se endereza ${src.name}`, '701.26b')); } else f.push(F('note', 'El permanente ya no está: no se endereza nada', '608.2b')); },
   contadores: (o, g, { f, perms, src }) => {
     const blancos = g.objetivo ? perms : g.si ? (src ? [src] : []) : cadaUno(o, g.cada);
@@ -403,12 +445,15 @@ function hacerOracion(o, g, s, c) {
     if (!o.objetivos) return;
     elegidos = lista.filter(x => objetivoSigueLegal(o, sp, x));
     lista.filter(x => !elegidos.includes(x)).forEach(x => c.f.push(F('note', `${x.nombre} ya no es un objetivo legal: esa parte no le hace nada`, '608.2b')));
+    if (!elegidos.length) c.noHecho = true;
     if (lista.length && !elegidos.length) return;
     if (g.puedes && o.pay === false) { c.f.push(F('note', `Decidiste no hacerlo: «${s}»`, '603.5')); return; }
   }
   const perms = elegidos.filter(x => x.zona === 'bf').map(x => buscarPerm(x.id)).filter(Boolean), esos = c.previos;
-  if (g.objetivo) c.previos = perms;
-  VERBOS[g.verbo](o, g, { f: c.f, perms, esos, elegidos, src: o.srcPerm ? buscarPerm(o.srcPerm) : null, fuente: o.card ? o.card.n : o.name.split(' — ')[0] });
+  const src = o.srcPerm ? buscarPerm(o.srcPerm) : null;
+  if (g.objetivo) c.previos = perms; else if (g.si) c.previos = src ? [src] : [];
+  const nuevos = VERBOS[g.verbo](o, g, { f: c.f, perms, esos, elegidos, src, fuente: o.card ? o.card.n : o.name.split(' — ')[0], c, s });
+  if (Array.isArray(nuevos)) c.previos = nuevos;   // «create a token… Exile it»: lo recién creado o devuelto
 }
 
 /** Decisión «¿pagó?» de «counter target spell unless they pay {1}» (Hope-Ender Coatl). */

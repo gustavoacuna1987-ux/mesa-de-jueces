@@ -598,7 +598,7 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
 | Un efecto nuevo | Una entrada en el lector de texto (etapa 2) y su acción en la pizarra (etapa 3) |
 | Un formato nuevo | Una entrada en `FORMATS` |
 
-## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43)
+## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43; etapa 2b hecha, mdj-44)
 
 El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para ver la interacción y los efectos.
 
@@ -643,7 +643,24 @@ El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para v
       - motor viejo contra nuevo: con un mazo real, 0 diferencias en 7.372 jugadas; en otras 8.400 cartas, cada tipo de diferencia
         tiene su explicación. Cartas entendidas completas: 5.012 → unas 6.500.
       - queda pendiente «hechizo o permanente» como un solo objetivo (Venser, Unsubstantiate): antes no hacía nada y callaba; ahora avisa.
-   b. enderezar, copiar y parpadear (Kiki-Jiki, Splinter Twin, Dualcaster + Twinflame, Deadeye Navigator + Peregrine Drake);
+   b. enderezar, copiar y parpadear (Kiki-Jiki, Splinter Twin, Dualcaster + Twinflame, Deadeye Navigator + Peregrine Drake) —
+      [x] hecha, 25-12-2026 (mdj-44), nueve combos. Lo que se enseñó:
+      - copiar un permanente: la ficha tiene lo impreso en el original y las excepciones que diga la carta («con prisa», «no es
+        legendaria», «además es un artefacto»; CR 707.2, 707.9a). Una excepción que Playmat no conoce: avisa y no copia.
+      - «al empezar el próximo paso final»: sacrificar, exiliar, devolver a la mano o devolver al campo. Es un disparo que se crea
+        ahora y sale después, una sola vez (CR 603.7). Si la ficha ya no está, no pasa nada.
+      - parpadear en todas sus formas: a otra, a sí misma, bajo tu control, dos a la vez (salen juntas y vuelven juntas).
+      - enderezar: otra, todas, «hasta N tierras» (si hay más giradas, eliges cuáles), «gira o endereza».
+      - copiar un hechizo elegido: la copia conserva modos y objetivos, y se puede cambiar el objetivo (CR 707.10c).
+      - disparos con modos («elige uno —»): se eligen al ponerlos en la pila, antes que los objetivos (CR 700.2b).
+      - emparejar (Deadeye Navigator, CR 702.95) y el coste por objetivo adicional (Twinflame).
+      - el detector: lo que dura hasta el fin del turno y la lealtad usada se miran por permanente, no por su número interno.
+      - *Hecho el 25-12-2026* (`web/js/copiar.js`): nueve combos nuevos (23 en total) y 288 cartas más que se entienden completas.
+        De paso: una habilidad con un límite que Playmat no revisa («Activate only once each turn», «only if…») ahora avisa, y
+        el mapa ya no la cuenta como completa.
+      - Queda pendiente: las Clases (Artificer Class, Caretaker's Talent…) no llevan su nivel (CR 716), así que sus habilidades de
+        nivel 2 y 3 se disparan desde el principio; y los hechizos «puedes elegir los dos modos si controlas un comandante».
+      - Quedaron fuera Emiel the Blessed e Intruder Alarm: tienen una parte que Playmat no hace.
    c. maná sin límite (Basalt Monolith + Rings of Brighthearth o Power Artifact; Isochron Scepter + Dramatic Reversal);
    d. cementerio (persistir, Gravecrawler + Phyrexian Altar + Blood Artist, Mikaeus + Triskelion);
    e. biblioteca y ganar de una (Thassa's Oracle + Demonic Consultation, Underworld Breach + Brain Freeze, Painter + Grindstone).

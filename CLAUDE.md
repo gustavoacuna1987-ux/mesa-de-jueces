@@ -35,7 +35,11 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
   Mientras `S.combo` existe no se guarda la mesa: la partida de la persona queda intacta.
 - Un combo nuevo es una entrada en `COMBOS` (cartas, maná, idea, pasos que se juegan de verdad con `JUGAR`) y su fila en
   `SUMA_VUELTA` (pruebas), con lo que suma cada vuelta calculado a mano. Solo entran a la lista los que Playmat hace enteros.
-- Cada carta de un combo es `[nombre, zona, une, contadores]`; `vida` son las vidas con que partes. Los disparos por ganar o perder vidas
+- Copias de permanentes y de hechizos, «al empezar el próximo paso final», emparejar y «endereza hasta N»: `web/js/copiar.js`.
+- «Activate only…» que el motor no sabe revisar siempre avisa (`avisoRestriccion`, dinamicas.js): si no, algo de una vez por turno
+  parecería un combo sin fin.
+- Cada carta de un combo es `[nombre, zona, une, contadores, mareo]`; `vida` son las vidas con que partes; `noUsa` es lo que Playmat no
+  hace de una carta y ese combo no ocupa (se dice en «Ten en cuenta»). Los disparos por ganar o perder vidas
   se juntan en `S.vidas` y `soltarVidas()` los pone en la pila cuando la jugada ya se anotó (los llama `revisarMuertes`).
 - Los textos son propios: Commander Spellbook se enlaza, sus datos no se copian al repositorio.
 
