@@ -2604,6 +2604,60 @@ prueba('Combo de la lista: Underworld Breach vacía las tres bibliotecas en diez
   for (let v = 1; v <= 10; v++) { igual(finDeCombo(), null, `vuelta ${v}`); for (let i = 0; i < 4; i++) pasoDeCombo(); }
   igual([seatList().map(s => S.lib[s].length), S.gy.you.length, S.ex.you.length, S.pool.you, finDeCombo().gano], [[30, 0, 0, 0], 8, 60, 'U'.repeat(10), true]);
 });
+/* ---------- los combos y tus mazos (combos-mazo.js) ---------- */
+const mazoCon = (nombres, cmd = '') => leerMazo(`${cmd ? `Commander\n1 ${cmd}\n\n` : ''}Deck\n${nombres.map(n => `1 ${n}`).join('\n')}`);
+for (const c of COMBOS) prueba(`Combo y mazo: ${c.nombre}`, () => {
+  const todas = [...new Set(c.cartas.map(x => x[0]))], piezas = piezasDeCombo(c);
+  igual((c.ayuda || []).flatMap(a => a.de).filter(n => !todas.includes(n)), [], 'lo que ayuda está en la mesa del combo'); cierto(piezas.length >= 2, 'quedan al menos dos piezas');
+  for (const a of c.ayuda || []) { cierto(a.siempre || a.mana || a.sirve, a.pide); if (a.sirve) igual(a.de.filter(n => !a.sirve(cardByName(n))), [], 'la de la mesa también sirve'); }
+  const esta = l => l.some(x => x.c === c);
+  cierto(esta(combosDeMazo(mazoCon(todas), 'any').tiene), 'con todas las cartas, lo tiene');
+  for (const n of piezas) { const x = combosDeMazo(mazoCon(todas.filter(m => m !== n)), 'any').falta.find(y => y.c === c); igual(x && x.faltan, [n], `sin ${n} le falta justo esa`); }
+  cierto(!esta(combosDeMazo(mazoCon(['Sol Ring', 'Island']), 'any').falta) || piezas.includes('Sol Ring'), 'un mazo cualquiera no lo tiene a una carta');
+});
+prueba('Combo y mazo: otra carta parecida sirve, y si no hay ninguna se dice', () => {
+  const de = (nombres, id) => { const r = combosDeMazo(mazoCon(nombres), 'any'); return ['tiene', 'falta'].find(k => r[k].some(x => x.c.id === id)) || null; };
+  const altar = ['Gravecrawler', 'Phyrexian Altar', 'Blood Artist'];
+  igual([de(altar, 'crawler-altar'), de([...altar, 'Diregraf Ghoul'], 'crawler-altar'), de([...altar, 'Grizzly Bears'], 'crawler-altar')], ['falta', 'tiene', 'falta']);
+  igual([de(['Earthcraft', 'Squirrel Nest', 'Island'], 'earthcraft-nest'), de(['Earthcraft', 'Squirrel Nest', 'Command Tower'], 'earthcraft-nest')], ['tiene', 'falta']);
+  igual([de(['Isochron Scepter', 'Dramatic Reversal', 'Mana Vault'], 'scepter-reversal'), de(['Isochron Scepter', 'Dramatic Reversal', 'Sol Ring', 'Arcane Signet'], 'scepter-reversal'), de(['Isochron Scepter', 'Dramatic Reversal', 'Sol Ring'], 'scepter-reversal'), de(['Isochron Scepter', 'Dramatic Reversal'], 'scepter-reversal')], [null, 'tiene', 'falta', null], 'Mana Vault no se endereza sola, pero Dramatic Reversal la endereza');
+  igual([de(['Exquisite Blood', 'Sanguine Bond'], 'exquisite-sanguine'), de(['Priest of Titania', 'Umbral Mantle', 'Llanowar Elves', 'Elvish Mystic'], 'priest-mantle'), de(['Priest of Titania', 'Umbral Mantle', 'Llanowar Elves'], 'priest-mantle')], ['tiene', 'falta', null]);
+});
+prueba('Combo y mazo: no propone una carta prohibida ni de otro color (CR 903.4)', () => {
+  const r = combosDeMazo(mazoCon(['Basalt Monolith', 'Sol Ring', 'Everflowing Chalice'], 'Kozilek, Butcher of Truth'), 'commander'), id = l => l.map(x => x.c.id).sort();
+  igual([id(r.tiene), id(r.falta), id(r.noCaben)], [[], ['basalt-monument', 'basalt-rings', 'monolito-orbe'], ['tidespout-anillo', 'zirda-basalt']]);
+  igual(r.noCaben.map(x => x.porque), ['no es de los colores de tu comandante', 'no es de los colores de tu comandante']);
+  const niv = combosDeMazo(mazoCon(['Curiosity'], 'Niv-Mizzet, the Firemind'), 'commander'); igual(id(niv.tiene), ['niv-curiosidad'], 'el comandante cuenta');
+  const azul = combosDeMazo(mazoCon(["Thassa's Oracle"], 'Thrasios, Triton Hero'), 'commander'); igual([id(azul.falta), id(azul.noCaben)], [[], ['oraculo-consulta', 'oraculo-pacto']]);
+});
+/** Cada momento, resuelto a mano: [paso, qué lo corta, qué ya da lo mismo perder]. s: sacar · e: exiliar · c: contrarrestar · gy: tu cementerio. */
+const CORTES = {
+  'basalt-monument': [[1, ['s Basalt Monolith', 's Forsaken Monument'], []]],                         // el maná no usa la pila: solo queda la de enderezar
+  'kiki-conscripts': [[0, ['s Kiki-Jiki, Mirror Breaker', 's Zealous Conscripts'], []],                // sin objetivo no hay copia (CR 608.2b)
+    [1, ['s Kiki-Jiki, Mirror Breaker'], ['Zealous Conscripts']]],                                     // la copia ya está: Kiki-Jiki puede copiarla a ella
+  'twin-exarch': [[0, ['s Deceiver Exarch', 's Splinter Twin'], []], [1, ['s Deceiver Exarch', 's Splinter Twin'], []]],   // la copia no lleva el aura
+  'exquisite-sanguine': [0, 1, 2].map(i => [i, ['s Exquisite Blood', 's Sanguine Bond'], []]),
+  'heliod-ballista': [0, 2, 3].map(i => [i, ['e Heliod, Sun-Crowned', 's Walking Ballista'], []]),     // indestructible (CR 702.12b)
+  'crawler-altar': [[1, ['s Phyrexian Altar', 's Blood Artist', 's Carrion Feeder', 'gy'], []], [2, ['s Phyrexian Altar', 's Blood Artist', 's Carrion Feeder', 'c Gravecrawler'], []]],
+  'oraculo-consulta': [[0, ["c Thassa's Oracle"], []], [1, ['c Demonic Consultation'], ["Thassa's Oracle"]], [2, [], ["Thassa's Oracle"], 'pierdes']],   // devoción 0 alcanza a 0 cartas; solo anular el disparo
+  'jace-consulta': [[0, ['s Jace, Wielder of Mysteries', 'c Demonic Consultation'], []], [2, ['s Jace, Wielder of Mysteries'], [], 'pierdes']],
+  'pintor-piedra': [[0, ["c Painter's Servant", 's Grindstone'], []], [2, ["s Painter's Servant"], ['Grindstone']]],   // la habilidad ya está en la pila (CR 113.7a)
+  'bruvac-cacofonia': [[1, ['s Bruvac the Grandiloquent', 'c Maddening Cacophony'], []]],
+};
+for (const [id, esperado] of Object.entries(CORTES)) prueba(`Dónde se corta: ${comboPorId(id).nombre}`, () => {
+  const letra = { sacar: 's ', exiliar: 'e ', contra: 'c ', cementerio: 'gy' }, r = cortesDeCombo(comboPorId(id));
+  igual(r.map(m => [m.paso, m.corta.filter(x => x.k !== 'anular').map(x => letra[x.k] + x.n).sort(), m.sigue.map(x => x.n).sort(), ...(m.pierdes ? ['pierdes'] : [])]), esperado.map(([p, c, s, ...x]) => [p, c.slice().sort(), s.slice().sort(), ...x]));
+});
+prueba('Dónde se corta: sin Glaring Fleshraker, Ulalek sigue pero ya no hace daño', () => {   // los disparos que ya están en la pila se copian aunque su fuente no esté (CR 113.7a)
+  const r = cortesDeCombo(comboPorId('ulalek-fleshraker')); cierto(r.length > 0);
+  for (const m of r) { const x = n => (m.sigue.find(y => y.n.startsWith(n)) || { sin: null }).sin; cierto(!m.corta.some(y => y.k === 'contra'), 'contrarrestar el original no detiene las copias'); igual([x('Ulalek'), x('Echoes'), x('Glaring')], [[], [], ['les quita vidas a los oponentes']], m.ques.join()); }
+});
+prueba('Dónde se corta: todos los combos tienen al menos un corte, y calcularlo no toca la mesa', () => {
+  mesaNueva(); agregarAlCampo('you', 'Kozilek, Butcher of Truth'); S.life.opp = 17; const antes = JSON.stringify(JSON.parse(serializar()).S), foto = COMBO.fotos;
+  for (const c of COMBOS) { const r = cortesDeCombo(c); cierto(r.length > 0 && r.some(m => m.corta.length), c.nombre); for (const m of r) cierto(m.corta.length || m.sigue.length, `${c.nombre}: un momento sin nada que decir`); }
+  igual(JSON.stringify(JSON.parse(serializar()).S), antes); cierto(COMBO.fotos === foto && !S.combo);
+  igual(cortesDeCombo({ id: 'x', nombre: 'x', cartas: [['Sol Ring', 'bf']] }), [], 'uno propio, sin pasos escritos, no tiene qué probar');
+});
 prueba('Un combo propio sin guardar lleva sus contadores, sus bibliotecas y sus piezas', () => {
   const de = id => ({ id: 'mio-x', nombre: 'Mío', cartas: comboPorId(id).cartas.map(x => x.slice()), mana: '' });
   montarCombo(de('mindcrank-ascension')); igual([contadoresDe(S.bf.you.find(q => q.name === 'Bloodchief Ascension'))[contadorDe('quest')], S.lib.opp.length], [3, 90]);

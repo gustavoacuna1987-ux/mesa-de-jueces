@@ -100,6 +100,8 @@ const JUGAR = {
 /* ---------- la lista: cartas públicas, explicadas con palabras propias ----------
    cartas: [nombre, zona, une, contadores, mareo] (bf campo, hand mano, gy cementerio; une = va unida a esa carta;
    contadores = con cuántos +1/+1 parte; mareo = recién entró). noUsa: { carta: texto (o lista) de lo que Playmat no hace y este combo no usa }. vida: con cuánta partes, si no es la normal.
+   ayuda: qué cartas de la mesa no son piezas fijas y qué otra sirve en su lugar (combos-mazo.js).
+   soloExilio: piezas que, destruidas, vuelven por el propio combo.
    inicio: lo que se hace una vez. vuelta: lo que se repite. Cada paso: { t: qué se hace y por qué, h: la jugada }. */
 const COMBOS = [
   { id: 'basalt-monument', nombre: 'Basalt Monolith + Forsaken Monument', familia: 'Maná', gana: 'Maná incoloro sin límite',
@@ -111,6 +113,7 @@ const COMBOS = [
       { t: 'Paga {3} para enderezarlo y resuelve. Te queda 1 de ganancia.', h: j => { j.activa('Basalt Monolith', 'Untap'); j.resuelve(); } }] },
   { id: 'tidespout-anillo', nombre: 'Tidespout Tyrant + Sol Ring', familia: 'Maná', gana: 'Maná incoloro y hechizos lanzados sin límite',
     cartas: [['Tidespout Tyrant', 'bf'], ['Sol Ring', 'bf'], ['Everflowing Chalice', 'hand']], mana: '',
+    ayuda: [{ de: ['Everflowing Chalice'], pide: 'otro artefacto que cueste 0', sirve: k => isType(k, 'artifact') && !isType(k, 'creature') && !isType(k, 'land') && !!k.mc && !k.cmc }],
     idea: 'Cada hechizo que lanzas devuelve un permanente a la mano. Sol Ring y un artefacto que cueste 0 se devuelven uno al otro; Sol Ring da 2 y cuesta 1.',
     ojo: 'Sirve cualquier permanente que puedas lanzar por 0. Aquí se usa Everflowing Chalice sin pagar su multikicker. También puedes devolver permanentes del rival.',
     vuelta: [
@@ -119,6 +122,7 @@ const COMBOS = [
       { t: 'Lanza Sol Ring por {1}. El disparo devuelve Everflowing Chalice, y Sol Ring entra enderezado.', h: j => { j.lanza('Sol Ring'); j.apunta('Everflowing Chalice'); j.resuelve(2); } }] },
   { id: 'elder-lodge', nombre: 'Argothian Elder + Wirewood Lodge', familia: 'Maná', gana: 'Maná sin límite',
     cartas: [['Argothian Elder', 'bf'], ['Wirewood Lodge', 'bf'], ['Gruul Turf', 'bf']], mana: '',
+    ayuda: [{ de: ['Gruul Turf'], pide: 'una tierra que dé dos o más manás, uno de ellos {G}', sirve: k => { const p = perfilCarta(k); return p.tierra && p.mana > 1 && p.colores.includes('G'); } }],
     idea: 'El Elder endereza dos tierras y Wirewood Lodge endereza al Elder. Si la otra tierra da 2 o más, sobra maná en cada vuelta.',
     ojo: 'Todo pasa en respuesta: Wirewood Lodge se activa mientras la habilidad del Elder espera en la pila. El Elder no puede tener mareo de invocación.',
     vuelta: [
@@ -153,6 +157,7 @@ const COMBOS = [
       { t: 'Paga {1} en vez de {3} para enderezarlo y resuelve. Te quedan 2 de ganancia.', h: j => { j.activa('Basalt Monolith', 'Untap'); j.resuelve(); } }] },
   { id: 'scepter-reversal', nombre: 'Isochron Scepter + Dramatic Reversal', familia: 'Maná', gana: 'Maná y hechizos lanzados sin límite',
     cartas: [['Sol Ring', 'bf'], ['Mind Stone', 'bf'], ['Isochron Scepter', 'hand'], ['Dramatic Reversal', 'hand']], mana: 'CC',
+    ayuda: [{ de: ['Sol Ring', 'Mind Stone'], uno: 'una de las cartas que dan maná', pide: 'cartas que no sean tierras y den 3 de maná entre todas', mana: 3 }],
     idea: 'Isochron Scepter guarda Dramatic Reversal y lanza una copia por {2}. La copia endereza todo lo que no sea tierra, también el Scepter. Si tus artefactos dan 3 o más, sobra maná.',
     ojo: 'Las tierras no se enderezan: el maná tiene que venir de artefactos o criaturas. Si alguien destruye el Scepter en respuesta a la habilidad, igual puedes lanzar esa copia, pero no hay más vueltas.',
     inicio: [
@@ -165,6 +170,7 @@ const COMBOS = [
       { t: 'Resuelve la copia: se enderezan Sol Ring, Mind Stone y el Scepter. Te queda 1 de ganancia.', h: j => j.resuelve() }] },
   { id: 'priest-mantle', nombre: 'Priest of Titania + Umbral Mantle', familia: 'Maná', gana: 'Maná verde sin límite y una criatura enorme',
     cartas: [['Priest of Titania', 'bf'], ['Umbral Mantle', 'bf', 'Priest of Titania'], ['Llanowar Elves', 'bf'], ['Elvish Mystic', 'bf'], ['Fyndhorn Elves', 'bf']], mana: '',
+    ayuda: [{ de: ['Llanowar Elves', 'Elvish Mystic', 'Fyndhorn Elves'], uno: 'uno de los otros Elfos', pide: 'otros tres Elfos', cuantas: 3, sirve: k => isType(k, 'creature') && isType(k, 'elf') }],
     idea: 'Priest of Titania da {G} por cada Elfo en la mesa. Umbral Mantle la endereza por {3} y le da +2/+2. Con 4 Elfos sobra 1 en cada vuelta.',
     ojo: 'Cuentan los Elfos de todos los jugadores. Priest of Titania no puede tener mareo de invocación, porque el símbolo {Q} de Umbral Mantle también lo exige.',
     vuelta: [
@@ -173,6 +179,7 @@ const COMBOS = [
       { t: 'Resuelve: +2/+2 hasta el fin del turno. Te queda 1 de ganancia.', h: j => j.resuelve() }] },
   { id: 'archdruid-staff', nombre: 'Elvish Archdruid + Staff of Domination', familia: 'Maná', gana: 'Maná verde sin límite, y con él vidas y cartas',
     cartas: [['Elvish Archdruid', 'bf'], ['Staff of Domination', 'bf'], ['Llanowar Elves', 'bf'], ['Elvish Mystic', 'bf'], ['Fyndhorn Elves', 'bf'], ['Arbor Elf', 'bf']], mana: '',
+    ayuda: [{ de: ['Llanowar Elves', 'Elvish Mystic', 'Fyndhorn Elves', 'Arbor Elf'], uno: 'uno de los otros Elfos', pide: 'otros cuatro Elfos', cuantas: 4, sirve: k => isType(k, 'creature') && isType(k, 'elf') }],
     idea: 'Elvish Archdruid da {G} por cada Elfo que controlas. Staff of Domination la endereza por {3} y se endereza a sí mismo por {1}. Con 5 Elfos sobra 1 en cada vuelta.',
     ojo: 'Con el maná acumulado, el mismo Staff gana vidas ({2}) y roba cartas ({5}), enderezándolo cada vez por {1}. Sirve cualquier criatura que dé 5 o más.',
     vuelta: [
@@ -195,6 +202,7 @@ const COMBOS = [
       { t: 'Enderézala con el coste del contador: Vizier lo deja en 0. Resuelve, y te queda {G} de ganancia.', h: j => { j.activa('Devoted Druid', 'Untap'); j.resuelve(); } }] },
   { id: 'earthcraft-nest', nombre: 'Earthcraft + Squirrel Nest', familia: 'Criaturas', gana: 'Ardillas sin límite',
     cartas: [['Forest', 'bf'], ['Earthcraft', 'bf'], ['Squirrel Nest', 'bf', 'Forest']], mana: '',
+    ayuda: [{ de: ['Forest'], pide: 'una tierra básica', sirve: k => isType(k, 'basic') && isType(k, 'land') }],
     idea: 'Squirrel Nest le da a una tierra básica la habilidad de girarse para crear una Ardilla. Earthcraft gira esa Ardilla para enderezar la tierra.',
     ojo: 'La Ardilla recién creada sirve: girarla para Earthcraft no usa el símbolo {T}, así que el mareo no importa. Todas quedan giradas; atacan en tu próximo turno.',
     vuelta: [
@@ -203,6 +211,7 @@ const COMBOS = [
       { t: 'Resuelve: Forest se endereza y queda lista para otra Ardilla.', h: j => j.resuelve() }] },
   { id: 'gond-guard', nombre: 'Presence of Gond + Midnight Guard', familia: 'Criaturas', gana: 'Elfos sin límite, y con Impact Tremors, daño sin límite',
     cartas: [['Midnight Guard', 'bf'], ['Presence of Gond', 'bf', 'Midnight Guard'], ['Impact Tremors', 'bf']], mana: '',
+    ayuda: [{ de: ['Impact Tremors'], siempre: true, pide: 'sin Impact Tremors ya tienes los Elfos sin límite; con ella, además, haces daño' }],
     idea: 'Presence of Gond deja que Midnight Guard se gire para crear un Elfo. Cuando entra otra criatura, Midnight Guard se endereza.',
     ojo: 'Midnight Guard no puede tener mareo de invocación. Impact Tremors no es parte del combo: es una forma de ganar en el mismo turno, sin esperar a atacar.',
     vuelta: [
@@ -219,6 +228,7 @@ const COMBOS = [
       { t: "Se resuelve Cathars' Crusade: un contador +1/+1 a cada criatura tuya, y Broodscale vuelve a dispararse.", h: j => j.resuelve() }] },
   { id: 'baloth-denizen', nombre: 'Herd Baloth + Ivy Lane Denizen', familia: 'Criaturas', gana: 'Bestias 4/4 y contadores +1/+1 sin límite',
     cartas: [['Herd Baloth', 'bf'], ['Ivy Lane Denizen', 'bf'], ['Llanowar Elves', 'hand']], mana: 'G',
+    ayuda: [{ de: ['Llanowar Elves'], pide: 'otra criatura verde', sirve: k => isType(k, 'creature') && (k.c || '').includes('G') }],
     idea: 'Un contador en Herd Baloth crea una Bestia verde 4/4. Cuando entra otra criatura verde, Ivy Lane Denizen pone un contador: siempre en Herd Baloth.',
     ojo: 'Para empezar basta cualquier criatura verde o cualquier contador +1/+1 en Herd Baloth. Crear la Bestia es opcional: paras cuando quieras.',
     inicio: [{ t: 'Lanza Llanowar Elves por {G}. Al entrar se dispara Ivy Lane Denizen.', h: j => { j.lanza('Llanowar Elves'); j.resuelve(); } }],
@@ -227,6 +237,7 @@ const COMBOS = [
       { t: 'Se resuelve Herd Baloth: entra una Bestia verde 4/4 y vuelve a dispararse Ivy Lane Denizen.', h: j => j.resuelve() }] },
   { id: 'ulalek-fleshraker', nombre: 'Ulalek + Glaring Fleshraker + Echoes of Eternity', familia: 'Daño', gana: 'Daño, fichas y copias sin límite',
     cartas: [['Ulalek, Fused Atrocity', 'bf'], ['Glaring Fleshraker', 'bf'], ['Echoes of Eternity', 'bf'], ['Matter Reshaper', 'hand']], mana: 'CCCCC',
+    ayuda: [{ de: ['Matter Reshaper'], pide: 'otra criatura Eldrazi incolora, y {C}{C} además de su coste', sirve: k => isType(k, 'eldrazi') && isType(k, 'creature') && !(k.c || '').length }],
     idea: 'Echoes of Eternity hace que Ulalek se dispare dos veces. Cada disparo de Ulalek copia al otro junto con los de Fleshraker, y los Eldrazi Spawn que salen pagan el {C}{C} de la copia siguiente.',
     ojo: 'El truco es el orden: las copias entran juntas a la pila y tú decides cómo quedan (CR 405.3). La copia de Ulalek va debajo de las demás.',
     inicio: [
@@ -235,13 +246,14 @@ const COMBOS = [
       { t: 'Resuelve un disparo de Ulalek y paga {C}{C}: copia el hechizo y todo lo demás de la pila. Deja la copia de Ulalek debajo de las otras.', h: j => {
         const n = S.stack.length - 1; if (!/^Ulalek/.test((S.stack[n] || {}).name)) throw new Error('arriba de la pila no está Ulalek');
         if ((S.pool.you.match(/C/g) || []).length < 2) throw new Error('faltan {C}{C} para pagar Ulalek');
-        j.resuelve(); copiasEnOrden(n); } },
+        const ya = new Set(S.stack.map(o => o.id)); j.resuelve(); copiasEnOrden(S.stack.findIndex(o => !ya.has(o.id))); } },
       { t: 'Resuelve las demás copias: entran Eldrazi Spawn y una copia de Matter Reshaper, y cada criatura incolora hace daño.', h: j => {
-        const piso = S.stack.map(o => o.name).lastIndexOf([...S.stack].reverse().find(o => /^Ulalek/.test(o.name)).name);
-        for (let k = 0; S.stack.length > piso + 1; k++) { if (k > 200) throw new Error('son demasiadas copias para un solo paso'); j.resuelve(); } } },
+        const u = [...S.stack].reverse().find(o => /^Ulalek/.test(o.name)); if (!u) throw new Error('no queda ningún disparo de Ulalek');
+        for (let k = 0; S.stack.length && S.stack[S.stack.length - 1].id !== u.id; k++) { if (k > 200) throw new Error('son demasiadas copias para un solo paso'); j.resuelve(); } } },
       { t: 'Sacrifica dos Eldrazi Spawn: {C}{C} para pagar la copia de Ulalek que quedó esperando.', h: j => j.sacrifica('Eldrazi Spawn', 2) }] },
   { id: 'exquisite-sanguine', nombre: 'Exquisite Blood + Sanguine Bond', familia: 'Vida', gana: 'Los oponentes pierden todas sus vidas y tú las ganas',
     cartas: [['Exquisite Blood', 'bf'], ['Sanguine Bond', 'bf'], ['Radiant Fountain', 'hand']], mana: '',
+    ayuda: [{ de: ['Radiant Fountain'], siempre: true, pide: 'algo que lo eche a andar: ganar vidas o quitarle vidas a un oponente, hasta con un ataque' }],
     idea: 'Cuando un oponente pierde vidas, Exquisite Blood te hace ganar las mismas. Cuando ganas vidas, Sanguine Bond hace que un oponente las pierda. Una enciende a la otra.',
     ojo: 'Basta ganar una vida, o que un oponente pierda una, para empezar. Aquí se usa Radiant Fountain. Nada es opcional: sigue solo hasta que no queden oponentes. En cada vuelta eliges a cuál.',
     inicio: [{ t: 'Juega Radiant Fountain y resuelve su disparo: ganas 2 vidas y se dispara Sanguine Bond.', h: j => { j.lanza('Radiant Fountain'); j.resuelve(); } }],
@@ -250,6 +262,7 @@ const COMBOS = [
       { t: 'Se resuelve Exquisite Blood: ganas las mismas vidas y vuelve a dispararse Sanguine Bond.', h: j => j.resuelve() }] },
   { id: 'conqueror-vito', nombre: 'Bloodthirsty Conqueror + Vito', familia: 'Vida', gana: 'Los oponentes pierden todas sus vidas y tú las ganas',
     cartas: [['Bloodthirsty Conqueror', 'bf'], ['Vito, Thorn of the Dusk Rose', 'bf'], ['Radiant Fountain', 'hand']], mana: '',
+    ayuda: [{ de: ['Radiant Fountain'], siempre: true, pide: 'algo que lo eche a andar: ganar vidas o quitarle vidas a un oponente, hasta con un ataque' }],
     idea: 'Es el mismo combo de Exquisite Blood y Sanguine Bond, pero con criaturas: Conqueror te hace ganar lo que el rival pierde, y Vito le quita lo que tú ganas.',
     ojo: 'Las cuatro cartas se mezclan entre sí: sirve cualquiera de las dos que te hacen ganar con cualquiera de las dos que quitan. Un golpe de Conqueror también lo enciende.',
     inicio: [{ t: 'Juega Radiant Fountain y resuelve su disparo: ganas 2 vidas y se dispara Vito.', h: j => { j.lanza('Radiant Fountain'); j.resuelve(); } }],
@@ -258,6 +271,7 @@ const COMBOS = [
       { t: 'Se resuelve Conqueror: ganas las mismas vidas y vuelve a dispararse Vito.', h: j => j.resuelve() }] },
   { id: 'exquisite-priest', nombre: 'Exquisite Blood + Marauding Blight-Priest', familia: 'Vida', gana: 'Todos los oponentes pierden sus vidas a la vez',
     cartas: [['Exquisite Blood', 'bf'], ['Marauding Blight-Priest', 'bf'], ['Radiant Fountain', 'hand']], mana: '',
+    ayuda: [{ de: ['Radiant Fountain'], siempre: true, pide: 'algo que lo eche a andar: ganar vidas o quitarle vidas a un oponente, hasta con un ataque' }],
     idea: 'Cada vez que ganas vidas, Marauding Blight-Priest le quita 1 a cada oponente. Exquisite Blood se dispara una vez por cada oponente que perdió, y cada disparo te hace ganar otra vez.',
     ojo: 'No elige a nadie: les quita a todos, así que no importa si un oponente no puede ser objetivo. Con varios oponentes la pila crece en cada vuelta.',
     inicio: [{ t: 'Juega Radiant Fountain y resuelve su disparo: ganas 2 vidas y se dispara Marauding Blight-Priest.', h: j => { j.lanza('Radiant Fountain'); j.resuelve(); } }],
@@ -266,6 +280,7 @@ const COMBOS = [
       { t: 'Se resuelve un disparo de Exquisite Blood: ganas 1 vida y Marauding Blight-Priest vuelve a dispararse.', h: j => j.resuelve() }] },
   { id: 'heliod-ballista', nombre: 'Heliod, Sun-Crowned + Walking Ballista', familia: 'Vida', gana: 'Daño a cualquier objetivo y vidas sin límite',
     cartas: [['Heliod, Sun-Crowned', 'bf'], ['Walking Ballista', 'bf', '', 2]], mana: 'WW',
+    ayuda: [{ de: [], siempre: true, pide: 'lanzar Walking Ballista con X igual a 2 o más' }],
     idea: 'Heliod le da vínculo vital a Walking Ballista. Cada contador que quitas hace 1 de daño, el daño te da 1 vida, y al ganar vida Heliod le devuelve el contador.',
     ojo: 'Ballista necesita 2 contadores para partir: con uno solo quedaría 0/0 al quitárselo y moriría antes de recuperarlo. Heliod funciona aunque no sea criatura por falta de devoción.',
     inicio: [{ t: 'Paga {1}{W} de Heliod y apunta a Walking Ballista: gana vínculo vital hasta el fin del turno.', h: j => { j.activa('Heliod, Sun-Crowned', 'lifelink'); j.apunta('Walking Ballista'); j.resuelve(); } }],
@@ -289,6 +304,7 @@ const COMBOS = [
       { t: 'Se resuelve su disparo: Famished Paladin se endereza.', h: j => j.resuelve() }] },
   { id: 'reservoir-exquisite', nombre: 'Aetherflux Reservoir + Exquisite Blood', familia: 'Vida', gana: '50 de daño, las veces que quieras',
     cartas: [['Aetherflux Reservoir', 'bf'], ['Exquisite Blood', 'bf']], mana: '', vida: 60,
+    ayuda: [{ de: [], siempre: true, pide: 'llegar a más de 50 vidas' }],
     idea: 'Aetherflux Reservoir cobra 50 vidas por hacer 50 de daño. Exquisite Blood te devuelve las 50 que perdió el oponente, y puedes pagar otra vez.',
     ojo: 'Necesitas más de 50 vidas para empezar: con 50 justas quedas en 0 al pagar y pierdes antes de recuperarlas. Aquí partes con 60.',
     vuelta: [
@@ -325,6 +341,7 @@ const COMBOS = [
       { t: 'La copia exilia a Saheeli y la devuelve: es un objeto nuevo, con toda su lealtad.', h: j => { j.apunta('Saheeli Rai'); j.resuelve(); } }] },
   { id: 'dualcaster-twinflame', nombre: 'Dualcaster Mage + Twinflame', familia: 'Copiar', gana: 'Criaturas 2/2 con prisa, sin límite',
     cartas: [['Memnite', 'bf'], ['Twinflame', 'hand'], ['Dualcaster Mage', 'hand']], mana: 'RRRRR',
+    ayuda: [{ de: ['Memnite'], pide: 'otra criatura', sirve: k => isType(k, 'creature') }],
     idea: 'Con Twinflame esperando en la pila, Dualcaster Mage lo copia y la copia apunta al propio Dualcaster. Entra otro Dualcaster, que vuelve a copiar el Twinflame original.',
     ojo: 'Necesitas otra criatura (aquí Memnite, sirve cualquiera) para lanzar Twinflame con un objetivo. También funciona con Heat Shimmer o Molten Duplication. Si contrarrestan el Twinflame original, ya no hay qué copiar.',
     inicio: [
@@ -342,6 +359,7 @@ const COMBOS = [
       { t: 'La copia parpadea a Kiki-Jiki: vuelve enderezado y con prisa.', h: j => { j.apunta('Kiki-Jiki, Mirror Breaker'); j.resuelve(); } }] },
   { id: 'deadeye-drake', nombre: 'Deadeye Navigator + Peregrine Drake', familia: 'Parpadear', gana: 'Maná sin límite',
     cartas: [['Deadeye Navigator', 'bf'], ['Peregrine Drake', 'hand'], ...Array.from({ length: 5 }, () => ['Island', 'bf'])], mana: '',
+    ayuda: [{ de: ['Island'], siempre: true, pide: 'cinco tierras en el campo, alguna que dé {U}' }],
     idea: 'Al emparejarse, Deadeye Navigator le da a Peregrine Drake la habilidad de parpadearse por {1}{U}. Cada vez que el Drake entra, endereza cinco tierras: gastas 2 y recuperas 5.',
     ojo: 'Con cinco tierras que den 1 sobran 3 por vuelta; con tres ya sobra 1. Al volver, el Drake es una carta nueva: hay que emparejarlo otra vez, y Playmat pone ese disparo solo.',
     inicio: [
@@ -352,6 +370,7 @@ const COMBOS = [
       { t: 'Se resuelven los dos disparos: quedan emparejados y se enderezan las tierras.', h: j => j.resuelve(2) }] },
   { id: 'flicker-mago', nombre: 'Ghostly Flicker + Archaeomancer + Peregrine Drake', familia: 'Parpadear', gana: 'Maná y hechizos lanzados sin límite',
     cartas: [['Archaeomancer', 'bf', null, 0, true], ['Peregrine Drake', 'bf', null, 0, true], ['Ghostly Flicker', 'hand'], ...Array.from({ length: 5 }, () => ['Island', 'bf'])], mana: '',
+    ayuda: [{ de: ['Island'], siempre: true, pide: 'cinco tierras en el campo, alguna que dé {U}' }],
     idea: 'Ghostly Flicker parpadea a las dos criaturas a la vez: Archaeomancer te devuelve Ghostly Flicker a la mano y Peregrine Drake endereza cinco tierras. Gastas 3 y recuperas 5.',
     ojo: 'Ghostly Flicker va al cementerio antes de que Archaeomancer se dispare, por eso lo puede recuperar. Si te exilian el cementerio en respuesta, se corta. Mnemonic Wall cumple el papel de Archaeomancer.',
     vuelta: [
@@ -369,6 +388,7 @@ const COMBOS = [
       { t: 'Se resuelve todo: tres Scion nuevos y 4 de daño a cada oponente.', h: j => j.resuelve(5) }] },
   { id: 'crawler-altar', nombre: 'Gravecrawler + Phyrexian Altar + Blood Artist', familia: 'Cementerio', gana: 'Les quitas todas las vidas a los oponentes, una por una',
     cartas: [['Gravecrawler', 'bf', null, 0, true], ['Phyrexian Altar', 'bf'], ['Blood Artist', 'bf'], ['Carrion Feeder', 'bf']], mana: '',
+    ayuda: [{ de: ['Carrion Feeder'], pide: 'otro Zombie, que se quede en el campo', sirve: k => isType(k, 'creature') && isType(k, 'zombie') }],
     idea: 'Gravecrawler se puede lanzar desde el cementerio por {B} mientras controles otro Zombi. Phyrexian Altar lo sacrifica por ese mismo {B}, y cada muerte dispara a Blood Artist.',
     ojo: 'Hace falta otro Zombi en el campo: aquí es Carrion Feeder, pero sirve cualquiera. Es un hechizo de criatura, así que solo funciona en tu fase principal, y si te exilian a Gravecrawler del cementerio se corta.',
     vuelta: [
@@ -427,7 +447,7 @@ const COMBOS = [
       { t: "Sacrifica a Reassembling Skeleton con Ashnod's Altar: {C}{C}. Se dispara Pitiless Plunderer.", h: j => j.activa("Ashnod's Altar", 'Sacrifice', null, 'Reassembling Skeleton') },
       { t: 'Se resuelve: entra un Treasure. Sacrifícalo por {B}: tienes otra vez {1}{B}, y {C} de ganancia.', h: j => { j.resuelve(); j.gira('Treasure', 1, 'B'); } }] },
   { id: 'guide-lark', nombre: 'Karmic Guide + Reveillark + Goblin Bombardment', familia: 'Cementerio', gana: 'Daño a cualquier objetivo, sin límite',
-    cartas: [['Karmic Guide', 'bf', null, 0, true], ['Reveillark', 'bf', null, 0, true], ['Goblin Bombardment', 'bf']], mana: '', noUsa: { 'Karmic Guide': 'Echo' },
+    cartas: [['Karmic Guide', 'bf', null, 0, true], ['Reveillark', 'bf', null, 0, true], ['Goblin Bombardment', 'bf']], mana: '', noUsa: { 'Karmic Guide': 'Echo' }, soloExilio: ['Karmic Guide', 'Reveillark'],
     idea: 'Cuando Reveillark deja el campo devuelve a Karmic Guide, que tiene fuerza 2. Cuando Karmic Guide entra, devuelve a Reveillark. Cada una trae de vuelta a la otra.',
     ojo: 'El orden importa: Karmic Guide tiene que estar en el cementerio antes de sacrificar a Reveillark, porque el objetivo se elige al dispararse. Reveillark puede traer a otra criatura más de fuerza 2 o menos. Playmat no cobra el eco de Karmic Guide: se paga en tu próximo mantenimiento.',
     vuelta: [
@@ -446,6 +466,7 @@ const COMBOS = [
       { t: 'Se resuelve el disparo: tu devoción al azul es 2 y te quedan 0 cartas. Ganas.', h: j => j.resuelve() }] },
   { id: 'oraculo-pacto', nombre: "Thassa's Oracle + Tainted Pact", familia: 'Biblioteca', gana: 'Ganas la partida en el acto', final: 'ganas', biblioteca: {},
     cartas: [["Thassa's Oracle", 'hand'], ['Tainted Pact', 'hand']], mana: 'UUCB',
+    ayuda: [{ de: [], siempre: true, pide: 'ningún nombre repetido en tu biblioteca, tampoco entre las tierras básicas' }],
     idea: 'Tainted Pact exilia tu biblioteca de a una carta, hasta que te quedes con una o salga un nombre repetido. Si no repites ningún nombre, puedes seguir hasta vaciarla.',
     ojo: 'Commander permite una sola copia de cada carta, menos las tierras básicas: con dos Island, el proceso se corta en la segunda. Por eso estos mazos llevan una sola básica de cada nombre. La de esta mesa no repite ninguno.',
     inicio: [
@@ -501,6 +522,7 @@ const COMBOS = [
       { t: 'Robas una carta y Niv-Mizzet se dispara otra vez: apunta a un oponente.', h: j => { j.resuelve(); j.apunta('rival'); } }] },
   { id: 'mindcrank-ascension', nombre: 'Mindcrank + Bloodchief Ascension', familia: 'Biblioteca', gana: 'Un punto de daño elimina a un oponente', biblioteca: {},
     cartas: [['Mindcrank', 'bf'], ['Bloodchief Ascension', 'bf', null, { quest: 3 }], ['Goblin Fireslinger', 'bf']], mana: '',
+    ayuda: [{ de: ['Goblin Fireslinger'], siempre: true, pide: 'tres contadores en Bloodchief Ascension y un primer daño a un oponente, hasta con un ataque' }],
     idea: 'Con Mindcrank, el oponente que pierde vidas muele esa misma cantidad. Con tres contadores, Bloodchief Ascension le quita 2 vidas por cada carta que va a su cementerio. Cada una alimenta a la otra.',
     ojo: 'Cualquier pérdida de vidas lo empieza; aquí la da Goblin Fireslinger. Afecta al oponente que la recibió: para los demás hay que empezar de nuevo. Bloodchief Ascension necesita antes sus tres contadores: uno por cada turno en que un oponente perdió 2 o más vidas.',
     inicio: [
@@ -511,6 +533,7 @@ const COMBOS = [
       { t: 'Se resuelve una: pierde 2 vidas y tú ganas 2. Mindcrank se dispara otra vez, con la otra todavía esperando.', h: j => j.resuelve() }] },
   { id: 'brecha-congelar', nombre: "Underworld Breach + Brain Freeze + Lion's Eye Diamond", familia: 'Biblioteca', gana: 'Todos los oponentes sin biblioteca', biblioteca: { gy: 6 },
     cartas: [['Underworld Breach', 'bf'], ["Lion's Eye Diamond", 'gy'], ['Brain Freeze', 'gy']], mana: '',
+    ayuda: [{ de: [], siempre: true, pide: 'otras seis cartas en tu cementerio' }],
     idea: "Underworld Breach deja lanzar desde el cementerio exiliando otras tres cartas. Lion's Eye Diamond cuesta {0} y da el maná para Brain Freeze, que tiene tormenta: con cada hechizo se copia más veces. Dos de ellas te muelen a ti y pagan los próximos escapes; las demás van a los oponentes.",
     ojo: 'La primera vuelta solo te repone el cementerio; desde la segunda sobran copias, y cada vez dos más. Con bibliotecas de 90 cartas son diez vueltas. Todo pasa en un turno: Underworld Breach se sacrifica al empezar el paso final. Para partir necesitas seis cartas de más en el cementerio.',
     alRepetir: 'Cada vuelta tiene dos copias más que la anterior: en la décima los tres oponentes quedan sin biblioteca, y a ti te quedan 30 cartas.',
@@ -535,7 +558,7 @@ const bibliotecasDe = c => c.biblioteca || (!COMBOS.includes(c) && c.cartas.some
 /** Los disparos simultáneos se ordenan como quieras (CR 603.3b): Ulalek arriba. */
 function ulalekArriba() { const u = o => (/^Ulalek/.test(o.name) ? 1 : 0); S.stack.sort((a, b) => u(a) - u(b)); }
 /** Las copias que entraron desde esa altura: la de Ulalek, debajo de las demás (CR 405.3). */
-function copiasEnOrden(desde) { const u = o => (/^Ulalek/.test(o.name) ? 0 : 1); S.stack.splice(desde, Infinity, ...S.stack.slice(desde).sort((a, b) => u(a) - u(b))); }
+function copiasEnOrden(desde) { if (desde < 0) throw new Error('no quedó ninguna copia'); const u = o => (/^Ulalek/.test(o.name) ? 0 : 1); S.stack.splice(desde, Infinity, ...S.stack.slice(desde).sort((a, b) => u(a) - u(b))); }
 
 /* ---------- lo tuyo ---------- */
 const CLAVE_COMBOS = 'mdj.combos.v1';

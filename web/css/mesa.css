@@ -579,6 +579,15 @@ td.calor.fuerte { color: var(--oro-tx); font-weight: 650; }
 .cmb-gana { color: var(--oro2) !important; font-weight: 600; }
 .cmb-cartas { display: flex; gap: 8px; }
 .cmb-cartas .carta { position: relative; --cw: 84px; flex: 0 1 var(--cw); width: auto; height: auto; aspect-ratio: 63 / 88; }
+.cmb-cartas .carta[data-falta] { outline: 2px dashed var(--warn); outline-offset: 2px; }
+.cmb-te-falta { color: var(--warn); } .cmb-te-falta b { color: var(--tx); }
+#cmbTabs { display: flex; max-width: 460px; } #cmbTabs button { flex: 1 1 auto; padding: 8px 10px; white-space: nowrap; }
+.cmb-mz { margin: 14px 0 0; }
+.cort-paso + .cort-paso { border-top: 1px solid var(--linea); margin-top: 14px; }
+.cort-paso h3 { margin-bottom: 2px; } .cort-paso > p { margin: 0 0 8px; }
+.cort-m { margin: 0 0 12px; } .cort-m > p { margin: 0 0 4px; font-weight: 600; }
+.cort { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 4px; line-height: 1.45; margin: 2px 0; }
+.cort.no > span, .cort .mal { color: var(--err); } .cort.si > span { color: var(--ok); } .cort.menos > span { color: var(--warn); }
 .cmb-est { font-size: 13.5px; font-weight: 600; margin: 4px 0; }
 .cmb-est.si { color: var(--ok); } .cmb-est.no { color: var(--warn); }
 .cmb-falta { margin: 0 0 6px; padding-left: 18px; font-size: 13px; color: var(--tx2); }

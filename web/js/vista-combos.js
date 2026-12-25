@@ -3,7 +3,7 @@
    La lista, «arma el tuyo», el paso a paso y lo que suma cada vuelta.
    Las cuentas y el detector viven en combos.js.
    ========================================================================= */
-const VC = { tab: 'lista', ed: null, borrar: null };
+const VC = { tab: 'lista', ed: null, borrar: null, mazo: null, cortes: new Map() };
 const conMana = t => esc(t).replace(/(?:\{[^}]+\})+/g, m => manaHTML(m));
 const ZONA_COMBO = { bf: 'En el campo', hand: 'En la mano', gy: 'En el cementerio' };
 const guardarCombo = c => { const l = MIS_COMBOS.lista, i = l.findIndex(x => x.id === c.id); if (i >= 0) l[i] = c; else l.unshift(c); guardarMisCombos(); };
@@ -19,13 +19,13 @@ function renderCombos() {
   const cont = $('#cmbPag');
   const otra = S.combo ? `<div class="panel cmb-abierto"><p>Tienes abierto <b>${esc(S.combo.nombre)}</b> en la mesa de combos.</p><div class="fila"><button class="btn pri" data-cmb-volver>Volver al combo</button><button class="btn sec" data-cmb-salir>Volver a mi partida</button></div></div>` : '';
   cont.innerHTML = `<h1>Combos</h1><p class="sub">Míralos paso a paso en una mesa aparte: tu partida queda guardada y vuelve igual cuando sales.</p>${otra}
-    <div class="seg grande" id="cmbTabs"><button data-t="lista" class="${VC.tab === 'lista' ? 'on' : ''}">Famosos</button><button data-t="mios" class="${VC.tab === 'mios' ? 'on' : ''}">Los tuyos${MIS_COMBOS.lista.length ? ` (${MIS_COMBOS.lista.length})` : ''}</button></div>
+    <div class="seg grande" id="cmbTabs"><button data-t="lista" class="${VC.tab === 'lista' ? 'on' : ''}">Famosos</button><button data-t="mazos" class="${VC.tab === 'mazos' ? 'on' : ''}">Tus mazos</button><button data-t="mios" class="${VC.tab === 'mios' ? 'on' : ''}">Arma el tuyo${MIS_COMBOS.lista.length ? ` (${MIS_COMBOS.lista.length})` : ''}</button></div>
     <div id="cmbCuerpo"></div>`;
   cont.querySelectorAll('#cmbTabs button').forEach(b => b.onclick = () => { VC.tab = b.dataset.t; renderCombos(); });
   const on = (s, fn) => { const e = cont.querySelector(s); if (e) e.onclick = fn; };
   on('[data-cmb-volver]', () => mostrarVista('mesa'));
   on('[data-cmb-salir]', () => { dejarCombo(); renderCombos(); });
-  if (VC.tab === 'lista') renderListaCombos(cont.querySelector('#cmbCuerpo')); else renderMisCombos(cont.querySelector('#cmbCuerpo'));
+  ({ lista: renderListaCombos, mazos: renderCombosDeMazo, mios: renderMisCombos })[VC.tab](cont.querySelector('#cmbCuerpo'));
 }
 function renderListaCombos(box) {
   const fam = [...new Set(COMBOS.map(c => c.familia))];
@@ -35,13 +35,89 @@ function renderListaCombos(box) {
       <p class="cmb-gana">${esc(c.gana)}</p>
       <p>${conMana(c.idea)}</p>
       ${estadoComboHTML(c)}
-      <div class="fila"><button class="btn pri" data-abrir="${c.id}">Ver paso a paso</button><button class="btn sec" data-copiar="${c.id}">Cambiar cartas</button></div>
-    </article>`).join('')}</div>`).join('') + `<p class="muted chica">Por ahora están los que Playmat sabe jugar completos. Para buscar más ideas, la base más grande es <a href="https://commanderspellbook.com" target="_blank" rel="noopener">Commander Spellbook</a> (página externa, en inglés): lo que encuentres ahí lo puedes armar en «Los tuyos».</p>`;
-  box.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => abrirCombo(comboPorId(b.dataset.abrir)));
+      <div class="fila"><button class="btn pri" data-abrir="${c.id}">Ver paso a paso</button><button class="btn sec" data-cortes="${c.id}">Dónde se corta</button><button class="btn sec" data-copiar="${c.id}">Cambiar cartas</button></div>
+    </article>`).join('')}</div>`).join('') + `<p class="muted chica">Por ahora están los que Playmat sabe jugar completos. Para buscar más ideas, la base más grande es <a href="https://commanderspellbook.com" target="_blank" rel="noopener">Commander Spellbook</a> (página externa, en inglés): lo que encuentres ahí lo puedes probar en «Arma el tuyo».</p>`;
+  engancharTarjetas(box);
   box.querySelectorAll('[data-copiar]').forEach(b => b.onclick = () => {
     const c = comboPorId(b.dataset.copiar);
     VC.ed = { id: null, nombre: '', cartas: c.cartas.map(x => x.slice()), mana: c.mana || '', vida: c.vida || 0, ...(c.biblioteca ? { biblioteca: c.biblioteca } : {}) }; VC.tab = 'mios'; renderCombos(); $('#v-combos').scrollTop = 0;
   });
+}
+
+const engancharTarjetas = box => {
+  box.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => abrirCombo(comboPorId(b.dataset.abrir)));
+  box.querySelectorAll('[data-cortes]').forEach(b => b.onclick = () => abrirCortes(comboPorId(b.dataset.cortes)));
+};
+
+/* ---------- los de tus mazos (combos-mazo.js) ---------- */
+const mazoDeCombos = () => mazoPorId(VC.mazo) || mazoPorId(MAZOS.usados.you) || MAZOS.lista[0] || null;
+function renderCombosDeMazo(box) {
+  const mz = mazoDeCombos();
+  if (!mz) {
+    box.innerHTML = '<div class="panel" style="margin-top:16px"><p>Guarda un mazo y aquí verás qué combos de la lista ya tiene y a cuáles les falta una sola carta.</p><div class="fila"><button class="btn pri" id="cmbIrMazos">Ir a Mazos</button></div></div>';
+    box.querySelector('#cmbIrMazos').onclick = () => mostrarVista('mazos');
+    return;
+  }
+  const leido = leerMazo(mz.texto), r = combosDeMazo(leido, mz.formato), cmd = new Set(leido.cmd.map(k => k.n)), pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  const ayuda = a => a.siempre ? `<li>También necesitas ${conMana(a.pide)}.</li>` : a.faltan ? '' : `<li>Además ocupa ${conMana(a.pide)}: tienes ${a.hay.slice(0, 3).map(esc).join(', ')}${a.hay.length > 3 ? ` y ${a.hay.length - 3} más` : ''}.</li>`;
+  const tarjeta = x => {
+    const { c, faltan } = x, piezas = piezasDeCombo(c), pide = x.ayudas.find(a => a.faltan), jefe = piezas.find(n => cmd.has(n));
+    const notas = [jefe ? `<li><b>${esc(jefe)}</b> es tu comandante: siempre la tienes a mano.</li>` : '', ...x.ayudas.map(a => (a.de.length === 1 && a.siempre && /^sin /.test(a.pide) ? `<li>${esc(a.pide[0].toUpperCase() + a.pide.slice(1))}.</li>` : ayuda(a)))].join('');
+    return `<article class="panel cmb">
+      <div class="cmb-cartas">${piezas.map(n => cartaHTML(cardByName(n), { nombre: n, attrs: `data-carta-nombre="${esc(n)}"${faltan.includes(n) ? ' data-falta' : ''}`, tam: 'normal' })).join('')}</div>
+      <h3>${esc(c.nombre)}</h3><p class="cmb-gana">${esc(c.gana)}</p>
+      ${faltan.length ? `<p class="cmb-te-falta">Te falta <b>${esc(faltan[0])}</b> ${manaHTML(cardByName(faltan[0]).mc)}</p>` : pide ? `<p class="cmb-te-falta">Te falta <b>${conMana(pide.pide)}</b></p>` : ''}
+      <p>${conMana(c.idea)}</p>${notas ? `<ul class="cmb-falta">${notas}</ul>` : ''}
+      <div class="fila"><button class="btn pri" data-abrir="${c.id}">Ver paso a paso</button><button class="btn sec" data-cortes="${c.id}">Dónde se corta</button></div></article>`;
+  };
+  const grupo = (t, l, vacio) => `<h2 class="cmb-fam">${t}</h2>${l.length ? `<div class="cmb-lista">${l.map(tarjeta).join('')}</div>` : `<p class="muted">${vacio}</p>`}`;
+  const n = r.noCaben.length;
+  box.innerHTML = `${MAZOS.lista.length > 1 ? `<label class="campo-et" for="cmbMazo">Mazo</label><select id="cmbMazo">${MAZOS.lista.map(m => `<option value="${m.id}" ${m.id === mz.id ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select>` : `<p class="sub cmb-mz">Mazo: <b>${esc(mz.nombre)}</b></p>`}
+    ${grupo(`Ya los tienes${r.tiene.length ? ` (${r.tiene.length})` : ''}`, r.tiene, 'Ninguno de los de la lista, por ahora.')}
+    ${grupo(`Te falta una carta${r.falta.length ? ` (${r.falta.length})` : ''}`, r.falta, 'Ninguno queda a una sola carta.')}
+    ${n ? `<p class="muted chica">${pl(n, 'combo más queda', 'combos más quedan')} a una carta que no puede ir en este mazo: ${r.noCaben.map(x => `${esc(x.faltan[0])} (${esc(x.porque)})`).join(', ')}.</p>` : ''}
+    <p class="muted chica">Se compara con los ${COMBOS.length} combos de «Famosos»: tu mazo puede tener otros que no están en la lista. El banquillo no cuenta. Tu lista no sale de este navegador.</p>`;
+  const sel = box.querySelector('#cmbMazo'); if (sel) sel.onchange = () => { VC.mazo = sel.value; renderCombos(); };
+  engancharTarjetas(box);
+}
+/** Desde Mazos: cuántos combos tiene ese mazo, con el botón para verlos. */
+function htmlCombosDeMazo(leido, fk) {
+  const r = combosDeMazo(leido, fk), a = r.tiene.length, b = r.falta.length;
+  return `<h3>Combos</h3><p>De la lista de Playmat, este mazo ya tiene <b>${a}</b> ${a === 1 ? 'completo' : 'completos'}, y a <b>${b}</b> más le${b === 1 ? '' : 's'} falta una sola carta.</p>
+    <div class="fila"><button class="btn sec chico" id="verCombosMazo">Ver los combos</button></div>`;
+}
+function verCombosDeMazo(id) { VC.tab = 'mazos'; VC.mazo = id; mostrarVista('combos'); $('#v-combos').scrollTop = 0; }
+
+/* ---------- dónde se corta (combos-mazo.js) ---------- */
+const juntarO = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} o ${l[l.length - 1]}`;
+function cortesHTML(c) {
+  const g = cortesDeCombo(c), l = pasosDelCombo(c), ini = (c.inicio || []).length, b = n => `<b>${esc(n)}</b>`;
+  const nombrePaso = i => (!c.vuelta ? `Paso ${i + 1}` : i < ini ? 'Para empezar' : `Paso ${i - ini + 1} de la vuelta`);
+  /** Las cartas que ayudan y son varias se dicen juntas: «uno de los otros Elfos». */
+  const juntas = ns => { const u = (c.ayuda || []).filter(a => a.uno && a.de.every(n => ns.includes(n))), en = new Set(u.flatMap(a => a.de)); return [...ns.filter(n => !en.has(n)).map(b), ...u.map(a => b(a.uno))]; };
+  const de = (m, k) => m.corta.filter(x => x.k === k).map(x => x.n), hechizo = n => b(n.replace(/^(.+) \((?:copia|ficha)\)$/, 'la copia de $1'));
+  const lineas = m => {
+    const no = [de(m, 'sacar').length && `sacar ${juntarO(juntas(de(m, 'sacar')))}`, de(m, 'exiliar').length && `exiliar ${juntarO(de(m, 'exiliar').map(b))} (destruirla no basta)`,
+      de(m, 'contra').length && `contrarrestar ${juntarO(de(m, 'contra').map(hechizo))}`, de(m, 'cementerio').length && 'exiliar tu cementerio', de(m, 'anular').length && `anular ${juntarO(de(m, 'anular').map(esc))} (pocas cartas lo hacen)`].filter(Boolean);
+    const igual = m.sigue.filter(x => !x.sin.length).map(x => x.n), menos = m.sigue.filter(x => x.sin.length);
+    return `${no.length ? `<div class="cort no"><span aria-hidden="true">✕</span><div>Lo corta ${no.join('; ')}.${m.pierdes ? ' <b class="mal">Ya no tienes biblioteca: si te lo cortan aquí, pierdes cuando te toque robar.</b>' : ''}</div></div>` : ''}
+      ${igual.length ? `<div class="cort si"><span aria-hidden="true">✓</span><div>Sigue aunque saquen ${juntarO(juntas(igual))}.</div></div>` : ''}
+      ${menos.map(x => `<div class="cort menos"><span aria-hidden="true">◐</span><div>Sin ${b(x.n)} sigue dando vueltas, pero ya no ${x.sin.join(' ni ')}.</div></div>`).join('')}`;
+  };
+  return `<p><b>Antes de empezar:</b> sin ${juntarO(piezasDeCombo(c).map(b))} no hay combo. Quitarte una pieza antes es lo más simple para un rival.</p>
+    <p><b>Una vez que empiezas,</b> un rival solo puede responder cuando hay algo en la pila. Estos son los momentos:</p>
+    ${[...new Set(g.map(m => m.paso))].map(i => `<section class="cort-paso"><h3>${nombrePaso(i)}</h3><p class="chica muted">${conMana(l[i].t)}</p>${g.filter(m => m.paso === i).map(m => `<div class="cort-m"><p>${m.ques.length > 2 ? 'Mientras se resuelve lo que hay en la pila:' : `Con ${juntarO(m.ques.map(esc))} en la pila:`}</p>${lineas(m)}</div>`).join('')}</section>`).join('')}
+    <h3>Para leerlo bien</h3>
+    <div class="find note"><span class="s">·</span>Girar algo por maná no usa la pila: ahí nadie puede responder ${reglaHTML('605.3b')}</div>
+    <div class="find note"><span class="s">·</span>Cuando algo se resuelve en tu turno, la prioridad vuelve primero a ti: puedes seguir antes de que un rival haga algo ${reglaHTML('117.3b')}</div>
+    ${c.vuelta ? '<div class="find note"><span class="s">·</span>Si lo cortan después de varias vueltas, el daño, las fichas y las vidas que ya sumaste se quedan. El maná sin usar se pierde al cambiar de paso</div>' : ''}
+    <p class="chica muted">«Sacar» es exiliar, destruir o devolver a la mano. Playmat lo calculó jugando el combo y probando cada corte por separado, con los pasos tal como están escritos: con más cartas en la mesa puedes tener otra salida, y un rival también.</p>`;
+}
+function abrirCortes(c) { abrirHoja(`Dónde se corta · ${esc(c.nombre)}`, cuerpo => {
+    if (VC.cortes.has(c.id)) { cuerpo.innerHTML = VC.cortes.get(c.id); return; }
+    cuerpo.innerHTML = '<p class="muted">Playmat está jugando el combo para ver dónde se corta…</p>';
+    setTimeout(() => { VC.cortes.set(c.id, cortesHTML(c)); if (cuerpo.isConnected) repintarHoja(); }, 60);   // en un teléfono puede tomar un momento
+  }, { nueva: true });
 }
 
 /* ---------- «arma el tuyo» ---------- */
@@ -157,7 +233,8 @@ function abrirExplicacion(c) {
     const pasos = (t, l) => (l && l.length ? `<h3>${t}</h3><ol class="cmb-ol">${l.map(p => `<li>${conMana(p.t)}</li>`).join('')}</ol>` : '');
     cuerpo.innerHTML = `${c && c.idea ? `<p>${conMana(c.idea)}</p><p class="cmb-gana">${esc(c.gana)}</p>` : ''}${c ? cartasComboHTML(c) + pasos(c.vuelta ? 'Para empezar' : 'Paso a paso', c.inicio) + pasos('Cada vuelta', c.vuelta) : ''}
       ${c && c.ojo ? `<h3>Ten en cuenta</h3><p>${conMana(c.ojo)}</p>` : ''}${c ? estadoComboHTML(c) : ''}
-      <div class="fila"><button class="btn" id="exBit">Ver lo que ha pasado, con sus reglas</button></div>`;
+      <div class="fila">${c && pasosDelCombo(c).length ? '<button class="btn" id="exCor">Dónde se corta</button>' : ''}<button class="btn" id="exBit">Ver lo que ha pasado, con sus reglas</button></div>`;
+    const cor = cuerpo.querySelector('#exCor'); if (cor) cor.onclick = () => abrirCortes(c);
     cuerpo.querySelector('#exBit').onclick = () => { cerrarHoja(); verLateral('bitacora'); };
   }, { nueva: true });
 }

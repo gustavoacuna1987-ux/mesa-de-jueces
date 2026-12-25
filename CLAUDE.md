@@ -51,6 +51,9 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
 - Un combo que gana sin dar vueltas no lleva `vuelta`: lleva `final` ('ganas', 'sinBiblioteca' o 'uno') y su fila en `FINAL_DE_UNA`.
 - Moler, ganar la partida, nombrar una carta y elegir color: `web/js/biblioteca.js`. Tormenta, escape y «si se pagó el kicker»:
   `web/js/tormenta.js`. Un momento nuevo («cuando robas», «cuando se endereza») es una entrada en `CUANDO` (`biblioteca.js`).
+- Tus mazos y dónde se corta: `web/js/combos-mazo.js`. En un combo nuevo, lo que no es pieza fija va en `ayuda` (otra carta parecida
+  sirve). Los cortes no se escriben: se calculan jugando los pasos, así que un paso no debe contar posiciones de la pila (usar el `id`).
+  `soloExilio` son las piezas que, destruidas, vuelven por el propio combo.
 - Una línea que solo vale con la carta a la vista (mejoras a otras, «can't block») se registra con `activa: true` en
   `registrarLinea`: así no se aplica la del reverso ni la de un nivel que la carta todavía no tiene.
 

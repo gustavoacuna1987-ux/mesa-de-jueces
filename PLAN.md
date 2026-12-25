@@ -598,7 +598,7 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
 | Un efecto nuevo | Una entrada en el lector de texto (etapa 2) y su acción en la pizarra (etapa 3) |
 | Un formato nuevo | Una entrada en `FORMATS` |
 
-## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43; etapa 2b hecha, mdj-44; etapa 2c hecha, mdj-45; etapa 2d hecha, mdj-46; etapa 2e hecha, mdj-47)
+## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43; etapa 2b hecha, mdj-44; etapa 2c hecha, mdj-45; etapa 2d hecha, mdj-46; etapa 2e hecha, mdj-47; etapa 3 hecha, mdj-48)
 
 El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para ver la interacción y los efectos.
 
@@ -732,7 +732,18 @@ El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para v
       Queda pendiente: «cuando se gira», «cuando un jugador muele», moler X y el escape que pide otra cosa (Nethergoyf).
       Fuera de esta etapa: Helm of Obedience + Rest in Peace (cambia a dónde van todas las cartas), Doomsday y Hermit Druid
       (dependen de cómo armaste el mazo).
-3. [ ] **Tus mazos**: qué combos de la lista ya tienes, a cuáles les falta una carta, y en qué momento un rival podría cortarlos.
+3. **Tus mazos**: qué combos de la lista ya tienes, a cuáles les falta una carta, y en qué momento un rival podría cortarlos.
+   — [x] hecha el 25-12-2026 (mdj-48), aprobada ese día («sí, sigue con la etapa 3, la de mis mazos»). `web/js/combos-mazo.js`:
+   1. Cada combo separa sus piezas de lo que solo ayuda (`ayuda`): «otro Zombie», «una tierra básica», «hasta un ataque sirve».
+      Si no, a un mazo con otro Zombie le diría que le falta Carrion Feeder.
+   2. Pestaña Combos, «Tus mazos»: los completos y los que están a una sola carta. Una carta que no es legal en el formato o no es
+      de los colores del comandante no se propone: se cuenta aparte.
+   3. «Dónde se corta»: no se escribe a mano. Playmat juega el combo y, en cada momento en que hay algo en la pila, prueba sacar
+      cada pieza, contrarrestar y vaciar el cementerio; sigue los pasos y mira si la vuelta todavía sale.
+   Límite: prueba la vuelta tal como está escrita; con más cartas en la mesa podría haber otra salida, y se dice.
+   Todo se calcula en el navegador: las listas de mazos no salen de ahí.
+   Resultados: 598 pruebas en verde (los cortes de 10 combos, resueltos a mano momento por momento); el motor no cambió: 0 diferencias
+   con mdj-47 en 357.128 jugadas. Los pasos de Ulalek ya no cuentan posiciones de la pila: siguen bien si alguien responde.
 
 **Límites**
 - Playmat no inventa combos: muestra los de la lista y prueba los que la persona arma.

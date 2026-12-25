@@ -1800,6 +1800,7 @@ function renderDetalleMazo() {
     ${a.ilegales.length ? `<div class="find err"><span class="s">✕</span>No legales en ${esc(a.F0.n)}: ${esc(a.ilegales.map(c => c.n).join(', '))}</div>` : ''}
     ${!probl && m.formato !== 'any' ? `<div class="find ok"><span class="s">✓</span>Construcción válida para ${esc(a.F0.n)}</div>` : ''}
     ${leido.bad.length ? `<div class="find warn"><span class="s">!</span>No reconocidas: ${esc(leido.bad.map(b => b.name).join(' · '))}<span class="why">Revisa que el nombre esté en inglés tal como en la carta.</span></div>` : ''}
+    ${htmlCombosDeMazo(leido, m.formato)}
     ${htmlCobertura(leido)}
     <h3>Curva de maná (sin tierras)</h3>
     <div class="curva">${Object.keys(a.curva).map(k => `<div class="b"><em>${a.curva[k] || ''}</em><i style="height:${(a.curva[k] / max) * 100}%"></i><b>${k == 7 ? '7+' : k}</b></div>`).join('')}</div>
@@ -1808,6 +1809,7 @@ function renderDetalleMazo() {
     ${leido.side.length ? `<h3>Banquillo</h3><div class="lista-mazo">${leido.side.map(x => `<div data-carta-nombre="${esc(x.card.n)}"><b>${x.qty}</b><span>${esc(x.card.n)}</span>${manaHTML(x.card.mc)}</div>`).join('')}</div>` : ''}
   </div>`;
   box.querySelector('#dmFmt').onchange = e => { m.formato = e.target.value; guardarMazos(); renderMazos(); };
+  box.querySelector('#verCombosMazo').onclick = () => verCombosDeMazo(m.id);   // vista-combos.js
   const bc = box.querySelector('#verCobertura'); if (bc) bc.onclick = () => abrirCobertura(m.id);
 }
 /* ---------- qué entiende Playmat de un mazo (cobertura.js) ---------- */
