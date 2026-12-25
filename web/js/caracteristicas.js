@@ -31,7 +31,7 @@ const CLAVE_ES = { flying: 'volar', trample: 'arrolladora', haste: 'prisa', vigi
 /* ---------- efectos que cambian características ---------- */
 const RE_MEJORA = /^(other )?(.+?) you control get ([+-]\d+)\/([+-]\d+)\.?$/i;                 // Forsaken Monument, It That Heralds the End
 const RE_CONCEDE = /^(?:each )?(other )?(.+?) you control (?:have|has) (.+?)\.?$/i;               // Garruk's Uprising, Path of Annihilation, Chromatic Lantern, Twins of Discord
-const RE_UNIDA = /^(enchanted|equipped) (creature|permanent)(?: gets ([+-]\d+)\/([+-]\d+))?(?: and)?(?: (?:has|have) (.+?))?\.?$/i;   // Eldrazi Conscription, Lightning Greaves
+const RE_UNIDA = /^(enchanted|equipped|fortified) (creature|permanent|land|artifact|planeswalker)(?: gets ([+-]\d+)\/([+-]\d+))?(?: and)?(?: (?:has|have) (.+?))?\.?$/i;   // Eldrazi Conscription, Lightning Greaves
 const RE_ES_TIERRA = /^enchanted permanent is an? (colorless )?(\w+) with "([^"]+)" and loses all other card types and abilities\.?$/i;   // Imprisoned in the Moon
 const RE_TIPO_ELEGIDO = /^this creature is the chosen type in addition to its other types\.?$/i;  // Roaming Throne
 const RE_ANIQUILA_X = /^.+? has annihilator x, where x is the number of \+1\/\+1 counters on it\.?$/i;   // Ulamog, the Defiler
@@ -40,10 +40,12 @@ const SUPERTIPOS = ['legendary', 'basic', 'snow', 'world'];
 const palabrasFiltro = f => f.toLowerCase().split(/\s+/).filter(Boolean);
 /** Lo que concede un efecto: «trample and annihilator 2» → claves; «"{T}: Add {C}."» → habilidad. */
 function leerConcedido(txt) {
-  const out = { claves: [], habilidades: [] };
+  const out = { claves: [], habilidades: [], sobra: [] };   // sobra: lo que no es palabra clave ni habilidad («can't be blocked»)
   const comillas = [...String(txt).matchAll(/"([^"]+)"/g)].map(m => m[1]);
   out.habilidades.push(...comillas);
-  for (const k of String(txt).replace(/"[^"]*"/g, '').split(/,\s*(?:and\s+)?|\s+and\s+/)) { const c = leerClave(k); if (c) out.claves.push(c); }
+  const t = String(txt).replace(/"[^"]*"/g, '').replace(/\b(protection from \w+) and from\b/gi, '$1 and protection from');   // Mask of Law and Grace
+  if (/\b(?:as long as|during|unless|if(?! able))\b/i.test(t)) { out.sobra.push(t.trim()); return out; }   // «has deathtouch during your turn»: con condición no se da siempre; se avisa
+  for (const k of t.split(/,\s*(?:and\s+)?|\s+and\s+/)) { const c = leerClave(k); if (c) out.claves.push(c); else if (/[a-z]/i.test(k)) out.sobra.push(k.trim()); }
   return out;
 }
 /** Lo que se dan mientras están emparejadas (CR 702.95): Deadeye Navigator, Silverblade Paladin. */
@@ -52,6 +54,8 @@ registrarLinea('emparejada', RE_EMPAREJADA, { si: (m, card) => nombraA(m[1], car
 registrarLinea('mejora', RE_MEJORA);
 registrarLinea('concede', RE_CONCEDE, { si: m => !RE_MEJORA.test(m[0]), mapa: m => { const c = leerConcedido(m[3]); return !!(c.claves.length || c.habilidades.length); } });
 registrarLinea('unida', RE_UNIDA);
+/** «hexproof and can't be blocked»: lo que un aura o equipo dice y no se aplica. */
+const sobraDeUnida = par => { const m = par.match(RE_UNIDA), c = m ? m[5] : (par.match(RE_CONCEDE) || [])[3]; return c ? leerConcedido(c).sobra : []; };
 /** Lo que un párrafo le da entre comillas a otro permanente: el mapa revisa además si Playmat sabe hacer eso (cobertura.js). */
 const habilidadesQueDa = par => { const m = par.match(RE_UNIDA), c = m ? m[5] : (par.match(RE_CONCEDE) || [])[3] || (par.match(RE_EMPAREJADA) || [])[4]; return c ? leerConcedido(c).habilidades : []; };
 registrarLinea('esTierra', RE_ES_TIERRA);
@@ -135,7 +139,7 @@ function calcularMesa() {
     }
     const unida = M.get(src.id).unidaA;
     if (unida) for (const m of lineasDe(src.card, 'unida')) {
-      if (!m[5] || (m[2].toLowerCase() === 'creature' && !M.get(unida.id).tipos.includes('creature'))) continue;
+      if (!m[5] || (m[2].toLowerCase() !== 'permanent' && !M.get(unida.id).tipos.includes(m[2].toLowerCase()))) continue;
       const dado = leerConcedido(m[5]), C = M.get(unida.id);
       for (const c of dado.claves) sumarClave(C, c.nombre, c.valor, src.name);
       for (const h of dado.habilidades) { C.concedidas.push(h); C.origen.push({ fuente: src.name, texto: `«${h}»` }); }   // Splinter Twin

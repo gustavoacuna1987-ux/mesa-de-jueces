@@ -117,8 +117,8 @@ function leerActivadas(card, pars) {
     if (/^(choose|equip only|activate only)/i.test(coste)) continue;
     let tipo = 'normal';
     if (/^[+−\-]?(\d+|X)$/.test(coste)) tipo = 'loyalty';
-    else if (/^add\b/i.test(efecto) && !/\btarget\b/i.test(efecto)) tipo = 'mana';
-    const h = { coste, efecto, tipo, texto: `${coste}: ${efecto}`, gira: /\{T\}/.test(coste) };
+    else if ((/^add\b/i.test(efecto) || RE_MANA_POR_COLOR.test(efecto)) && !/\btarget\b/i.test(efecto)) tipo = 'mana';   // Bloom Tender (partida.js)
+    const h = { coste, efecto, tipo, texto: `${coste}: ${efecto}`, gira: /\{T\}/.test(coste), ...(/^(?:exhaust|power-up) —/i.test(par) ? { unaVez: true } : {}) };   // unaVez: Exhaust y Power-up se activan una sola vez (CR 702.177a)
     if (RE_ELIGE_MODO.test(efecto)) {   // «Choose one.» + viñetas (dinamicas.js)
       h.modos = [];
       for (let j = ip + 1; j < pars.length && /^[•●▪]/.test(pars[j]); j++) h.modos.push(pars[j].replace(/^[•●▪]\s*/, ''));
@@ -175,6 +175,7 @@ function activarHabilidad(p, id, h, eleccion = null) {
   pagarCoste(p, q, h, e, true);
   subirNivel(e, n0);   // costes.js
   revisarMuertes(e.findings);   // combate.js: el coste pudo quitar contadores o vidas (CR 704.3)
+  dispararActivada(p, q, h, enPila, q.card);   // copiar.js: «cuando actives una habilidad», ya pagado el coste (CR 602.2b)
   return e;
 }
 /** Lo que hay que elegir al activar y no es parte del coste: los colores de una combinación y un objetivo legal. */
@@ -190,6 +191,7 @@ function prepararEnPila(o, q, h, e) {
   o.effect = efectoSinCondiciones(h.efecto);
   o.card = o.card || q.card;
   o.srcPerm = q.id;
+  if (cartaImpronta(q)) o.imprint = q.imprint;   // si la fuente se va, igual se sabe qué carta era (CR 113.7a)
   if (h.tipo === 'loyalty') o.lealtad = true;
   if (!h.objetivoId) return;
   o.objetivoId = h.objetivoId;
@@ -199,9 +201,11 @@ function prepararEnPila(o, q, h, e) {
 }
 /** Agrega a la reserva el maná de una habilidad de maná, con sus condiciones y consecuencias (CR 605.3). */
 function producirMana(p, q, h, eleccion, e) {
-  const ops = opcionesDeMana(h.efecto, p), conImpronta = manaConImpronta(q, h.efecto), porContadores = manaPorContadores(q, h.efecto);   // Ugin's Labyrinth, Everflowing Chalice
-  const mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || porContadores || (ops.length === 1 ? ops[0] : null);
-  if (porContadores === '') e.findings.push(F('warn', `${q.name} no tiene contadores: no agrega maná`, '106.4'));
+  const ops = opcionesDeMana(h.efecto, p), conImpronta = manaConImpronta(q, h.efecto), contado = manaContado(q, h.efecto, p);   // Ugin's Labyrinth, Everflowing Chalice, Priest of Titania
+  const mana = eleccion || conImpronta || manaQueAgrega(h.efecto) || contado || (ops.length === 1 ? ops[0] : null);
+  if (contado === '') e.findings.push(F('warn', manaPorContadores(q, h.efecto) === '' ? `${q.name} no tiene contadores: no agrega maná` : `${q.name} no agrega maná: ahora la cuenta da 0`, '106.4'));
+  else if (contado) e.findings.push(F('ok', `${q.name} cuenta ${contado.length} ahora`, '608.2i', 'Se cuenta en el momento de agregar el maná.'));
+  if (!mana && contado == null && ops.length > 1) e.findings.push(F('warn', 'Falta elegir el color del maná: no se agregó nada', '106.1a', 'Usa Deshacer y elige el color.'));
   if (conImpronta) e.findings.push(F('ok', `Con ${q.imprint} exiliada, ${q.name} agrega ${conImpronta} en vez de lo normal`, '607.2a'));
   const extra = mana && /C/.test(mana) && h.gira ? (S.bf[p] || []).filter(x => lineaViva(x, 'incoloroExtra')) : [];
   if (extra.length) { S.pool[p] = (S.pool[p] || '') + 'C'.repeat(extra.length);   /* aparte: sin la condición de gasto del maná original */ e.findings.push(F('ok', `${extra.map(x => x.name).join(', ')}: agrega {C} adicional`, '605.1b', 'Es una habilidad disparada de maná: no usa la pila y se resuelve al instante.')); }

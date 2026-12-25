@@ -244,3 +244,38 @@ function cumplirEnderezar(id, ids) {
   qs.forEach(q => { q.tapped = false; });
   return push(`${d.fuente}: endereza ${qs.length}`, 'ok', [F('ok', qs.length ? `Se enderezan ${qs.map(q => q.name).join(', ')}` : 'No enderezas nada', '701.26b')]);
 }
+
+/* ---------- «cuando actives una habilidad» y su copia (Rings of Brighthearth, Illusionist's Bracers) ---------- */
+/** Se llama con el coste ya pagado: si la fuente del disparo se sacrificó para pagarlo, ya no lo ve (CR 602.2b, 603.2). q es null si se activó desde la mano o el cementerio. */
+const dispararActivada = (p, q, h, o, card) => fireTriggers({ type: 'activa', ctrl: p, q, h, card }, o ? o.id : null);
+/** Copia de una habilidad que está en la pila: misma fuente, modos y objetivos; no se activa ni paga nada (CR 707.10, 707.10b). */
+function copiaDeHabilidad(t, ctrl, f) {
+  const c = { ...t, id: uid++, name: t.name + ' (copia)', ctrl, isCopy: true, ...(t.objetivos ? { objetivos: t.objetivos.map(l => l.map(x => ({ ...x }))) } : {}), ...(t.modos ? { modos: t.modos.slice() } : {}) };
+  S.stack.push(c);
+  S.tally.copies++;
+  f.push(F('ok', `Se pone en la pila una copia de la habilidad de ${t.card ? t.card.n : t.name}`, '707.10', 'La copia no se activa: no paga el coste otra vez. Se resuelve antes que la original.'));
+  return c;
+}
+
+/* ---------- lanzar una copia de la carta exiliada (Isochron Scepter, CR 707.12) ---------- */
+registrarFrase({ id: 'copiaImpronta', re: /^(?:you may )?copy the exiled card\. (?:if you do, )?you may cast the copy without paying its mana cost\.?/i, en: ['ability'], decide: true, hacer: o => resolverCopiaImpronta(o) });
+function resolverCopiaImpronta(o) {
+  const n = o.imprint && (S.ex[o.ctrl] || []).includes(o.imprint) ? o.imprint : null;
+  if (!n) return [F('note', 'No hay ninguna carta exiliada con este permanente: no se copia nada', '607.2a')];
+  decisionPendiente(o, { tipo: 'copiaImpronta', carta: n });
+  return [F('warn', `Puedes copiar ${n} y lanzar la copia sin pagar su coste`, '707.12', 'Se decide ahora, mientras se resuelve: no la puedes guardar para después.')];
+}
+/** lanzar = true: se lanza la copia, y dispara «cuando lanzas un hechizo». La carta sigue en el exilio. */
+function cumplirCopiaImpronta(id, lanzar) {
+  const d = (S.pend || []).find(x => x.id === id);
+  if (!d) return push('Copiar la carta exiliada', 'err', [F('err', 'Esa decisión ya se resolvió', '608.2')]);
+  quitarPend(id);
+  if (!lanzar) return push(`${d.fuente}: no lanzas la copia`, 'ok', [F('ok', `No copias ${d.carta}: es opcional`, '707.12')]);
+  const e = actCast(d.p, d.carta, { copia: true, gratis: true, alResolver: true }), card = cardByName(d.carta);
+  const extra = [F('ok', `Lanzas una copia de ${d.carta} sin pagar su coste de maná. La carta sigue en el exilio, unida a ${d.fuente}`, '707.12', 'La copia sí se lanza: dispara lo de «cuando lanzas un hechizo».')];
+  if (card && /\{X\}/.test(card.mc || '')) extra.push(F('note', 'Su X vale 0, porque no pagas su coste de maná', '107.3b'));
+  e.findings.unshift(...extra);
+  e.text = `${quien(d.p, 'Lanzas', 'lanza')} una copia de ${d.carta} (${d.fuente})`;
+  e.lvl = worst(e.findings); e.destacar = true;
+  return e;
+}

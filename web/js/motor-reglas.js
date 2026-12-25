@@ -236,10 +236,10 @@ function actCast(p, name, opts = {}) {
   let spellId = null;
   if (lvl !== 'err') {
     spellId = uid++;
-    S.stack.push({ id: spellId, kind: 'spell', name: card ? card.n : name, card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd,
+    S.stack.push({ id: spellId, kind: 'spell', name: (card ? card.n : name) + (opts.copia ? ' (copia)' : ''), ...(opts.copia ? { isCopy: true } : {}), card, ctrl: p, targets: opts.targets || '', fromCmd: !!opts.fromCmd,
       rebajas: total && total.rebajas.length ? total.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined, multikicker: opts.multikicker || undefined, evocado: opts.evocar && card && typeof costeEvocar === 'function' && costeEvocar(card) ? true : undefined });
     if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
-    if (!opts.fromCmd) moverCarta(p, opts.desde === 'ex' ? 'ex' : 'hand', name, 'pila');   // solo una copia
+    if (!opts.fromCmd && !opts.copia) moverCarta(p, opts.desde === 'ex' ? 'ex' : 'hand', name, 'pila');   // solo una copia
     S.priority = p; S.passes = 0;
     if (!opts.alResolver) f.push(F('note', `${p === 'you' ? 'Conservas' : pname(p) + ' conserva'} la prioridad tras lanzar`, '117.3c', 'Quien lanza un hechizo recibe de nuevo la prioridad y puede encadenar otra acción.'));
   }
@@ -427,9 +427,9 @@ function actResolve() {
     let targets = [];
     if (o.copy === 'allYourSpells') targets = S.stack.filter(x => x.kind === 'spell' && x.ctrl === o.ctrl);
     else if (o.copy === 'cause') targets = S.stack.filter(x => x.id === o.causeId);
-    if (!targets.length) f.push(F('warn', 'No queda ningún hechizo en la pila que copiar', '707.10', 'Si el hechizo original ya se resolvió, no hay nada que copiar.'));
+    if (!targets.length) f.push(F('warn', 'No queda nada en la pila que copiar', '707.10', 'Si el original ya se resolvió, no hay nada que copiar.'));
     const nuevos = oracionesDe(o.effect).some(x => RE_COPIA_OBJETIVOS.test(x));   // «you may choose new targets for the copies»
-    for (const t of targets) { const c = copiaEnPila(t, o.ctrl, f); if (nuevos) otrosObjetivos(c); }   // copiar.js (CR 707.10)
+    for (const t of targets) { const c = (t.kind === 'spell' ? copiaEnPila : copiaDeHabilidad)(t, o.ctrl, f); if (nuevos) otrosObjetivos(c); }   // copiar.js (CR 707.10)
     if (o.copyAbil) {
       const abils = S.stack.filter(x => (x.kind === 'trigger' || x.kind === 'ability') && x.ctrl === o.ctrl && x.id !== o.id);
       for (const a of abils) {

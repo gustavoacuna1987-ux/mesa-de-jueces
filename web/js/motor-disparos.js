@@ -108,7 +108,21 @@ const RE_CUANDO_VIDA = /^when(?:ever)? (you|an opponent|another player|a player|
 /** «that much life», «that many cards»: al dispararse se escribe la cantidad real. */
 const conCantidad = (efecto, n) => efecto.replace(/\bthat much (life|damage)\b/gi, `${n} $1`).replace(/\bthat many\b/gi, n);
 /** El efecto como se lee para el mapa: con una cantidad cualquiera donde diga «esa cantidad». */
-const efectoParaLeer = cl => (RE_CUANDO_VIDA.test(cl.cond.trim()) ? conCantidad(cl.effect, 2) : cl.effect);
+const efectoParaLeer = cl => (RE_CUANDO_VIDA.test(cl.cond.trim()) ? conCantidad(cl.effect, 2) : RE_CUANDO_ACTIVA.test(cl.cond.trim()) ? cl.effect.replace(RE_SI_NO_ES_MANA, '') : cl.effect);
+/* ---------- activar una habilidad (CR 602.2): Rings of Brighthearth, Illusionist's Bracers ---------- */
+const RE_CUANDO_ACTIVA = /^whenever (?:you activate an? (loyalty )?ability(?: of (?:an? ((?:(?! that ).)+)|enchanted planeswalker))?( that isn't a mana ability)?|an ability of (?:equipped|enchanted) creature is activated)$/i;
+const RE_SI_NO_ES_MANA = /^if it isn't a mana ability, /i;
+/** ¿Se entiende de qué habilidades habla? «of an artifact or creature», «of a Sarkhan planeswalker». */
+const condicionActivaEntendida = c => { const m = String(c).trim().match(RE_CUANDO_ACTIVA); return !!m && (!m[2] || filtroEntendido(leerFiltro(m[2]))); };
+function cumpleCuandoActiva(cl, ev, src) {
+  const cond = cl.cond.trim(), m = cond.match(RE_CUANDO_ACTIVA), h = ev.h;
+  if (!m || !condicionActivaEntendida(cond)) return null;
+  if (h.tipo === 'mana' && (m[3] || RE_SI_NO_ES_MANA.test(cl.effect))) return null;
+  if (/ (?:equipped|enchanted) (?:creature|planeswalker)\b/i.test(cond)) { if (!ev.q || src.adj !== ev.q.id) return null; } else if (ev.ctrl !== src.ctrl) return null;
+  if (m[1] && h.tipo !== 'loyalty') return null;
+  if (m[2] && !leerFiltro(m[2]).alternativas.some(ws => ws.every(w => (ev.q ? descriptorVivo(ev.q, w) : descriptorMatches(ev.card, w))))) return null;
+  return { sure: true };
+}
 function cumpleCuandoVida(cond, ev, src) {
   const m = cond.trim().match(RE_CUANDO_VIDA);
   if (!m || !whoMatches(m[1], ev.ctrl, src.ctrl)) return null;
@@ -253,9 +267,11 @@ function collectTriggers(ev) {
     if (!src.card || caracteristicas(src).anula) continue;   // perdió sus habilidades (Imprisoned in the Moon…)
     const dadas = (src === ev.perm && ev.era ? ev.era : caracteristicas(src)).concedidas;   // «Enchanted creature has "Whenever…"»: el disparo es de la criatura
     for (const cl of [...triggerClauses(src.card), ...dadas.flatMap(t => triggerClauses(cartaDeTexto(t)))]) {
-      const m = condMatches(cl.cond, ev, src);
+      const m = ev.type === 'activa' ? cumpleCuandoActiva(cl, ev, src) : condMatches(cl.cond, ev, src);
       if (!m) continue;
-      const efecto = ev.type === 'vida' ? conCantidad(cl.effect, Math.abs(ev.d)) : cl.effect, eff = analyseEffect(efecto);
+      const efecto = ev.type === 'vida' ? conCantidad(cl.effect, Math.abs(ev.d)) : ev.type === 'activa' ? cl.effect.replace(RE_SI_NO_ES_MANA, '') : cl.effect, eff = analyseEffect(efecto);
+      if (ev.type === 'activa' && !/^if\b/i.test(efecto) && /\bcopy (?:it|that ability)\b/i.test(sinCopiasConCondicion(efecto))) eff.copy = 'cause';   // con otra condición («if life was paid»): se avisa y no se copia
+      else if (ev.type === 'activa') eff.copy = null;
       const base = { src, ctrl: src.ctrl, cond: cl.cond, effect: efecto, sure: m.sure, ...eff, ...(cl.modos ? { modosDe: ev.type === 'vida' ? { ...cl.modos, opciones: cl.modos.opciones.map(t => conCantidad(t, Math.abs(ev.d))) } : cl.modos } : {}) };
       const amp = extraTriggers(base, src);
       found.push({ ...base, amp: amp.why });
@@ -300,7 +316,8 @@ function fireTriggers(ev, causeId) {
     ];
     if (t.isExtra) f.push(F('note', `Disparo adicional generado por ${t.amp.join(', ')}`, '603.2', 'Un efecto de tu campo hace que esta habilidad se dispare una vez más.'));
     if (t.optional) f.push(F('warn', `Es opcional${t.cost ? ` y cuesta ${t.cost}` : ''}: la decisión se toma AL RESOLVER, no ahora`, '603.3', 'Ponerla en la pila es obligatorio; pagar el coste es lo opcional.'));
-    if (t.copy) f.push(F('note', 'Este disparo crea copias de hechizos', '707.10', 'Una copia no se "lanza": no dispara habilidades de "cuando lanzas un hechizo".'));
+    if (t.copy) f.push(ev.type === 'activa' ? F('note', 'Este disparo copia la habilidad que activaste', '707.10', 'La copia no se activa: no paga costes ni dispara «cuando actives una habilidad».')
+      : F('note', 'Este disparo crea copias de hechizos', '707.10', 'Una copia no se "lanza": no dispara habilidades de "cuando lanzas un hechizo".'));
     if (!t.sure) f.push(F('warn', 'Condición compleja: confirma manualmente que se cumple', '603.2', 'El motor detectó el disparo pero su condición tiene matices (primer hechizo del turno, umbrales, etc.).'));
     push(`⚡ Disparo: ${t.src.name} — ${t.cond}`, 'note', f);
   }

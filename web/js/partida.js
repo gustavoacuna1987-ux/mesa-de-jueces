@@ -256,6 +256,36 @@ function opcionesDeMana(efecto, p) {
   }
   return [];
 }
+/* ---------- maná que se cuenta: Priest of Titania, Elvish Archdruid, Viridian Joiner, Bloom Tender ---------- */
+const RE_MANA_POR_COLOR = /^for each color among permanents you control, add one mana of that color\.?$/i;
+const RE_MANA_CUENTA = /^add (?:\{([WUBRGC])\} for each (.+)|an amount of \{([WUBRGC])\} equal to (.+))$/i;
+/** «Elf you control», «creature you control with defender», «this creature's power», «your devotion to green»: función (q, p) → cuántos, o null. */
+function leerCuenta(txt, nombre) {
+  let t = String(txt).trim(), m;
+  if ((m = t.match(/^(.+?)(?:'s|’s) (power|toughness)$/i)) && nombraA(m[1], nombre)) return q => Math.max(0, (m[2].toLowerCase() === 'power' ? poderDe(q) : resistenciaDe(q)) || 0);   // CR 107.1b
+  if (/^the greatest power among creatures you control$/i.test(t)) return (q, p) => Math.max(0, ...S.bf[p].filter(x => tipoVivo(x, 'creature')).map(x => poderDe(x) || 0));
+  if ((m = t.match(/^your devotion to (white|blue|black|red|green)$/i))) return (q, p) => devocionDe(p, [m[1]]);
+  if ((m = t.match(/^(.*?)\bcards? in your graveyard$/i))) { const F0 = leerFiltro(m[1] || ''); return filtroEntendido(F0) ? (q, p) => (S.gy[p] || []).filter(n => cumpleFiltroCarta(cardByName(n), F0)).length : null; }
+  if (/^cards? in your hand$/i.test(t)) return (q, p) => (S.hand[p] || []).length;
+  if (!/ (?:you control|your opponents control|on the battlefield)\b/i.test(t)) return null;
+  const clave = t.match(new RegExp(` with (${[...CLAVES_DE_TURNO, 'defender'].join('|')})$`, 'i'));
+  if (clave) t = t.slice(0, clave.index);
+  const F0 = leerFiltro(t.replace(/ on the battlefield$/i, ''));
+  if (F0.zona !== 'bf' || !filtroEntendido(F0)) return null;
+  return (q, p) => cadaUno({ ctrl: p, srcPerm: q.id }, F0).filter(x => !clave || tieneClave(x, clave[1])).length;
+}
+/** Lee la habilidad entera: función (q, p) → el maná de ahora («GGG», o '' si da 0). null si no es de contar o dice algo más que no se entiende. */
+function leerManaContado(efecto, nombre) {
+  const e = efectoSinCondiciones(efecto).replace(/\s*Activate only [^.]+\.$/i, '').replace(/\.$/, '').trim();   // el límite se avisa aparte (dinamicas.js)
+  if (RE_MANA_POR_COLOR.test(e)) return (q, p) => COLORES.split('').filter(c => S.bf[p].some(x => caracteristicas(x).colores.includes(c))).join('');
+  const m = /\.\s/.test(e) ? null : e.match(RE_MANA_CUENTA), cuenta = m && leerCuenta(m[2] || m[4], nombre);
+  return cuenta ? (q, p) => (m[1] || m[3]).toUpperCase().repeat(cuenta(q, p)) : null;
+}
+/** El maná que daría ahora una habilidad que cuenta algo ('' si nada), o null si no es de esas. */
+function manaContado(q, efecto, p = q.ctrl) {
+  const porContadores = manaPorContadores(q, efecto), lee = porContadores == null && leerManaContado(efecto, (q.card && q.card.n) || q.name);
+  return lee ? lee(q, p) : porContadores;
+}
 /** Exotic Orchard: «any color that a land an opponent controls could produce». */
 const RE_MANA_DE_RIVAL = /any color that a land an opponent controls could produce/i;
 /** Colores que podrían dar las tierras del rival anotadas en la mesa (sin contar otra que dependa de las tuyas, CR 106.7). */
@@ -263,7 +293,7 @@ function coloresDelRival(p) {
   const out = new Set(), r = OPP(p);
   for (const q of S.bf[r] || []) if (tipoVivo(q, 'land')) for (const h of habilidadesDePerm(q)) {
     if (h.tipo !== 'mana' || RE_MANA_DE_RIVAL.test(h.efecto)) continue;
-    const todo = manaCombinacion(h.efecto) ? COLORES : [manaQueAgrega(h.efecto) || '', ...opcionesDeMana(h.efecto, r)].join('');
+    const todo = manaCombinacion(h.efecto) ? COLORES : [manaQueAgrega(h.efecto) || manaContado(q, h.efecto, r) || '', ...opcionesDeMana(h.efecto, r)].join('');
     for (const c of todo) if (COLORES.includes(c)) out.add(c);
   }
   return out;

@@ -753,3 +753,136 @@ carta(['Deadeye Navigator', 'Silverblade Paladin'], 'emparejadas se dan su habil
 carta('Eerie Interlude', 'exilia las que quieras y vuelven todas en el paso final', ([n]) => {
   mesaCarta('WCC', { mano: [n] }); const a = hay('Grizzly Bears'), b = hay('Soul Warden'); lanzaBien(n); apunta(n, [a, b]); resuelve(); igual([S.bf.you, S.ex.you.length], [[], 2]); alFinal(); igual([S.bf.you.length, S.ex.you, S.life.you], [2, [], 41]);
 });
+
+/* =========================================================================
+   MANÁ SIN LÍMITE (laboratorio de combos, etapa 2c)
+   ========================================================================= */
+/** Cuánto baja la reserva al activar esa habilidad, partiendo de `pool`. */
+const cuestaActivar = (q, trozo, pool, mas) => { S.pool.you = pool; activaBien(q, trozo, mas); return pool.length - S.pool.you.length; };
+/** Une un aura o un equipo sin lanzarlo. */
+const unida = (n, t, p = 'you') => { const a = hay(n, p); unirA(a.id, t.id, { manual: true }); return a; };
+/** Resuelve solo lo de arriba. */
+const resuelveUno = () => { S.passes = passesNeeded(); return actResolve(); };
+carta(['Power Artifact', 'Grim Monolith', 'Basalt Monolith'], 'el artefacto encantado cuesta {2} menos, y nunca menos de un maná', ([n, g, b]) => {
+  mesaCarta(); const q = hay(g), z = hay(b); igual(cuestaActivar(q, 'Untap', 'CCCCC'), 4); const a = unida(n, q);
+  igual([cuestaActivar(q, 'Untap', 'CCCCC'), cuestaActivar(z, 'Untap', 'CCCCC')], [2, 3], '{4} − {2}; el otro no está encantado');
+  a.adj = z.id; igual(cuestaActivar(z, 'Untap', 'CCCCC'), 1, '{3} − {2}'); unida(n, z); igual(cuestaActivar(z, 'Untap', 'CCCCC'), 1, 'con dos, igual queda un maná');
+});
+carta(['Power Artifact', 'Staff of Domination'], 'un coste de {1} no baja', ([n, s]) => { mesaCarta(); const q = hay(s); unida(n, q); igual([cuestaActivar(q, 'Untap this', 'CCC'), cuestaActivar(q, 'You gain 1', 'CCC')], [1, 1]); });
+carta(['Training Grounds', "Biomancer's Familiar", 'Heartstone'], 'rebajan las habilidades de criaturas, solo la parte genérica', ([t, b, h]) => {
+  for (const [n, menos] of [[t, 2], [b, 2], [h, 1]]) {
+    mesaCarta(); const d = hay('Eldrazi Displacer'), m = hay('Basalt Monolith'), r = hay('Eldrazi Displacer', 'opp'); hay(n); igual(cuestaActivar(d, 'Exile another', 'CCCCC'), 3 - menos, `${n}: {2}{C}`); igual(cuestaActivar(m, 'Untap', 'CCCCC'), 3, 'no es criatura');
+    igual(costeDeHabilidad('opp', r, habilidadesDePerm(r)[0], '{2}{C}').coste, n === h ? '{1}{C}' : '{2}{C}', 'Heartstone vale para todos');
+    S.pool.you = 'CWW'; const v = hay('Vito, Thorn of the Dusk Rose'); igual(costeDeHabilidad('you', v, habilidadesDePerm(v)[0], '{3}{B}{B}').coste, menos === 2 ? '{1}{B}{B}' : '{2}{B}{B}');
+  }
+});
+carta(['Zirda, the Dawnwaker', 'Basalt Monolith'], 'rebaja lo que activas, menos las habilidades de maná', ([z, b]) => {
+  mesaCarta(); const m = hay(b), s = hay('Cascading Cataracts'); hay(z); igual(cuestaActivar(m, 'Untap', 'CCCC'), 1);
+  igual(costeDeHabilidad('you', s, habilidadesDePerm(s).find(h => h.tipo === 'mana' && /five/.test(h.efecto)), '{5}').coste, '{5}', 'es de maná'); igual(costeDeHabilidad('opp', m, { texto: '', efecto: '', tipo: 'normal' }, '{3}').coste, '{3}', 'la activa otro');
+  S.hand.you = ['Ash Barrens']; S.pool.you = 'CC'; actCiclo('you', 'Ash Barrens'); igual(S.pool.you, 'C', '{1} no baja');
+});
+carta(['Fluctuator', 'Ash Barrens', 'Basalt Monolith'], 'el ciclo cuesta {2} menos, y puede quedar gratis; lo demás no cambia', ([n, a, b]) => {
+  mesaCarta('CCC', { mano: [a] }); hay(n); const m = hay(b); actCiclo('you', a); igual(S.pool.you, 'CCC', '{1} − {2} queda en 0'); S.stack = []; igual(cuestaActivar(m, 'Untap', 'CCC'), 3);
+});
+carta(['Mirror of Galadriel', 'Éowyn, Lady of Rohan'], '«cuesta {1} menos por cada…» se cuenta al activar; «Equip» también puede costar menos', ([m, e]) => {
+  mesaCarta(); const q = hay(m); igual(cuestaActivar(q, 'Scry', 'CCCCCC'), 5); q.tapped = false; hay(e); hay('Ulalek, Fused Atrocity'); hay('Grizzly Bears'); igual(cuestaActivar(q, 'Scry', 'CCCCCC'), 3, 'dos criaturas legendarias');
+  const x = hay('Lightning Greaves'), k = hay('Umbral Mantle'), g = hay("Illusionist's Bracers"); cierto(x && k); S.stack = []; S.pool.you = 'CCCC'; equipar('you', g.id, elQue('Grizzly Bears').id); igual(S.pool.you, 'CC', '{3} − {1}');
+});
+carta(['Rings of Brighthearth', 'Basalt Monolith'], 'al activar puedes pagar {2} para copiar la habilidad; las de maná no', ([n, b]) => {
+  mesaCarta('CCCCC'); const r = hay(n), m = hay(b); m.tapped = true; activaBien(m, 'Untap'); igual([S.stack.length, S.stack[1].cost, S.pool.you], [2, '{2}', 'CC']); resuelveUno(); igual([S.pool.you, S.stack.length, S.stack[1].isCopy], ['', 2, true]);
+  resuelveUno(); igual([m.tapped, S.stack.length], [false, 1], 'la copia se resuelve primero'); m.tapped = true; resuelveUno(); igual([m.tapped, S.stack.length], [false, 0]);
+  activaBien(m, 'Add'); igual([S.stack.length, S.pool.you], [0, 'CCC'], 'es de maná'); activaBien(m, 'Untap'); resuelveUno(); igual([S.stack.length, m.tapped], [1, true], 'sin maná no hay copia'); resuelve(); igual(m.tapped, false); cierto(r);
+});
+carta(['Rings of Brighthearth', 'Voltaic Key'], 'la copia tiene los mismos objetivos o eliges otros', ([n, k]) => {
+  mesaCarta('CCCCCC'); hay(n); const q = hay(k), a = hay('Sol Ring'), z = hay('Basalt Monolith'); a.tapped = z.tapped = true; activaBien(q, 'Untap'); apunta(k, a); resuelveUno(); const c = S.stack[S.stack.length - 1];
+  cierto(c.isCopy && faltanObjetivos(c)); apunta('(copia)', z); resuelve(); igual([a.tapped, z.tapped], [false, false]);
+  a.tapped = true; q.tapped = false; activaBien(q, 'Untap'); apunta(k, a); resuelveUno(); dejarObjetivos(S.stack[S.stack.length - 1].id); resuelve(); igual(a.tapped, false);
+});
+carta(['Rings of Brighthearth', 'Solemn Simulacrum'], 'si se va para pagar el coste, ya no copia; y no ve lo que activa un rival', ([n]) => {
+  mesaCarta('CCCCCCC'); const r = hay(n), i = hay('Ingenuity Engine'), h = habilidadesDePerm(i).find(x => /Return/.test(x.efecto)); cierto(activarHabilidad('you', i.id, { ...h, sacrificados: [r.id] }).lvl !== 'err'); igual(S.stack.length, 1);
+  mesaCarta(); hay(n, 'opp'); const m = hay('Basalt Monolith'); S.pool.you = 'CCC'; activaBien(m, 'Untap'); igual(S.stack.length, 1);
+});
+carta(['Rings of Brighthearth', 'Ash Barrens'], 'el ciclo es una habilidad activada: también se copia', ([n, a]) => { mesaCarta('CCC', { mano: [a] }); hay(n); actCiclo('you', a); igual([S.stack.length, S.pool.you], [2, 'CC']); resuelveUno(); igual(S.stack.filter(o => o.isCopy).length, 1); });
+carta(["Illusionist's Bracers", "Battlemage's Bracers"], 'copian lo que activa la criatura equipada', ([i, b]) => {
+  mesaCarta(); const v = hay('Prodigal Pyromancer'), w = hay('Prodigal Pyromancer'), e = unida(i, v); activaBien(w, 'deals 1'); igual(S.stack.length, 1); S.stack = []; activaBien(v, 'deals 1'); apunta('Prodigal', 'Oponente 1'); igual([S.stack.length, S.stack[1].optional], [2, false]);
+  resuelveUno(); dejarObjetivos(S.stack[1].id); resuelve(); igual(S.life.opp, 38); cierto(e);
+  mesaCarta('C'); const x = hay('Prodigal Pyromancer'); unida(b, x); x.sick = true; activaBien(x, 'deals 1'); igual(S.stack[1].cost, '{1}'); cierto(tieneClave(x, 'haste'));
+});
+carta(['Crackdown Construct', 'Ceaseless Searblades', 'Verrak, Warped Sengir'], 'otros disparos al activar; si la condición no se entiende, no copia y avisa', ([c, s, v]) => {
+  mesaCarta('CCCCCC'); const q = hay(c), m = hay('Basalt Monolith'), t = hay('Wastes'); activaBien(m, 'Add'); activaBien(t, 'Add'); igual(S.stack.length, 0); activaBien(m, 'Untap'); resuelve(); igual(pt(q), '3/3');
+  mesaCarta('RRR'); const z = hay(s); activaBien(hay('Basalt Monolith'), 'Add'); igual([S.stack.length, pt(z)], [0, '2/4'], 'no es un Elemental');
+  mesaCarta('CCC'); hay(v); activaBien(hay('Basalt Monolith'), 'Untap'); igual(S.stack.length, 2); resuelve(); igual([S.stack.length, S.tally.copies], [0, 0]); cierto(coberturaCarta(cardByName(v)).some(h => h.estado !== 'si'));
+});
+carta(['Isochron Scepter', 'Dramatic Reversal'], 'graba un instantáneo de valor 2 o menos y lanza copias; la carta sigue en el exilio', ([n, d]) => {
+  mesaCarta('CC', { mano: [n, d, 'Lightning Bolt', 'Ulamog, the Defiler', 'Ghostly Flicker'] }); lanzaBien(n); resuelve(); const q = elQue(n); igual(candidatosImpronta(q), [d, 'Lightning Bolt'], 'ni criaturas ni valor 3'); cierto(imprimir(q.id, d).lvl !== 'err'); igual(S.ex.you, [d]);
+  const m = hay('Sol Ring'), t = hay('Wastes'), c = hay('Monastery Swiftspear'); m.tapped = t.tapped = true; S.pool.you = 'CC'; activaBien(q, 'copy the exiled'); igual([q.tapped, S.pool.you], [true, '']); resuelve(); const p = pendiente('copiaImpronta');
+  cumplirCopiaImpronta(p.id, true); cierto(S.stack.length >= 1 && S.stack[0].isCopy); igual(lanzadosEsteTurno('you').length, 2, 'la copia se lanza'); resuelve(); igual([m.tapped, q.tapped, t.tapped, S.ex.you, S.gy.you], [false, false, true, [d], []]); cierto(c);
+  S.pool.you = 'CC'; activaBien(q, 'copy the exiled'); resuelve(); cumplirCopiaImpronta(pendiente('copiaImpronta').id, false); igual([S.stack.length, q.tapped], [0, true], 'es opcional');
+  q.tapped = false; S.pool.you = 'CC'; activaBien(q, 'copy the exiled'); moverPermanente(q.id, 'gy'); resuelve(); pendiente('copiaImpronta'); S.pend = []; S.stack = [];
+  const v = hay(n); S.pool.you = 'CC'; activaBien(v, 'copy the exiled'); resuelve(); igual(S.pend, [], 'sin carta grabada no hace nada');
+});
+carta(['Isochron Scepter', 'Lightning Bolt'], 'la copia elige objetivos al lanzarse', ([n, b]) => {
+  mesaCarta('CC'); const q = hay(n); moverCarta('you', 'pila', b, 'ex'); q.imprint = b; activaBien(q, 'copy the exiled'); resuelve(); cumplirCopiaImpronta(pendiente('copiaImpronta').id, true); apunta(b, 'Oponente 1'); resuelve(); igual([S.life.opp, S.gy.you], [37, []]);
+});
+carta(['Priest of Titania', 'Elvish Archdruid', 'Circle of Dreams Druid', "Gaea's Cradle", 'Tolarian Academy', "Serra's Sanctum"], 'cuentan lo suyo en el momento de girar', ([p, a, c, g, t, s]) => {
+  mesaCarta(); const P = hay(p), A = hay(a), C = hay(c), G = hay(g), T = hay(t), E = hay(s); hay('Llanowar Elves'); hay('Llanowar Elves', 'opp'); hay('Grizzly Bears'); hay('Sol Ring'); hay('Earthcraft');
+  igual(manaDe(P, 'Add'), 'G'.repeat(5), 'todos los Elfos de la mesa'); igual(manaDe(A, 'Add'), 'G'.repeat(4), 'los tuyos'); igual(manaDe(C, 'Add'), 'G'.repeat(5), 'tus criaturas'); igual(manaDe(G, 'Add'), 'G'.repeat(5)); igual(manaDe(T, 'Add'), 'U'); igual(manaDe(E, 'Add'), 'W'); igual(pt(P), '2/2');
+});
+carta(['Viridian Joiner', 'Marwyn, the Nurturer', 'Bighorner Rancher'], 'según el poder que tiene ahora', ([v, m, b]) => {
+  mesaCarta(); const q = hay(v), w = hay(m), r = hay(b); igual([manaDe(q, 'Add'), manaDe(w, 'Add')], ['G', 'G']); cambiarContadores(q, '+1/+1', 2); igual(manaDe(q, 'Add'), 'GGG'); disparar(entrar('you', 'Llanowar Elves')); resuelve(); igual(manaDe(w, 'Add'), 'GG');
+  hay('Serra Angel'); igual(manaDe(r, 'Add'), 'GGGG', 'el mayor de tus criaturas'); cambiarContadores(w, '-1/-1', 5); S.pool.you = ''; w.tapped = false; activa(w, 'Add'); igual(S.pool.you, '', 'un poder negativo cuenta como 0 (CR 107.1b)');
+});
+carta(['Bloom Tender', 'Faeburrow Elder'], 'uno de cada color entre tus permanentes, sin incoloro', ([b, f]) => {
+  mesaCarta(); const q = hay(b); hay('Sol Ring'); hay('Island'); igual(manaDe(q, 'For each'), 'G'); hay('Freed from the Real'); igual(manaDe(q, 'For each'), 'UG'); const e = hay(f); igual(manaDe(e, 'For each'), 'WUG');
+});
+carta(["Karametra's Acolyte", 'Overgrown Battlement', 'Cabal Coffers'], 'devoción, palabras clave y pantanos', ([k, o, c]) => {
+  mesaCarta(); const q = hay(k), w = hay(o), z = hay(c); hay('Wall of Omens'); hay('Grizzly Bears'); igual(manaDe(q, 'Add'), 'GGG', 'sus propios símbolos y los demás'); igual(manaDe(w, 'Add'), 'GG', 'dos con defensor');
+  hay('Swamp'); hay('Swamp'); S.pool.you = 'CC'; activaBien(z, 'Add'); igual(S.pool.you, 'BB');
+});
+carta(['Freed from the Real', 'Bloom Tender'], 'gira o endereza a la criatura encantada', ([f, b]) => {
+  mesaCarta('UU'); const q = hay(b), a = unida(f, q); activaBien(a, 'Tap'); resuelve(); igual(q.tapped, true); activaBien(a, 'Untap'); resuelve(); igual([q.tapped, S.pool.you], [false, '']);
+});
+carta(["Pemmin's Aura", 'Claustrophobia', 'Second Wind', 'Sword of the Paruns'], 'la criatura unida se gira, se endereza o gana algo', ([p, c, s, w]) => {
+  mesaCarta('UUU'); const q = hay('Grizzly Bears'), a = unida(p, q); q.tapped = true; activaBien(a, 'Untap'); resuelve(); igual(q.tapped, false); activaBien(a, 'flying'); resuelve(); cierto(tieneClave(q, 'flying')); 
+  const r = hay('Grizzly Bears', 'opp'), k = entrar('you', c); k.q.adj = r.id; disparar(k); resuelve(); igual([r.tapped, q.tapped], [true, false]); const z = unida(s, r); activaBien(z, 'Untap'); resuelve(); igual(r.tapped, false);
+  S.pool.you = 'CCC'; activaBien(unida(w, q), 'tap or untap'); resuelve(); igual(q.tapped, true);
+});
+carta(['Devoted Druid', 'Vizier of Remedies'], 'el contador es el coste; con Vizier no se pone ninguno', ([d, v]) => {
+  mesaCarta(); const q = hay(d); igual(manaDe(q, 'Add'), 'G'); activaBien(q, 'Untap'); igual([pt(q), q.tapped], ['-1/1', true]); resuelve(); igual(q.tapped, false); activaBien(q, 'Untap'); igual(cuantos(/Devoted/), 0, 'con resistencia 0 muere antes de enderezarse'); resuelve();
+  mesaCarta(); const w = hay(d), z = hay(v), r = hay(d, 'opp'); w.tapped = true; activaBien(w, 'Untap'); resuelve(); igual([pt(w), w.tapped], ['0/2', false]); ponerContadores(r, '-1/-1', 1, []); igual(pt(r), '-1/1', 'solo tus criaturas');
+  ponerContadores(w, '-1/-1', 3, []); igual(contadoresDe(w)['-1/-1'], 2); ponerContadores(w, '+1/+1', 1, []); igual(contadoresDe(w)['+1/+1'], 1); cierto(z); ajustarContador(w.id, '-1/-1', 1); igual(contadoresDe(w)['-1/-1'], 3, 'lo que corriges a mano no se cambia');
+});
+carta(['Hardened Scales', 'Branching Evolution', 'Winding Constrictor'], 'uno más, el doble, y juntas primero uno más', ([h, b, w]) => {
+  mesaCarta(); const q = hay('Grizzly Bears'), pon = (t = '+1/+1') => { const a = contadoresDe(q)[t] || 0; ponerContadores(q, t, 1, []); return contadoresDe(q)[t] - a; }; hay(h); igual([pon(), pon('charge')], [2, 1]); hay(b); igual(pon(), 4, '(1 + 1) × 2'); hay(w); igual([pon(), pon('charge')], [6, 2]);
+  const x = entrar('you', 'Walking Ballista'); cierto(x); igual(contadoresDe(x.q)['+1/+1'] || 0, 0, 'entra con 0: no hay nada que aumentar');
+  const s = entrar('you', 'Spike Feeder').q; igual(contadoresDe(s)['+1/+1'], 8, 'entra con dos: (2 + 1 + 1) × 2');
+});
+carta(['Earthcraft', 'Squirrel Nest'], 'el aura le da la habilidad a la tierra; girar una criatura con mareo sirve', ([e, s]) => {
+  mesaCarta(); const f = hay('Forest'), k = hay(e), a = unida(s, f), w = hay('Wastes'); igual(manaDe(f, 'Add'), 'G'); f.tapped = false; activaBien(f, 'Create'); resuelve(); const q = enCampo('Squirrel')[0]; igual([f.tapped, pt(q), conMareo(q)], [true, '1/1', true]);
+  igual(activa(k, 'Untap target').lvl, 'err', 'hay que elegir'); igual(activa(k, 'Untap target', { girados: [w.id] }).lvl, 'err', 'no es criatura'); activaBien(k, 'Untap target', { girados: [q.id] }); igual(q.tapped, true); apunta(e, f); resuelve(); igual(f.tapped, false);
+  igual(activa(k, 'Untap target', { girados: [q.id] }).lvl, 'err', 'ya está girada'); moverPermanente(a.id, 'gy'); cierto(!habilidadesDePerm(f).some(h => /Create/.test(h.efecto)));
+});
+carta(['Heritage Druid', 'Loam Dryad', 'Sunshot Militia'], 'girar otras: tres Elfos, una criatura que no sea ella, artefactos o criaturas', ([h, l, m]) => {
+  mesaCarta(); const q = hay(h), a = hay('Llanowar Elves'), b = hay('Llanowar Elves'), o = hay('Grizzly Bears'); igual(activa(q, 'Add', { girados: [q.id, a.id, o.id] }).lvl, 'err'); activaBien(q, 'Add', { girados: [q.id, a.id, b.id] }); igual([S.pool.you, q.tapped], ['GGG', true]);
+  S.pool.you = ''; const d = hay(l); igual(activa(d, 'Add', { girados: [d.id], color: 'R' }).lvl, 'err', '{T} ya la gira'); activaBien(d, 'Add', { girados: [o.id], color: 'R' }); igual([S.pool.you, d.tapped, o.tapped], ['R', true, true]);
+  const s = hay(m), r = hay('Sol Ring'); activaBien(s, 'deals 1', { girados: [r.id, s.id] }); resuelve(); igual([r.tapped, S.life.opp], [true, 39]);
+});
+carta(['Umbral Mantle', 'Staff of Domination', 'Priest of Titania'], 'enderezarse como coste, y crecer', ([u, s, p]) => {
+  mesaCarta('CCC'); const q = hay(p); unida(u, q); igual(activa(q, '{Q}').lvl, 'err', 'no está girada'); q.tapped = true; activaBien(q, '{Q}'); igual(q.tapped, false); resuelve(); igual(pt(q), '3/3');
+  const f = hay(s); S.pool.you = 'CCCC'; q.tapped = true; activaBien(f, 'Untap target'); apunta(s, q); resuelve(); activaBien(f, 'Untap this'); resuelve(); igual([q.tapped, f.tapped, S.pool.you], [false, false, '']);
+});
+carta(['Gangrenous Goliath', 'Purple Pentapus'], 'desde el cementerio, girando otras: se eligen y quedan giradas', ([g, p]) => {
+  mesaCarta('CCB', { gy: [g, p] }); const cs = [hay('Cabal Archon'), hay('Cabal Archon'), hay('Cabal Archon')], ids = cs.map(q => q.id);
+  igual(activarDesdeCementerio('you', g, 0, ids.slice(0, 2)).lvl, 'err', 'pide tres Clérigos'); cierto(activarDesdeCementerio('you', g, 0, ids).lvl !== 'err'); igual(cs.map(q => q.tapped), [true, true, true]); resuelve(); igual([S.hand.you, S.gy.you], [[g], [p]]);
+  igual(activarDesdeCementerio('you', p, 0, [ids[0]]).lvl, 'err', 'ya está girado'); cs[0].tapped = false; cierto(activarDesdeCementerio('you', p, 0, [ids[0]]).lvl !== 'err'); igual([cs[0].tapped, S.pool.you], [true, '']);
+});
+carta(['Mask of Law and Grace', "Hunter's Blowgun", 'Reduce in Stature', 'Alpha Authority'], 'lo que da un aura: las dos protecciones; lo que no se aplica, el mapa lo dice', ([m, b, r, a]) => {
+  mesaCarta(); const q = hay('Grizzly Bears'); unida(m, q); igual((caracteristicas(q).claves.get('protection') || []).length, 2); unida(b, q); igual(tieneClave(q, 'deathtouch'), false, 'es solo en tu turno: no se da a ciegas'); unida(a, q); cierto(tieneClave(q, 'hexproof'));
+  for (const n of [b, r, a]) cierto(coberturaCarta(cardByName(n)).some(h => h.estado !== 'si'), n);
+});
+carta(['Greenbelt Guardian', 'Shang-Chi, Martial Mentor'], 'Exhaust y Power-up se usan una sola vez: Playmat avisa que no lo cuenta', ([g, s]) => {
+  for (const [n, pool] of [[g, 'GGGG'], [s, 'GGGGGGG']]) { mesaCarta(pool); const q = hay(n), e = activaBien(q, '+1/+1 counters on'); cierto(e.findings.some(f => /límite de veces/.test(f.msg)), n); resuelve(); igual(contadoresDe(q)['+1/+1'], n === g ? 3 : 6, 'Shang-Chi pone el doble'); cierto(coberturaCarta(cardByName(n)).some(h => h.estado !== 'si')); }
+});
+carta('Hellraiser Goblin', 'da prisa; que deban atacar no lo obliga Playmat, y el mapa lo dice', ([n]) => {
+  mesaCarta(); hay(n); cierto(tieneClave(hay('Grizzly Bears'), 'haste')); igual(coberturaCarta(cardByName(n)).map(h => h.estado), ['parcial']);
+});

@@ -22,7 +22,7 @@ function momentoDe(cond) {
   if (/\b(dies|is put into a graveyard)\b/.test(c)) return { ok: true };
   if (/^whenever you attack$/.test(c)) return { ok: true };
   if (/^whenever one or more \+1\/\+1 counters are put on this \w+$/.test(c)) return { ok: true };
-  if (RE_CUANDO_VIDA.test(c)) return { ok: true };   // motor-disparos.js
+  if (RE_CUANDO_VIDA.test(c) || condicionActivaEntendida(c)) return { ok: true };   // motor-disparos.js
   if (/^whenever you tap a permanent for \{c\}$/.test(c)) return { ok: true };
   return { ok: false, motivo: `No detecta este momento: «${cond}»` };
 }
@@ -78,9 +78,9 @@ function leerCobertura(card) {
     const h = habs.find(x => sinNombre === x.texto || par.endsWith(x.texto));
     if (h) {
       const sinCobrar = partesDeCoste({ name: card.n, card }, h).filter(c => c.clase === 'otro').map(c => `«${c.texto}»`).join(' y ');   // costes.js
-      const limite = restriccionSinRevisar(par), costeAMano = sinCobrar ? `El coste pide ${sinCobrar}: hazlo a mano` : limite ? `No revisa cuándo se puede activar: «${limite}»` : '';   // dinamicas.js
+      const limite = restriccionSinRevisar(par) || limiteDeUso(h), costeAMano = sinCobrar ? `El coste pide ${sinCobrar}: hazlo a mano` : limite ? `No revisa cuándo se puede activar: «${limite}»` : '';   // dinamicas.js
       if (h.tipo === 'mana') {
-        const ok = /commander's color identity/i.test(h.efecto) || (typeof opcionesDeMana === 'function' && opcionesDeMana(h.efecto, 'you').length) || (typeof manaCombinacion === 'function' && manaCombinacion(h.efecto)) || manaQueAgrega(h.efecto) || RE_MANA_IMPRONTA.test(h.efecto) || RE_MANA_POR_CONTADOR.test(h.efecto.trim());
+        const ok = /commander's color identity/i.test(h.efecto) || (typeof opcionesDeMana === 'function' && opcionesDeMana(h.efecto, 'you').length) || (typeof manaCombinacion === 'function' && manaCombinacion(h.efecto)) || manaQueAgrega(h.efecto) || RE_MANA_IMPRONTA.test(h.efecto) || !!leerManaContado(h.efecto, card.n) || RE_MANA_POR_CONTADOR.test(h.efecto.trim());
         out.push({ tipo: 'activada', texto: par, estado: !ok ? 'no' : costeAMano ? 'parcial' : 'si', motivo: ok ? costeAMano : 'No sabe cuánto maná agrega: anótalo en la reserva' });
       } else {
         const efectos = h.modos ? h.modos : [h.efecto];
@@ -114,7 +114,8 @@ function leerCobertura(card) {
     const ok = lineaConocida(card, par);   // ficha.js
     const dadas = ok ? habilidadesQueDa(par).flatMap(t => leerCobertura(cartaDeTexto(t))).filter(h => h.estado !== 'si') : [];
     if (dadas.length) { out.push({ tipo: 'estática', texto: par, estado: dadas.some(h => h.estado === 'no') ? 'no' : 'parcial', motivo: `En la habilidad que da: ${dadas[0].motivo.replace(/^./, x => x.toLowerCase())}`, enCampo: true }); continue; }
-    out.push({ tipo: 'estática', texto: par, estado: ok ? 'si' : 'no', motivo: ok ? '' : 'No la aplica solo: tenla en cuenta', enCampo: !/^this spell\b/i.test(par) });
+    const sobra = ok ? sobraDeUnida(par) : [];   // caracteristicas.js
+    out.push({ tipo: 'estática', texto: par, estado: sobra.length ? 'parcial' : ok ? 'si' : 'no', motivo: sobra.length ? `No aplica «${sobra.join('», «')}»` : ok ? '' : 'No la aplica solo: tenla en cuenta', enCampo: !/^this spell\b/i.test(par) });
   }
   return out;
 }

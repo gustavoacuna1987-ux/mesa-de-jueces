@@ -142,7 +142,7 @@ function actCiclo(p, nombre, k = 0) {
   const f = [];
   if (!step().prio) f.push(F('err', `En "${step().n}" nadie recibe prioridad: no se puede activar`, step().r));
   else if (S.priority !== p) f.push(F('warn', `${pname(p)} no tiene la prioridad`, '117.1b'));
-  const sinMana = faltaMana(p, c.coste, card, 'habilidad');   // costes.js
+  const h = { coste: c.coste, efecto: c.efecto, tipo: 'normal', ciclo: true, texto: `${c.coste}: ${c.efecto}` }, sinMana = faltaMana(p, costeDeHabilidad(p, null, h, c.coste).coste, card, 'habilidad');   // costes.js
   if (sinMana) f.push(sinMana);
   if (f.some(x => x.lvl === 'err')) return push(titulo, 'err', f);
   f.push(...hallazgosDe(moverCarta(p, 'hand', i, 'gy')));
@@ -151,7 +151,9 @@ function actCiclo(p, nombre, k = 0) {
   f.push(F('note', c.tipo ? `Al resolverse buscas una carta ${c.tipo === 'basic land' ? 'de tierra básica' : c.tipo} y va a tu mano` : 'Al resolverse robas una carta', '602.2', 'Usa la pila: se puede responder.'));
   S.priority = p; S.passes = 0;
   const e = push(titulo, worst(f), f);
-  pagarMana(p, c.coste, e, card, 'habilidad');   // costes.js
+  const o = S.stack[S.stack.length - 1];
+  pagarManaHabilidad(p, null, h, c.coste, e, card);   // costes.js
+  dispararActivada(p, null, h, o, card);   // copiar.js: el ciclo es una habilidad activada (CR 702.29a)
   return e;
 }
 
@@ -164,6 +166,20 @@ registrarReemplazo({ tipo: 'entra', si: ev => !!lineaDe(ev.q.card, 'entraConCont
   entraConContadores(ev, tipo, n);
   return [F('ok', `${ev.q.name} entra con ${n === 1 ? 'un contador' : n + ' contadores'} de ${tipo}`, '614.1c', 'Es un efecto de reemplazo: entra con ellos, no se le ponen después (CR 122.6).')];
 } });
+/* ---------- cuántos contadores se ponen: Vizier of Remedies, Hardened Scales, Branching Evolution (CR 614.1a) ---------- */
+const reContadores = cuanto => new RegExp(`^if one or more (?:([+-]\\d+\\/[+-]\\d+|\\w+) )?counters would be put on (.+?), ${cuanto} are put on (?:it|that \\w+) instead\\.?$`, 'i');
+/** Primero «uno más» y después «el doble»: eliges el orden y así son más (CR 616.1). */
+for (const [id, cuanto, hacer] of [['contadoresMas', 'that many plus one (?:of each of those kinds of|\\S+) counters', n => n + 1], ['contadoresMenos', 'that many \\S+ counters minus one', n => n - 1], ['contadoresDoble', 'twice that many (?:of each of those kinds of|\\S+) counters', n => n * 2]]) {
+  registrarLinea(id, reContadores(cuanto), { si: (m, card) => nombraA(m[2], card.n) || filtroEntendido(leerFiltro(m[2])) });
+  registrarReemplazo({ tipo: 'contadores', linea: id,
+    si: (ev, src) => {
+      const m = lineaDe(src.card, id), propia = nombraA(m[2], src.card.n);
+      if (ev.aMano || ev.d <= 0 || (m[1] && contadorDe(m[1]) !== ev.contador)) return false;
+      if (propia) return ev.q === src;
+      return !(ev.alEntrar && ev.q === src) && !(ev.q === src && /\banother\b/i.test(m[2])) && cumpleFiltroPerm(ev.q, leerFiltro(m[2]), src.ctrl);   // al entrar, todavía no la controlabas (CR 614.12)
+    },
+    cambia: (ev, src) => { const antes = ev.d; ev.d = hacer(antes); return [F('ok', `${src.name}: se ${ev.d === 1 ? 'pone 1 contador' : `ponen ${ev.d} contadores`} ${ev.contador} en vez de ${antes}`, '614.1a')]; } });
+}
 /* ---------- sed de sangre (CR 702.54): «Bloodthirst N» impreso o dado (Twins of Discord) ---------- */
 /** La que tiene ahora, impresa o dada: null si no es criatura o no tiene. */
 function sedDe(q) {

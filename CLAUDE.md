@@ -42,6 +42,8 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
   hace de una carta y ese combo no ocupa (se dice en «Ten en cuenta»). Los disparos por ganar o perder vidas
   se juntan en `S.vidas` y `soltarVidas()` los pone en la pila cuando la jugada ya se anotó (los llama `revisarMuertes`).
 - Los textos son propios: Commander Spellbook se enlaza, sus datos no se copian al repositorio.
+- Si el coste pide elegir cartas («Tap an untapped creature you control»), el paso las nombra: `j.activa('Earthcraft', 'Untap', null, 'Squirrel')`.
+  En el motor, esas partes del coste están en `COSTE_SE_ELIGE` (`costes.js`): de ahí las leen la pantalla, el cementerio y los combos.
 
 ## Datos al día
 - Cartas, legalidad, aclaraciones y reglamento se actualizan solo con `python3 herramientas/actualizar-datos.py` (nunca a mano): baja,

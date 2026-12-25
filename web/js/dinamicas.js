@@ -8,7 +8,7 @@
    ========================================================================= */
 
 /* ---------- impronta: exiliar una carta de la mano, ligada al permanente (CR 607.2a) ---------- */
-const RE_IMPRONTA = /you may exile an? ([\w -]*?)card(?: with mana value (\d+) or greater)? from your hand/i;
+const RE_IMPRONTA = /you may exile an? ([\w -]*?)card(?: with mana value (\d+) or (greater|less))? from your hand/i;
 const RE_DEVOLVER_IMPRONTA = /return the exiled card to its owner's hand/i;
 const RE_MANA_IMPRONTA = /if a card is exiled with this \w+, add ((?:\{[WUBRGC0-9]\})+) instead/i;
 
@@ -16,7 +16,7 @@ const RE_MANA_IMPRONTA = /if a card is exiled with this \w+, add ((?:\{[WUBRGC0-
 function sirveParaImpronta(card, pend) {
   if (!card || !pend) return false;
   const palabras = (pend.filtro || '').split(/\s+/).filter(Boolean);
-  return palabras.every(w => descriptorMatches(card, w)) && (card.cmc || 0) >= (pend.min || 0);
+  return palabras.every(w => descriptorMatches(card, w)) && (card.cmc || 0) >= (pend.min || 0) && (card.cmc || 0) <= (pend.max ?? Infinity);
 }
 /** Nombres (sin repetir) de las cartas de la mano que se pueden exiliar con la impronta pendiente. */
 function candidatosImpronta(q) {
@@ -37,11 +37,11 @@ function improntaPendiente(p = 'you') {
 function resolverImpronta(o, m) {
   const q = buscarPerm(o.srcPerm);
   if (!q) return [F('note', 'La carta ya no está en el campo: no hay con qué ligar la carta exiliada', '607.2a')];
-  q.imprintPend = { filtro: (m[1] || '').trim(), min: m[2] ? +m[2] : 0 };
+  q.imprintPend = { filtro: (m[1] || '').trim(), min: m[2] && !/less/i.test(m[3]) ? +m[2] : 0, ...(/less/i.test(m[3] || '') ? { max: +m[2] } : {}) };
   const cands = candidatosImpronta(q);
   const PALABRA = { colorless: 'incolora', artifact: 'de artefacto', creature: 'de criatura', instant: 'instantánea', sorcery: 'de conjuro', land: 'de tierra' };
   const filtroEs = q.imprintPend.filtro.split(/\s+/).filter(Boolean).map(w => PALABRA[w.toLowerCase()] || w).join(' ');
-  const que = `una carta ${filtroEs ? filtroEs + ' ' : ''}${q.imprintPend.min ? `de valor de maná ${q.imprintPend.min} o más` : ''}`.replace(/\s+/g, ' ').trim();
+  const que = `una carta ${filtroEs ? filtroEs + ' ' : ''}${q.imprintPend.min ? `de valor de maná ${q.imprintPend.min} o más` : q.imprintPend.max != null ? `de valor de maná ${q.imprintPend.max} o menos` : ''}`.replace(/\s+/g, ' ').trim();
   if (!cands.length) {
     delete q.imprintPend;
     return [F('note', `No tienes en la mano ${que}: no se exilia nada`, '603.5', `${q.name} queda sin carta exiliada.`)];
@@ -58,7 +58,7 @@ function imprimir(permId, nombre) {
   if (!nombre) {
     delete q.imprintPend;
     return push(`${q.name}: no exilia nada`, 'ok', [F('ok', 'Decidiste no exiliar ninguna carta: el «puedes» lo permite', '603.5'),
-      F('note', `${q.name} produce su maná normal mientras no tenga una carta exiliada`, '607.2a')]);
+      F('note', habilidadesActivadas(q.card).some(h => RE_MANA_IMPRONTA.test(h.efecto)) ? `${q.name} produce su maná normal mientras no tenga una carta exiliada` : `${q.name} queda sin carta exiliada: lo que dependa de ella no hace nada`, '607.2a')]);
   }
   const c = cardByName(nombre), i = S.hand[q.ctrl].indexOf(nombre);
   if (i < 0) return push(`${q.name} exilia ${nombre}`, 'err', [F('err', `${nombre} no está en tu mano`, '607.2a')]);
@@ -426,9 +426,11 @@ function restriccionSinRevisar(efecto) {
   if (!m || RE_ACTIVAR_SI.test(' ' + m[0]) || /^if an opponent controls \w+ or more (?:lands?|artifacts?|creatures?|enchantments?)$/i.test(m[1])) return '';
   return m[1].replace(/^(?:as a sorcery|as an instant|any time (?:you could cast|it makes sense)[^,]*|during your turn(?= and |$))(?: and )?/i, '').trim();   // la velocidad de conjuro y «en tu turno» sí las revisa
 }
+/** El límite de una habilidad: lo que dice su texto, o el de su palabra clave (Exhaust, Power-up). */
+const limiteDeUso = h => restriccionSinRevisar(h && h.efecto) || (h && h.unaVez ? 'once' : '');
 /** Sin el aviso, una habilidad de «una vez por turno» parecería servir para un combo sin fin. */
 function avisoRestriccion(h) {
-  const r = restriccionSinRevisar(h && h.efecto);
+  const r = limiteDeUso(h);
   return r ? F('warn', /\bonce\b/i.test(r) ? `Tiene un límite de veces que Playmat no cuenta: «Activate ${/^only/i.test(r) ? r : 'only ' + r}»` : `Solo se puede activar en ciertos casos: «Activate only ${r}». Confírmalo`, '602.5b') : null;
 }
 
@@ -663,7 +665,7 @@ registrarReemplazo({ tipo: 'entra', si: ev => isType(ev.q.card, 'planeswalker') 
 function ajustarContador(id, tipo, d) {
   const q = buscarPerm(id);
   if (!q) return null;
-  const ev = cambiarContadores(q, tipo, d), { previo: antes, ahora } = ev, muere = tipo === LEALTAD && !ahora && isType(q.card, 'planeswalker');
+  const ev = cambiarContadores(q, tipo, d, { aMano: true }), { previo: antes, ahora } = ev, muere = tipo === LEALTAD && !ahora && isType(q.card, 'planeswalker');
   const f = [F('ok', `${NOMBRE_CONTADOR(tipo)}: ${antes} → ${ahora}`, '122.1', 'Ajuste manual de los contadores.')];
   if (muere) f.push(F('warn', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i'));
   const e = push(`Contadores de ${q.name}`, worst(f), f);

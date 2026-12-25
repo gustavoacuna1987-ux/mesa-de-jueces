@@ -19,11 +19,25 @@ const JUGAR = {
     if (!e || e.lvl === 'err') throw new Error(((e && e.findings.find(f => f.lvl === 'err')) || { msg: 'no se pudo' }).msg);
     return e;
   },
-  /** Activa la habilidad de n cuyo texto contiene «trozo». */
-  activa(n, trozo, color = null) {
-    const q = this.perm(n), h = habilidadesDePerm(q).find(x => `${x.coste}: ${x.efecto}`.includes(trozo));
+  /** Activa la habilidad de n cuyo texto contiene «trozo». elige: las cartas que pide el coste («Tap an untapped creature you control»). */
+  activa(n, trozo, color = null, ...elige) {
+    const q = this.perm(n);
+    let h = habilidadesDePerm(q).find(x => `${x.coste}: ${x.efecto}`.includes(trozo));
     if (!h) throw new Error(`${n} no tiene esa habilidad ahora`);
+    for (let x; elige.length && (x = costePorElegir('you', q, h));) {   // costes.js
+      const ids = [];
+      for (const m of elige.splice(0, x.c.n)) { const y = x.hay.find(z => nombreBase(z.name) === m && !ids.includes(z.id)); if (!y) throw new Error(`${m} no sirve para pagar el coste`); ids.push(y.id); }
+      h = { ...h, [x.campo]: ids };
+    }
     return this.bien(activarHabilidad('you', q.id, h, color));
+  },
+  /** Isochron Scepter: exilia esa carta de tu mano con n. */
+  graba(n, carta) { return this.bien(imprimir(this.perm(n).id, carta)); },
+  /** Lanza la copia de la carta grabada, cuando la habilidad ya se resolvió. */
+  lanzaCopia() {
+    const d = (S.pend || []).find(x => x.tipo === 'copiaImpronta');
+    if (!d) throw new Error('no hay ninguna copia que lanzar');
+    return this.bien(cumplirCopiaImpronta(d.id, true));
   },
   lanza(n) {
     if (!S.hand.you.includes(n)) throw new Error(`${n} no está en tu mano`);
@@ -64,7 +78,7 @@ const JUGAR = {
 
 /* ---------- la lista: cartas públicas, explicadas con palabras propias ----------
    cartas: [nombre, zona, une, contadores, mareo] (bf campo, hand mano, gy cementerio; une = va unida a esa carta;
-   contadores = con cuántos +1/+1 parte; mareo = recién entró). noUsa: { carta: texto de lo que Playmat no hace y este combo no usa }. vida: con cuánta partes, si no es la normal.
+   contadores = con cuántos +1/+1 parte; mareo = recién entró). noUsa: { carta: texto (o lista) de lo que Playmat no hace y este combo no usa }. vida: con cuánta partes, si no es la normal.
    inicio: lo que se hace una vez. vuelta: lo que se repite. Cada paso: { t: qué se hace y por qué, h: la jugada }. */
 const COMBOS = [
   { id: 'basalt-monument', nombre: 'Basalt Monolith + Forsaken Monument', familia: 'Maná', gana: 'Maná incoloro sin límite',
@@ -91,6 +105,81 @@ const COMBOS = [
       { t: 'Gira Argothian Elder y apunta a Gruul Turf y Wirewood Lodge. No la resuelvas todavía.', h: j => { j.activa('Argothian Elder', 'Untap'); j.apunta('Gruul Turf', 'Wirewood Lodge'); } },
       { t: 'En respuesta, paga {G} y gira Wirewood Lodge: endereza al Elder.', h: j => { j.activa('Wirewood Lodge', 'Untap'); j.apunta('Argothian Elder'); j.resuelve(); } },
       { t: 'Ahora sí se resuelve la del Elder: se enderezan las dos tierras.', h: j => j.resuelve() }] },
+  { id: 'basalt-rings', nombre: 'Basalt Monolith + Rings of Brighthearth', familia: 'Maná', gana: 'Maná incoloro sin límite',
+    cartas: [['Basalt Monolith', 'bf'], ['Rings of Brighthearth', 'bf']], mana: 'CC',
+    idea: 'Al pagar {3} para enderezar el Monolith, Rings copia esa habilidad por {2}. La copia lo endereza, lo giras otra vez y la original lo vuelve a enderezar: das 6 y gastas 5.',
+    ojo: 'Para la primera vuelta necesitas {2} aparte; después se paga solo. Rings no copia las habilidades de maná, así que el Monolith no da el doble al girarse.',
+    vuelta: [
+      { t: 'Gira Basalt Monolith: {C}{C}{C}.', h: j => j.activa('Basalt Monolith', 'Add') },
+      { t: 'Paga {3} para enderezarlo. Como activaste una habilidad que no es de maná, se dispara Rings of Brighthearth.', h: j => j.activa('Basalt Monolith', 'Untap') },
+      { t: 'Resuelve Rings y paga {2}: una copia de la habilidad queda arriba de la original.', h: j => j.resuelve() },
+      { t: 'Resuelve la copia: el Monolith se endereza.', h: j => j.resuelve() },
+      { t: 'Con la original todavía en la pila, gíralo otra vez: {C}{C}{C}.', h: j => j.activa('Basalt Monolith', 'Add') },
+      { t: 'Resuelve la original: se endereza de nuevo. Te queda 1 de ganancia.', h: j => j.resuelve() }] },
+  { id: 'grim-power', nombre: 'Grim Monolith + Power Artifact', familia: 'Maná', gana: 'Maná incoloro sin límite',
+    cartas: [['Grim Monolith', 'bf'], ['Power Artifact', 'bf', 'Grim Monolith']], mana: '',
+    idea: 'Grim Monolith da 3 y enderezarlo cuesta {4}. Con Power Artifact cuesta {2}: sobra 1 en cada vuelta.',
+    ojo: 'Con Basalt Monolith funciona igual y sobran 2, porque enderezarlo pasa de {3} a {1}. Power Artifact nunca deja el coste en menos de un maná.',
+    vuelta: [
+      { t: 'Gira Grim Monolith: {C}{C}{C}.', h: j => j.activa('Grim Monolith', 'Add') },
+      { t: 'Paga {2} en vez de {4} para enderezarlo y resuelve. Te queda 1 de ganancia.', h: j => { j.activa('Grim Monolith', 'Untap'); j.resuelve(); } }] },
+  { id: 'zirda-basalt', nombre: 'Zirda, the Dawnwaker + Basalt Monolith', familia: 'Maná', gana: 'Maná incoloro sin límite',
+    cartas: [['Zirda, the Dawnwaker', 'bf'], ['Basalt Monolith', 'bf']], mana: '', noUsa: { 'Zirda, the Dawnwaker': ['Companion', "can't block this turn"] },
+    idea: 'Zirda rebaja {2} a tus habilidades que no son de maná. Enderezar el Monolith cuesta {1} y girarlo da 3: sobran 2 en cada vuelta.',
+    ojo: 'Zirda puede ser tu comandante, así que siempre la tienes a mano. No hace falta que se gire: sirve aunque recién haya entrado. Playmat no hace su Companion ni su habilidad de que una criatura no pueda bloquear, pero el combo no las usa.',
+    vuelta: [
+      { t: 'Gira Basalt Monolith: {C}{C}{C}.', h: j => j.activa('Basalt Monolith', 'Add') },
+      { t: 'Paga {1} en vez de {3} para enderezarlo y resuelve. Te quedan 2 de ganancia.', h: j => { j.activa('Basalt Monolith', 'Untap'); j.resuelve(); } }] },
+  { id: 'scepter-reversal', nombre: 'Isochron Scepter + Dramatic Reversal', familia: 'Maná', gana: 'Maná y hechizos lanzados sin límite',
+    cartas: [['Sol Ring', 'bf'], ['Mind Stone', 'bf'], ['Isochron Scepter', 'hand'], ['Dramatic Reversal', 'hand']], mana: 'CC',
+    idea: 'Isochron Scepter guarda Dramatic Reversal y lanza una copia por {2}. La copia endereza todo lo que no sea tierra, también el Scepter. Si tus artefactos dan 3 o más, sobra maná.',
+    ojo: 'Las tierras no se enderezan: el maná tiene que venir de artefactos o criaturas. Si alguien destruye el Scepter en respuesta a la habilidad, igual puedes lanzar esa copia, pero no hay más vueltas.',
+    inicio: [
+      { t: 'Lanza Isochron Scepter por {2}. Al entrar se dispara su impronta.', h: j => { j.lanza('Isochron Scepter'); j.resuelve(2); } },
+      { t: 'Exilia Dramatic Reversal de tu mano: queda unida al Scepter.', h: j => j.graba('Isochron Scepter', 'Dramatic Reversal') }],
+    vuelta: [
+      { t: 'Gira Sol Ring y Mind Stone: {C}{C}{C}.', h: j => { j.activa('Sol Ring', 'Add'); j.activa('Mind Stone', 'Add'); } },
+      { t: 'Paga {2} y gira Isochron Scepter. Al resolverse, puedes copiar la carta exiliada.', h: j => { j.activa('Isochron Scepter', 'copy the exiled'); j.resuelve(); } },
+      { t: 'Lanza la copia de Dramatic Reversal sin pagar su coste. La carta sigue en el exilio.', h: j => j.lanzaCopia() },
+      { t: 'Resuelve la copia: se enderezan Sol Ring, Mind Stone y el Scepter. Te queda 1 de ganancia.', h: j => j.resuelve() }] },
+  { id: 'priest-mantle', nombre: 'Priest of Titania + Umbral Mantle', familia: 'Maná', gana: 'Maná verde sin límite y una criatura enorme',
+    cartas: [['Priest of Titania', 'bf'], ['Umbral Mantle', 'bf', 'Priest of Titania'], ['Llanowar Elves', 'bf'], ['Elvish Mystic', 'bf'], ['Fyndhorn Elves', 'bf']], mana: '',
+    idea: 'Priest of Titania da {G} por cada Elfo en la mesa. Umbral Mantle la endereza por {3} y le da +2/+2. Con 4 Elfos sobra 1 en cada vuelta.',
+    ojo: 'Cuentan los Elfos de todos los jugadores. Priest of Titania no puede tener mareo de invocación, porque el símbolo {Q} de Umbral Mantle también lo exige.',
+    vuelta: [
+      { t: 'Gira Priest of Titania: hay 4 Elfos, así que da {G}{G}{G}{G}.', h: j => j.activa('Priest of Titania', 'Add') },
+      { t: 'Paga {3} y enderézala: es parte del coste de la habilidad que le da Umbral Mantle.', h: j => j.activa('Priest of Titania', '{Q}') },
+      { t: 'Resuelve: +2/+2 hasta el fin del turno. Te queda 1 de ganancia.', h: j => j.resuelve() }] },
+  { id: 'archdruid-staff', nombre: 'Elvish Archdruid + Staff of Domination', familia: 'Maná', gana: 'Maná verde sin límite, y con él vidas y cartas',
+    cartas: [['Elvish Archdruid', 'bf'], ['Staff of Domination', 'bf'], ['Llanowar Elves', 'bf'], ['Elvish Mystic', 'bf'], ['Fyndhorn Elves', 'bf'], ['Arbor Elf', 'bf']], mana: '',
+    idea: 'Elvish Archdruid da {G} por cada Elfo que controlas. Staff of Domination la endereza por {3} y se endereza a sí mismo por {1}. Con 5 Elfos sobra 1 en cada vuelta.',
+    ojo: 'Con el maná acumulado, el mismo Staff gana vidas ({2}) y roba cartas ({5}), enderezándolo cada vez por {1}. Sirve cualquier criatura que dé 5 o más.',
+    vuelta: [
+      { t: 'Gira Elvish Archdruid: controlas 5 Elfos, así que da {G}{G}{G}{G}{G}.', h: j => j.activa('Elvish Archdruid', 'Add') },
+      { t: 'Paga {3}, gira Staff of Domination y endereza a Elvish Archdruid.', h: j => { j.activa('Staff of Domination', 'Untap target'); j.apunta('Elvish Archdruid'); j.resuelve(); } },
+      { t: 'Paga {1} para enderezar el Staff. Te queda 1 de ganancia.', h: j => { j.activa('Staff of Domination', 'Untap this'); j.resuelve(); } }] },
+  { id: 'tender-freed', nombre: 'Bloom Tender + Freed from the Real', familia: 'Maná', gana: 'Maná verde sin límite',
+    cartas: [['Bloom Tender', 'bf'], ['Freed from the Real', 'bf', 'Bloom Tender']], mana: '',
+    idea: 'Bloom Tender da un maná de cada color que haya entre tus permanentes. Freed from the Real es azul: da {G}{U}, y enderezarla cuesta solo {U}.',
+    ojo: 'Con más colores en la mesa gana más en cada vuelta. Bloom Tender no puede tener mareo de invocación.',
+    vuelta: [
+      { t: 'Gira Bloom Tender: tienes un permanente verde y uno azul, así que da {G}{U}.', h: j => j.activa('Bloom Tender', 'For each') },
+      { t: 'Paga {U} en Freed from the Real para enderezarla y resuelve. Te queda {G} de ganancia.', h: j => { j.activa('Freed from the Real', 'Untap'); j.resuelve(); } }] },
+  { id: 'devoted-vizier', nombre: 'Devoted Druid + Vizier of Remedies', familia: 'Maná', gana: 'Maná verde sin límite',
+    cartas: [['Devoted Druid', 'bf'], ['Vizier of Remedies', 'bf']], mana: '',
+    idea: 'Devoted Druid se endereza poniéndose un contador -1/-1. Vizier of Remedies hace que se ponga uno menos, o sea ninguno: enderezarse sale gratis.',
+    ojo: 'El coste se considera pagado aunque no llegue ningún contador. Si Vizier sale del campo, el siguiente contador sí se pone. Devoted Druid no puede tener mareo de invocación.',
+    vuelta: [
+      { t: 'Gira Devoted Druid: {G}.', h: j => j.activa('Devoted Druid', 'Add') },
+      { t: 'Enderézala con el coste del contador: Vizier lo deja en 0. Resuelve, y te queda {G} de ganancia.', h: j => { j.activa('Devoted Druid', 'Untap'); j.resuelve(); } }] },
+  { id: 'earthcraft-nest', nombre: 'Earthcraft + Squirrel Nest', familia: 'Criaturas', gana: 'Ardillas sin límite',
+    cartas: [['Forest', 'bf'], ['Earthcraft', 'bf'], ['Squirrel Nest', 'bf', 'Forest']], mana: '',
+    idea: 'Squirrel Nest le da a una tierra básica la habilidad de girarse para crear una Ardilla. Earthcraft gira esa Ardilla para enderezar la tierra.',
+    ojo: 'La Ardilla recién creada sirve: girarla para Earthcraft no usa el símbolo {T}, así que el mareo no importa. Todas quedan giradas; atacan en tu próximo turno.',
+    vuelta: [
+      { t: 'Gira Forest con la habilidad que le da Squirrel Nest y resuelve: entra una Ardilla 1/1.', h: j => { j.activa('Forest', 'Create'); j.resuelve(); } },
+      { t: 'Gira esa Ardilla con Earthcraft y apunta a Forest.', h: j => { j.activa('Earthcraft', 'Untap', null, 'Squirrel'); j.apunta('Forest'); } },
+      { t: 'Resuelve: Forest se endereza y queda lista para otra Ardilla.', h: j => j.resuelve() }] },
   { id: 'gond-guard', nombre: 'Presence of Gond + Midnight Guard', familia: 'Criaturas', gana: 'Elfos sin límite, y con Impact Tremors, daño sin límite',
     cartas: [['Midnight Guard', 'bf'], ['Presence of Gond', 'bf', 'Midnight Guard'], ['Impact Tremors', 'bf']], mana: '',
     idea: 'Presence of Gond deja que Midnight Guard se gire para crear un Elfo. Cuando entra otra criatura, Midnight Guard se endereza.',
@@ -275,7 +364,7 @@ const RE_AL_ENTRAR = /^when (?:this|.+?) \w+ enters\b|^(?:this|.+?) \w+ enters (
 const faltaDeCombo = c => [...new Set(c.cartas.map(x => x[0]))].map(n => {
   const card = cardByName(n), yaEsta = c.cartas.every(x => x[0] !== n || x[1] === 'bf');
   if (!card) return { nombre: n, habs: [{ motivo: 'No está en la base de cartas' }] };
-  return { nombre: n, habs: coberturaCarta(card).filter(h => h.estado !== 'si' && !(c.noUsa && c.noUsa[n] && h.texto.includes(c.noUsa[n])) && !(yaEsta && RE_AL_ENTRAR.test(h.texto))) };
+  return { nombre: n, habs: coberturaCarta(card).filter(h => h.estado !== 'si' && !(c.noUsa && [].concat(c.noUsa[n] || []).some(t => h.texto.includes(t))) && !(yaEsta && RE_AL_ENTRAR.test(h.texto))) };
 }).filter(x => x.habs.length);
 
 /* ---------- la mesa aparte ---------- */
@@ -288,7 +377,7 @@ function montarCombo(c) {
     const card = cardByName(n), nombre = card ? card.n : n;
     if (zona === 'hand') anotarEnLaMano('you', nombre);
     else if (zona === 'gy') moverCarta('you', 'pila', nombre, 'gy');
-    else { const q = agregarAlCampo('you', nombre); q.tapped = false; q.sick = !!mareo; if (mas) cambiarContadores(q, '+1/+1', mas); puestas.push([q, une]); }
+    else { const q = agregarAlCampo('you', nombre); q.tapped = false; q.sick = !!mareo; if (mas) cambiarContadores(q, '+1/+1', mas, { aMano: true }); puestas.push([q, une]); }
   }
   for (const [q, une] of puestas) { const t = une && puestas.find(x => x[0] !== q && x[0].name === une); if (t) unirA(q.id, t[0].id, { manual: true }); }
   S.pool.you = c.mana || '';
@@ -336,7 +425,7 @@ const CONTADOR_MALO = /^(?:-\d\/-\d|stun|aturdimiento)$/;
 function fotoDeCombo() {
   const hay = new Map(), sumar = (k, n = 1) => hay.set(k, (hay.get(k) || 0) + n);
   const nombreDe = id => { const q = buscarPerm(id); return q ? q.name : ''; };
-  const mios = new Set(S.bf.you.map(q => q.id)), soloClaves = x => !x.dp && !x.dt && x.claves;
+  const mios = new Set(S.bf.you.map(q => q.id)), soloClaves = x => !x.dp && !x.dt && x.claves, crece = x => !x.claves && (x.dp || 0) >= 0 && (x.dt || 0) >= 0;   // crece: +N/+N hasta el fin del turno (Umbral Mantle)
   // «gana prisa hasta el fin del turno»: cuenta una vez, y nada si ya la tenía impresa (CR 702.10c)
   const deTurno = q => [...new Set((S.hastaFin || []).filter(x => x.id === q.id && soloClaves(x)).flatMap(x => x.claves.map(c => c.join(' '))))].filter(k => !fichaDe(q.card).claves.some(c => `${c.nombre} ${c.valor}` === k)).sort();
   const estado = q => { const { id, card, name, cont, token, ctrl, adj, tuvoMas, par, ...x } = q, claves = deTurno(q);
@@ -349,6 +438,7 @@ function fotoDeCombo() {
     sumar(`${q.token ? 'ficha' : 'campo'}|${nombreBase(q.name)}|${estado(q)}`);
     for (const [t, n] of Object.entries(contadoresDe(q))) if (n) sumar(`${CONTADOR_MALO.test(t) ? 'malo' : 'contador'}|${q.token ? 'fichas' : q.name}|${t}`, n);
   }
+  for (const x of S.hastaFin || []) { const q = mios.has(x.id) && crece(x) && buscarPerm(x.id); if (q) for (const [k, n] of [['fuerza', x.dp], ['resistencia', x.dt]]) if (n) sumar(`turno|${q.token ? 'tus fichas' : q.name}|${k}`, n); }
   for (const m of S.pool.you) sumar('mana|' + m);
   for (const r of (S.poolR && S.poolR.you) || []) sumar(`mana|${r.m}|${r.fuente}`);
   for (const [z, l] of [['mano', S.hand.you], ['gy', S.gy.you], ['ex', S.ex.you]]) for (const n of l) sumar(`${z}|${n}`);
@@ -357,11 +447,11 @@ function fotoDeCombo() {
   sumar('biblioteca', S.lib.you.length);
   sumar('lanzados', (S.lanzados || []).length);
   const porTurno = [...S.bf.you, ...S.bf.opp].some(q => triggerClauses(q.card).some(cl => /for the first time/i.test(cl.cond)));   // la primera vez del turno no se repite
-  const fijo = JSON.stringify([porTurno && S.vidaTurno ? S.vidaTurno.ya : 0, S.turn, S.active, S.step, S.lands, (S.pend || []).map(d => d.tipo), S.bf.opp.map(q => [q.name, estado(q), q.cont]), (S.hastaFin || []).filter(x => buscarPerm(x.id) && !(mios.has(x.id) && soloClaves(x))), S.gratis, S.rebajaSig, S.marcas]);
+  const fijo = JSON.stringify([porTurno && S.vidaTurno ? S.vidaTurno.ya : 0, S.turn, S.active, S.step, S.lands, (S.pend || []).map(d => d.tipo), S.bf.opp.map(q => [q.name, estado(q), q.cont]), (S.hastaFin || []).filter(x => buscarPerm(x.id) && !(mios.has(x.id) && (soloClaves(x) || crece(x)))), S.gratis, S.rebajaSig, S.marcas]);
   return { fijo, hay, pila: S.stack.map(o => `${o.name.replace(/ \((?:copia|ficha)\)/g, '')}|${o.targets || ''}|${o.pay === false ? 'no' : ''}`) };
 }
 /** Avisos que no ponen en duda la vuelta: decisiones que se toman al resolver, vidas en 0, prioridad, multikicker sin pagar. */
-const AVISO_NORMAL = /^(?:603\.3|704\.5a|117\.|903\.10a|702\.33d)/;
+const AVISO_NORMAL = /^(?:603\.3|704\.5a|117\.|903\.10a|702\.33d|707\.12$)/;
 /** De la foto a a la b: { gana, gasta } si b tiene todo lo de a; null si no se puede repetir. */
 function compararFotos(a, b) {
   if (a.fijo !== b.fijo) return null;
@@ -433,6 +523,7 @@ function resumenVuelta(v) {
     else if (tipo === 'ficha') sumar('ficha' + a, d, n => `${pl(n, 'ficha', 'fichas')} de ${a}`);
     else if (tipo === 'campo') sumar('campo' + a, d, n => `${n.toLocaleString('es')} ${a} en el campo`);
     else if (tipo === 'contador') sumar('cont' + b + a, d, n => `${pl(n, 'contador', 'contadores')} ${b} en ${a === 'fichas' ? 'tus fichas' : a}`);
+    else if (tipo === 'turno') sumar('cont' + b + a, d, n => `+${n.toLocaleString('es')} de ${b} para ${a} este turno`);
     else if (tipo === 'vida') sumar('vida', d, n => `${pl(n, 'vida', 'vidas')} para ti`);
     else if (tipo === 'rival') riv[a] = d;
     else if (tipo === 'mano') sumar('mano', d, n => pl(n, 'carta más en la mano', 'cartas más en la mano'));

@@ -2532,6 +2532,15 @@ const SUMA_VUELTA = {
   'basalt-monument': ['1 de maná {C}'],                                             // 3 + 1 − 3
   'tidespout-anillo': ['1 de maná {C}', '2 hechizos lanzados'],                     // 2 − 1 − 0
   'elder-lodge': ['1 de maná {R}'],                                                 // {R}{G} − {G}
+  'basalt-rings': ['1 de maná {C}'],                                                // 3 + 3 − 3 − 2
+  'grim-power': ['1 de maná {C}'],                                                  // 3 − (4 − 2)
+  'zirda-basalt': ['2 de maná {C}'],                                                // 3 − (3 − 2)
+  'scepter-reversal': ['1 de maná {C}', '1 hechizo lanzado'],                       // 2 + 1 − 2
+  'priest-mantle': ['1 de maná {G}', '+2 de fuerza para Priest of Titania este turno', '+2 de resistencia para Priest of Titania este turno'],   // 4 − 3
+  'archdruid-staff': ['1 de maná {G}'],                                             // 5 − 3 − 1
+  'tender-freed': ['1 de maná {G}'],                                                // {G}{U} − {U}
+  'devoted-vizier': ['1 de maná {G}'],                                              // 1 − 0
+  'earthcraft-nest': ['1 ficha de Squirrel'],
   'gond-guard': ['cada oponente pierde 1 vida', '1 ficha de Elf Warrior'],
   'broodscale-crusade': ['1 ficha de Eldrazi Spawn', '1 contador +1/+1 en Basking Broodscale', '1 contador +1/+1 en tus fichas'],   // la primera: un contador en la única ficha
   'baloth-denizen': ['1 ficha de Beast', '1 contador +1/+1 en Herd Baloth'],
@@ -2755,7 +2764,7 @@ async function pruebaPagina() {
   W(`cerrarHoja(); S.fmt = 'commander'; mesaNueva(); S.step = 3; S.pool.you = 'C';
      S.stack.push({ id: uid++, kind: 'trigger', name: 't', ctrl: 'you', effect: 'Create three 0/1 colorless Eldrazi Spawn creature tokens.' }); S.passes = passesNeeded(); actResolve(); abrirPermanente(S.bf.you.map(q => q.id));`);
   cierto(botones().some(t => /Sacrificar las 3 para maná/.test(t)), 'opción de sacrificar las 3: ' + botones().join(' / '));
-  W(`cerrarHoja(); S.bf.you = []; var _e = agregarAlCampo('you', 'Ingenuity Engine'); agregarAlCampo('you', 'Sol Ring'); abrirSacrificioCoste('you', _e.id, habilidadesDePerm(_e)[0]);`);
+  W(`cerrarHoja(); S.bf.you = []; var _e = agregarAlCampo('you', 'Ingenuity Engine'); agregarAlCampo('you', 'Sol Ring'); abrirElegirCoste('you', _e.id, habilidadesDePerm(_e)[0]);`);
   cierto(botones().some(t => /Sacrificar Sol Ring/.test(t)), 'elegir artefacto: ' + botones().join(' / '));
   W(`cerrarHoja(); S.bf.you = []; agregarAlCampo('you', 'Forsaken Monument'); agregarAlCampo('you', 'Forsaken Monument'); abrirDecision(siguienteDecision());`);
   igual(botones().filter(t => /Conservar Forsaken Monument/.test(t)).length, 2);
@@ -2790,3 +2799,15 @@ async function pruebaPagina() {
   const malas = [...lista.children].filter(li => li.className === 'mal').map(li => li.textContent);
   document.title = (fallas ? 'CI:FALLA ' : 'CI:OK ') + [document.getElementById('res').textContent, ...malas].join(' · ');
 })();
+prueba('Detector: Power Artifact con las variantes, y lo que no alcanza no es una vuelta', () => {
+  const vuelta = (cartas, pasos, mana) => { const juega = mesaCombo(cartas, mana); let v = null; for (const p of pasos) v = juega(p); return v && resumenVuelta(v).map(x => x.texto(x.n)); };
+  const gira = n => j => j.activa(n, 'Add'), suelta = n => j => { j.activa(n, 'Untap'); j.resuelve(); };
+  igual(vuelta([['Basalt Monolith', 'bf'], ['Power Artifact', 'bf', 'Basalt Monolith']], [gira('Basalt Monolith'), suelta('Basalt Monolith')]), ['2 de maná {C}'], '3 − 1');
+  igual(vuelta([['Zirda, the Dawnwaker', 'bf'], ['Grim Monolith', 'bf']], [gira('Grim Monolith'), suelta('Grim Monolith')]), ['1 de maná {C}'], '3 − 2');
+  igual(vuelta([['Grim Monolith', 'bf'], ['Training Grounds', 'bf']], [gira('Grim Monolith'), suelta('Grim Monolith')], 'C'), null, 'Training Grounds es solo para criaturas: 3 − 4');
+  const elfos = n => [['Priest of Titania', 'bf'], ['Umbral Mantle', 'bf', 'Priest of Titania'], ...['Llanowar Elves', 'Elvish Mystic', 'Fyndhorn Elves'].slice(0, n - 1).map(x => [x, 'bf'])];
+  const priest = [gira('Priest of Titania'), j => { j.activa('Priest of Titania', '{Q}'); j.resuelve(); }];
+  igual(vuelta(elfos(3), priest), ['+2 de fuerza para Priest of Titania este turno', '+2 de resistencia para Priest of Titania este turno'], '3 − 3: crece, pero no da maná');
+  igual(vuelta(elfos(4), priest)[0], '1 de maná {G}');
+  igual(vuelta([['Devoted Druid', 'bf']], [gira('Devoted Druid'), suelta('Devoted Druid')]), null, 'sin Vizier queda con un contador -1/-1: no se puede repetir para siempre');
+});

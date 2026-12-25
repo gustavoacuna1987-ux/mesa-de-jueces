@@ -135,6 +135,7 @@ const ORACIONES = [
     lee: m => con(regaloDeTurno(m[4], m[5], m[6]), { objetivo: specObjetivo(m[1], null, m[3], { otro: !!m[2] }) }) },
   { verbo: 'darHastaFin', re: re_('^((?:other )?[\\w ]+? you control)' + GANA_HASTA_FIN), lee: m => con(regaloDeTurno(m[2], m[3], m[4]), { cada: filtroPlural(m[1]) }) },
   { verbo: 'darHastaFin', re: re_('^this (?:creature|permanent)' + GANA_HASTA_FIN), lee: m => con(regaloDeTurno(m[1], m[2], m[3]), { si: true }) },
+  { verbo: 'darHastaFin', re: re_('^(?:enchanted|equipped) creature' + GANA_HASTA_FIN), lee: m => con(regaloDeTurno(m[1], m[2], m[3]), { unida: true }) },
   { verbo: 'danar', re: /^(.+?) deals (\d+) damage to ((?:up to one )?(?:any (?:other )?|another )?target\b.*?)(?: and (?:you (gain|lose) (\d+) life|(\d+) damage to you))?\.?$/i,
     lee: m => (RE_OTRO_SUJETO.test(m[1]) || /, or /.test(m[1]) || !/^(?:it|this \w+|[A-Z].*)$/.test(m[1]) ? null
       : { ello: /^it$/i.test(m[1]), n: +m[2], tuyas: m[5] ? (/gain/i.test(m[4]) ? 1 : -1) * m[5] : 0, ati: +m[6] || 0, objetivo: { n: 1, hasta: /^up to/i.test(m[3]), otro: /other/i.test(m[3]), filtro: leerBlanco(m[3]) } }) },
@@ -144,6 +145,8 @@ const ORACIONES = [
     lee: m => ({ n: nEn(m[1]), tipo: m[2], objetivo: specObjetivo(m[3], /another/i.test(m[4]) ? null : m[4], m[5], { otro: /another/i.test(m[4]) }) }) },
   { verbo: 'girar', re: re_(`^${OBJ}(tap or untap|tap|untap) (up to |any number of )?(?:(one|two|three) )?(?:(other|another) )?target (.+?)\\.?$`),
     lee: (m, t) => ({ verbo: { tap: 'girar', untap: 'enderezar' }[m[1].toLowerCase()] || 'girarOEnderezar', objetivo: specObjetivo(m[2], m[3], m[5], { otro: !!m[4] }), puedes: puedes(t) }) },
+  { verbo: 'girarUnida', re: re_(`^${OBJ}(tap or untap|tap|untap) (?:enchanted|equipped|fortified) (?:creature|permanent|land|artifact)\\.?$`),   // Freed from the Real
+    lee: m => ({ que: { tap: 'girar', untap: 'enderezar' }[m[1].toLowerCase()] || 'girarOEnderezar' }) },
   { verbo: 'enderezarTodas', re: /^untap (?:all|each) (.+?)\.?$/i, lee: (m, t) => (/\btarget\b/i.test(t) ? null : { cada: filtroPlural(m[1]) }) },
   { verbo: 'enderezarHasta', re: re_(`^${OBJ}untap up to (one|two|three|four|five|six|seven|\\d+) ((?!.*\\btarget\\b).+?)\\.?$`), lee: m => ({ n: nEn(m[1]), filtro: filtroPlural(m[2]) }) },   // copiar.js
   { verbo: 'enderezarse', re: /^untap (?:this (?:artifact|creature|land|permanent)|it)\.?$/i },
@@ -304,6 +307,8 @@ function volverDelExilio(o, cosas, { girada = false, mio = false }, f) {
 }
 /** «Each other creature you control»: los que cumplen, sin la propia fuente si dice «other». */
 const cadaUno = (o, F0) => [...S.bf.you, ...S.bf.opp].filter(q => cumpleFiltroPerm(q, F0, o.ctrl) && !(q.id === o.srcPerm && /\bother\b/i.test(F0.texto)));
+/** El permanente al que está unida la fuente («enchanted creature»): [él] o []. */
+const laUnida = src => (src && src.adj && buscarPerm(src.adj) ? [buscarPerm(src.adj)] : []);
 /** Un jugador gana (n > 0) o pierde vidas por el efecto de o (CR 119.3). */
 function vidasDe(p, n, o, f) {
   if (!n) return;
@@ -332,7 +337,7 @@ const VERBOS = {
     });
   },
   darHastaFin: (o, g, { f, perms, src, fuente }) => {   // a quiénes afecta se decide ahora y no cambia después (CR 611.2c)
-    const blancos = g.objetivo ? perms : g.si ? (src ? [src] : []) : cadaUno(o, g.cada);
+    const blancos = g.objetivo ? perms : g.unida ? laUnida(src) : g.si ? (src ? [src] : []) : cadaUno(o, g.cada);
     if (!blancos.length) f.push(F('note', g.cada ? `No tienes nada que cumpla (${filtroAlEspanol(g.cada)})` : 'El permanente ya no está: no pasa nada', '608.2b'));
     const claves = g.claves.map(c => [c.nombre, c.valor]), mas = g.dp || g.dt ? `${g.dp >= 0 ? '+' : ''}${g.dp}/${g.dt >= 0 ? '+' : ''}${g.dt}` : '';
     if (blancos.length) S.hastaFin = [...(S.hastaFin || []), ...blancos.map(q => ({ id: q.id, dp: g.dp, dt: g.dt, ...(claves.length ? { claves } : {}), fuente }))];
@@ -397,6 +402,11 @@ const VERBOS = {
   girar: (o, g, { f, perms }) => { perms.forEach(q => { q.tapped = true; f.push(F('ok', `Se gira ${q.name}`, '701.26a')); }); },
   enderezar: (o, g, { f, perms }) => { perms.forEach(q => { q.tapped = false; f.push(F('ok', `Se endereza ${q.name}`, '701.26b')); }); },
   girarOEnderezar: (o, g, { f, perms }) => { perms.forEach(q => { q.tapped = !q.tapped; f.push(F('ok', `Se ${q.tapped ? 'gira' : 'endereza'} ${q.name}`, q.tapped ? '701.26a' : '701.26b', 'Girar lo que ya está girado no hace nada: por eso se hace lo contrario de como estaba. Si no quieres, desmarca «Hacerlo» en la pila.')); }); },
+  girarUnida: (o, g, { f, src }) => {
+    const qs = laUnida(src);
+    if (!qs.length) f.push(F('note', 'No está unida a nada: no se gira ni se endereza nada', '608.2b'));
+    VERBOS[g.que](o, g, { f, perms: qs });
+  },
   enderezarTodas: (o, g, { f }) => {
     const qs = cadaUno(o, g.cada).filter(q => q.tapped);
     qs.forEach(q => { q.tapped = false; });

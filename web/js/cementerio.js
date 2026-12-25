@@ -6,29 +6,32 @@
 const RE_DESDE_CEMENTERIO = /\bthis card from your graveyard\b/i;
 /** Habilidades activadas que solo se usan con la carta en el cementerio («Return this card from your graveyard…»). */
 const habilidadesDeCementerio = card => (card ? habilidadesActivadas(card).filter(h => h.tipo !== 'mana' && RE_DESDE_CEMENTERIO.test(h.efecto)) : []);
-/** Activa la habilidad k de una carta de tu cementerio, sacrificando esos permanentes si el coste lo pide. */
-function activarDesdeCementerio(p, nombre, k = 0, sacrificados = []) {
-  const card = cardByName(nombre), h = habilidadesDeCementerio(card)[k];
+/** Activa la habilidad k de una carta de tu cementerio. elegidos: los permanentes que el coste pide sacrificar (World Breaker) o girar (Purple Pentapus). */
+function activarDesdeCementerio(p, nombre, k = 0, elegidos = []) {
+  const card = cardByName(nombre), h0 = habilidadesDeCementerio(card)[k], pide = h0 && costePorElegir(p, { name: card.n, card }, h0);   // costes.js
+  const h = pide ? { ...h0, [pide.campo]: elegidos } : h0;
   const titulo = `${pname(p)} activa ${nombre} desde el cementerio`;
   if (!h) return push(titulo, 'err', [F('err', `${nombre} no tiene una habilidad que se use desde el cementerio`, '113.6m')]);
   if (!(S.gy[p] || []).some(x => norm(x) === norm(nombre))) return push(titulo, 'err', [F('err', `${nombre} no está en tu cementerio: esta habilidad solo funciona ahí`, '113.6m')]);
   const f = [];
   if (!step().prio) f.push(F('err', `En "${step().n}" nadie recibe prioridad: no se puede activar`, step().r));
   else if (S.priority !== p) f.push(F('warn', `${pname(p)} no tiene la prioridad`, '117.1b'));
-  const fuente = { name: card.n, card }, sac = sacrificioDe(fuente, h), qs = sac ? sacrificados.map(buscarPerm).filter(Boolean) : [];
-  const falta = faltaCoste(p, fuente, { ...h, sacrificados });   // costes.js
+  const fuente = { name: card.n, card }, qs = pide ? elegidos.map(buscarPerm).filter(Boolean) : [], gira = !!pide && pide.campo === 'girados';
+  const falta = faltaCoste(p, fuente, h);   // costes.js
   if (falta) f.push(falta);
-  const mana = manaDelCoste(h.coste), sinMana = mana ? faltaMana(p, mana, card, 'habilidad') : null;
+  const mana = manaDelCoste(h.coste), sinMana = mana ? faltaMana(p, costeDeHabilidad(p, null, h, mana).coste, card, 'habilidad') : null;
   if (sinMana) f.push(sinMana);
   if (f.some(x => x.lvl === 'err')) return push(titulo, 'err', f);
   const nombres = qs.map(q => q.name);
-  qs.forEach(q => moverPermanente(q.id, 'gy'));
-  f.push(F('ok', `Pagas ${mana || 'el coste'}${nombres.length ? ` y sacrificas ${nombres.join(', ')}` : ''}`, '602.2b', 'Funciona solo desde el cementerio porque la saca de ahí (CR 113.6m).'));
+  qs.forEach(q => { if (gira) q.tapped = true; else moverPermanente(q.id, 'gy'); });
+  f.push(F('ok', `Pagas ${mana || 'el coste'}${nombres.length ? ` ${mana ? 'y' : ':'} ${gira ? 'giras' : 'sacrificas'} ${nombres.join(', ')}` : ''}`, '602.2b', 'Funciona solo desde el cementerio porque la saca de ahí (CR 113.6m).'));
   f.push(F('note', 'La habilidad va a la pila: se puede responder', '602.2'));
   S.stack.push({ id: uid++, kind: 'ability', name: `${card.n} — desde el cementerio`, card, ctrl: p, targets: '', effect: h.efecto, desdeCementerio: { p, nombre: card.n } });
   S.priority = p; S.passes = 0;
   const e = push(titulo, worst(f), f);
-  pagarMana(p, mana, e, card, 'habilidad');   // costes.js
+  const o = S.stack[S.stack.length - 1];
+  if (mana) pagarManaHabilidad(p, null, h, mana, e, card);   // costes.js
+  dispararActivada(p, null, h, o, card);   // copiar.js
   return e;
 }
 /** «Return this card from your graveyard to your hand.»: vuelve si sigue en el cementerio. */

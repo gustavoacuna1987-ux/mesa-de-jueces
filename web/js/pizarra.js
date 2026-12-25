@@ -124,7 +124,7 @@ function entrar(p, nombre, { girada = false, ...extra } = {}) {
   return suceso('entra', { q, p, puestos: [] });
 }
 /** Pone (d > 0) o quita contadores de un permanente. */
-const cambiarContadores = (q, contador, d) => suceso('contadores', { q, contador, d, alEntrar: false });
+const cambiarContadores = (q, contador, d, datos = {}) => suceso('contadores', { q, contador, d, alEntrar: false, ...datos });   // datos.aMano: un ajuste de la mesa, sin reemplazos
 /** Los contadores con los que entra: no se le ponen después, pero cuentan como puestos (CR 122.6). */
 function entraConContadores(entra, contador, n) {
   const ev = suceso('contadores', { q: entra.q, contador, d: n, alEntrar: true });

@@ -135,7 +135,7 @@ const RE_DESPUES = /\bat the beginning\b|\bat end\b|\bnext\b|\bwhenever\b|\bembl
 const RE_PUEDES_PAGAR = /^you may pay (?:\{[^}]+\})+\.?$/i;
 const RE_SI_LO_HACES = /^if you do, /i;
 /** Las copias de hechizos y habilidades: las pone actResolve en la pila (CR 707.10). */
-const RE_COPIA = /\bcopy (?:it|that spell|the spell|all spells you control|all other activated and triggered abilities you control)\b/i;
+const RE_COPIA = /\bcopy (?:it|that spell|the spell|that ability|all spells you control|all other activated and triggered abilities you control)\b/i;
 const RE_COPIA_OBJETIVOS = /^you may choose (?:a )?new targets? for (?:the|that|those|any of the) cop(?:y|ies)\.?$/i;
 
 /** «Copy it if you gained life this turn»: una copia con una condición que no sabe revisar no se hace, se avisa. */
@@ -179,6 +179,8 @@ function armarPlan(texto, kind, lealtad) {
     halladas.push({ frase: fr, m, s: m[0].trim() });
     resto = resto.replace(m[0], () => ` \uE000${halladas.length - 1}\uE001 `);
   }
+  const propia = rebajaPropia(resto);   // costes.js: ya se aplicó al pagar
+  if (propia) resto = resto.replace(propia.texto, ' ');
   resto = resto.replace(RE_GASTO, ' ').replace(RE_ACTIVAR_SI, ' ').replace(/[ \t]+/g, ' ').trim();
   // 2. el resto, oración por oración
   const lineas = resto.split('\n').map(l => l.trim()).filter(l => l && !(kind === 'spell' && esLineaClave(l)));

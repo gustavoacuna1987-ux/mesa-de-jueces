@@ -598,7 +598,7 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
 | Un efecto nuevo | Una entrada en el lector de texto (etapa 2) y su acción en la pizarra (etapa 3) |
 | Un formato nuevo | Una entrada en `FORMATS` |
 
-## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43; etapa 2b hecha, mdj-44)
+## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43; etapa 2b hecha, mdj-44; etapa 2c hecha, mdj-45)
 
 El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para ver la interacción y los efectos.
 
@@ -661,7 +661,26 @@ El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para v
       - Queda pendiente: las Clases (Artificer Class, Caretaker's Talent…) no llevan su nivel (CR 716), así que sus habilidades de
         nivel 2 y 3 se disparan desde el principio; y los hechizos «puedes elegir los dos modos si controlas un comandante».
       - Quedaron fuera Emiel the Blessed e Intruder Alarm: tienen una parte que Playmat no hace.
-   c. maná sin límite (Basalt Monolith + Rings of Brighthearth o Power Artifact; Isochron Scepter + Dramatic Reversal);
+   c. maná sin límite (Basalt Monolith + Rings of Brighthearth o Power Artifact; Isochron Scepter + Dramatic Reversal) —
+      [x] hecha, 25-12-2026 (mdj-45), nueve combos (32 en total). Lo que se enseñó (cada punto es una familia de cartas):
+      1. habilidades activadas que cuestan menos (Power Artifact, Training Grounds, Zirda, Fluctuator), con su piso de «al menos un
+         maná» (CR 118.7a, 601.2f), y «cuesta {1} menos por cada…». La hoja de la carta muestra «Cuesta X en vez de Y»;
+      2. «cuando actives una habilidad…», y copiar esa habilidad (Rings of Brighthearth, Illusionist's Bracers; CR 707.10);
+      3. grabar una carta y lanzar una copia de ella sin pagar (Isochron Scepter; CR 607.2a, 707.12). La carta sigue en el exilio;
+      4. maná que se cuenta: por cada Elfo, según el poder, por cada color (Priest of Titania, Viridian Joiner, Bloom Tender);
+      5. girar o enderezar «la criatura encantada» (Freed from the Real) y habilidades que un aura le da a una tierra (Squirrel Nest);
+      6. costes nuevos: poner un contador en sí misma (Devoted Druid) y girar otras cosas tuyas, eligiendo cuáles (Earthcraft,
+         Heritage Druid; también desde el cementerio, Purple Pentapus);
+         y lo que cambia cuántos contadores se ponen (Vizier of Remedies, Hardened Scales, Branching Evolution; CR 614.1a, 616.1).
+      - El detector: «+N/+N hasta el fin del turno» cuenta como ganancia (Umbral Mantle).
+      - Motor viejo contra nuevo: con un mazo real, 7.372 jugadas y ningún cambio de resultado (solo la redacción de un aviso). En el
+        resto, 740.000 jugadas de unas 17.800 cartas; cada tipo de diferencia tiene su explicación.
+      - Cartas entendidas completas: 186 más, y 65 que el mapa daba por completas y no lo estaban (7.059 → 7.180): lo que un aura da
+        junto a algo que Playmat no aplica («fuerza y resistencia base 0/2», «y no puede ser bloqueada»), lo que da «mientras…» (antes
+        se daba siempre) y las habilidades de un solo uso (Exhaust, Power-up), que ahora avisan.
+      - De paso: «protección contra negro y contra rojo» daba solo la primera; «Elves» no se reconocía como Elfo al pagar un coste.
+      - Fuera: Dockside Extortionist (está prohibida en Commander), fases de combate extra, lanzar desde el exilio (Food Chain) y el
+        maná en cualquier combinación de colores (Selvala).
    d. cementerio (persistir, Gravecrawler + Phyrexian Altar + Blood Artist, Mikaeus + Triskelion);
    e. biblioteca y ganar de una (Thassa's Oracle + Demonic Consultation, Underworld Breach + Brain Freeze, Painter + Grindstone).
 3. [ ] **Tus mazos**: qué combos de la lista ya tienes, a cuáles les falta una carta, y en qué momento un rival podría cortarlos.

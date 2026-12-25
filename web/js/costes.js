@@ -333,19 +333,63 @@ function pagarLealtad(q, h, e) {
   }
 }
 
+/* ---------- habilidades que cuestan menos: Power Artifact, Training Grounds, Zirda (CR 118.7a, 601.2f) ---------- */
+registrarLinea('rebajaHab', /^(?:(enchanted|equipped) \w+'s activated abilities|activated abilities of (.+?)|(equip|cycling) abilities you activate|(abilities you activate that aren't mana abilities)) cost \{(\d+)\} less to activate\.( This effect can't reduce the mana in that cost to less than one mana\.)?$/i,
+  { si: m => { const F0 = m[2] && filtroPlural(m[2]); return !m[2] || (F0.zona === 'bf' && filtroEntendido(F0)); } });
+/** «This ability costs {1} less to activate for each legendary creature you control.» */
+const RE_REBAJA_PROPIA = /\s*This ability costs \{(\d+)\} less to activate for each ((?:(?! where |, ).)+? you control)\./i;
+const rebajaPropia = efecto => { const m = String(efecto || '').match(RE_REBAJA_PROPIA), F0 = m && leerFiltro(m[2]); return m && filtroEntendido(F0) ? { n: +m[1], F0, texto: m[0] } : null; };
+/** Las rebajas de una habilidad de q: [{ fuente, n, piso }]. piso: no puede bajar de un maná. */
+function rebajasDeHabilidad(p, q, h) {
+  const out = [], enMesa = q && q.id != null && buscarPerm(q.id) === q, propia = rebajaPropia(h.efecto);
+  for (const src of [...S.bf.you, ...S.bf.opp]) {
+    if (!lineaViva(src, 'rebajaHab')) continue;
+    for (const m of lineasDe(src.card, 'rebajaHab')) {
+      const vale = m[1] ? enMesa && src.adj === q.id : m[2] ? enMesa && cumpleFiltroPerm(q, filtroPlural(m[2]), src.ctrl)
+        : m[3] ? p === src.ctrl && (/^cycling$/i.test(m[3]) ? !!h.ciclo : /^equip\b/i.test(h.texto || '')) : p === src.ctrl && h.tipo !== 'mana';
+      if (vale) out.push({ fuente: src.name, n: +m[5], piso: !!m[6] });
+    }
+  }
+  if (propia && q) { const n = cadaUno({ ctrl: p, srcPerm: q.id }, propia.F0).length; if (n) out.push({ fuente: 'su propio texto', n: n * propia.n, piso: false }); }
+  return out;
+}
+/** Lo que se paga de verdad: { entero, coste, rebajas: [{ fuente, n }] }. Primero las que tienen piso: así bajan más, y tú eliges el orden (CR 601.2f). */
+function costeDeHabilidad(p, q, h, mana) {
+  let coste = mana; const usadas = [];
+  if (S.bf && genericoDe(mana)) for (const r of rebajasDeHabilidad(p, q, h || {}).sort((a, b) => b.piso - a.piso)) {
+    const gen = genericoDe(coste), total = gen + (coste.match(/\{[^}\d][^}]*\}/g) || []).length, n = Math.min(r.n, gen, r.piso ? Math.max(0, total - 1) : gen);
+    if (n) { coste = costeRebajado(coste, n); usadas.push({ fuente: r.fuente, n }); }
+  }
+  return { entero: mana, coste, rebajas: usadas };
+}
+const textoRebajas = r => r.rebajas.map(x => `${x.fuente} −{${x.n}}`).join(', ');
+/** Para la hoja de la carta: «Cuesta {1} en vez de {3}: Power Artifact −{2}». '' si no hay rebaja. */
+function rebajaHabEnTexto(p, q, h) {
+  const c = partesDeCoste(q, h).find(x => x.clase === 'mana'), r = c && costeDeHabilidad(p, q, h, c.mana);
+  return r && r.rebajas.length ? `Cuesta ${r.coste} en vez de ${r.entero}: ${textoRebajas(r)}` : '';
+}
+/** Cobra el maná de una habilidad activada, ya rebajado (también las del cementerio y el ciclo). */
+function pagarManaHabilidad(p, q, h, mana, e, card) {
+  const r = costeDeHabilidad(p, q, h, mana);
+  if (r.rebajas.length && e.lvl !== 'err') e.findings.push(F('ok', `Pagas ${r.coste} en vez de ${r.entero}: ${textoRebajas(r)}`, '601.2f', 'La rebaja solo baja la parte genérica (el número), nunca los símbolos de color.'));
+  return pagarMana(p, r.coste, e, card, 'habilidad');
+}
+
 const TIPO_SAC_ES = { land: 'tierra', creature: 'criatura', artifact: 'artefacto', enchantment: 'encantamiento', permanent: 'permanente', token: 'ficha' };
 const PALABRAS_SAC = /^(land|creature|artifact|enchantment|planeswalker|permanent|token|legendary|basic|snow|colorless|multicolored|monocolored|white|blue|black|red|green|non\w+)$/;
 /** Subtipos que existen en las cartas («food», «eldrazi», «locus»…), para saber si «Sacrifice a Food» se entiende. */
 let SUBTIPOS = null;
 const esSubtipo = w => { if (!SUBTIPOS || !SUBTIPOS.size) SUBTIPOS = new Set((DB.cards || []).flatMap(c => subtiposDe(c).map(s => s.toLowerCase())).concat(['food', 'treasure', 'clue', 'blood', 'map', 'powerstone', 'junk'])); return SUBTIPOS.has(w); };
 /** Una palabra del filtro en singular, o null si no se conoce. */
-const palabraSac = w => [w, w.replace(/s$/, ''), w.replace(/ies$/, 'y'), w.replace(/ves$/, 'f')].find(x => PALABRAS_SAC.test(x) || esSubtipo(x)) || null;
+const palabraSac = w => [w.replace(/ves$/, 'f'), w.replace(/ies$/, 'y'), w, w.replace(/s$/, '')].find(x => PALABRAS_SAC.test(x) || esSubtipo(x)) || null;
 /** «two other creatures» → { n: 2, tipo: 'creature', otra: true }; null si el filtro no se entiende entero. */
 function leerSacrificio(que) {
   const m = que.toLowerCase().match(/^(another|a|an|one|two|three|four|five|\d+) (other )?([a-z ,-]+)$/);
   if (!m) return null;
   const alternativas = m[3].split(/,? or (?:an? )?|, (?:an? )?/).map(a => a.trim().split(' ').map(palabraSac));
   if (alternativas.flat().some(w => !w)) return null;
+  const cosa = alternativas[alternativas.length - 1].slice(-1)[0];
+  alternativas.forEach(ws => { if (ws.every(w => RE_SOLO_ADJETIVO.test(w)) && !RE_SOLO_ADJETIVO.test(cosa)) ws.push(cosa); });   // «white or blue creatures»: criaturas las dos (dinamicas.js)
   return { n: m[1] === 'another' ? 1 : NUMW[m[1]] || +m[1] || 1, tipo: alternativas.map(a => a.join(' ')).join(' or '), ...(m[1] === 'another' || m[2] ? { otra: true } : {}) };
 }
 /** ¿Ese texto habla de la misma carta? «this artifact», «it», su nombre o el corto («Rasputin», CR 201.5). */
@@ -355,6 +399,8 @@ const sirveParaSacrificar = (x, p, sac, fuente = null) => !!x && x.ctrl === p &&
 const candidatosSacrificio = (p, sac, fuente = null) => (S.bf[p] || []).filter(x => sirveParaSacrificar(x, p, sac, fuente));
 const tipoSacES = sac => sac.tipo.split(' or ').map(t => TIPO_SAC_ES[t] || t.charAt(0).toUpperCase() + t.slice(1)).join(' o ');
 const textoSacrificio = sac => `${sac.n === 1 ? 'un permanente' : sac.n + ' permanentes'} de tipo ${tipoSacES(sac)}`;
+/* «Tap two untapped artifacts you control»: se elige como el sacrificio. La fuente no sirve si su coste ya la gira ({T}). */
+const candidatosGirar = (p, c, fuente = null, h = null) => candidatosSacrificio(p, c, fuente).filter(x => !x.tapped && !(x === fuente && /\{T\}/.test((h && h.coste) || '')));
 const deContadores = c => `${c.n === 1 ? 'un contador' : c.n + ' contadores'} de ${c.tipo}`;
 const energiaDe = p => (S.contJug && S.contJug[p] && S.contJug[p].energy) || 0;
 
@@ -375,11 +421,16 @@ const CLASES_COSTE = [
     falta: c => { const tiene = contadoresDe(c.q)[c.tipo] || 0; return tiene >= c.n ? null : F('err', `${c.q.name} no tiene ${deContadores(c)} para quitar (tiene ${tiene})`, '602.2b', 'Quitar el contador es parte del coste: si no puedes pagarlo entero, no puedes activar la habilidad (CR 118.3).'); },
     pagar: c => { const queda = cambiarContadores(c.q, c.tipo, -c.n).ahora; c.f.push(F('ok', `Quitas ${deContadores(c)} de ${c.q.name} (le ${queda === 1 ? 'queda 1' : `quedan ${queda}`})`, '602.2b')); },
     aviso: c => `${quienPaga(c.p, 'Quitas', 'Quita')} ${deContadores(c)}` },
+  { id: 'ponerContador',   // Devoted Druid. Se paga aunque otra carta haga que no se ponga ninguno (Vizier of Remedies)
+    leer: (t, q) => { const m = t.match(/^put (a|an|one|two|three|\d+) ([+-]\d+\/[+-]\d+|\w+) counters? on (.+)$/i); return m && esElMismo(m[3], q) ? { n: cantidadEn(m[1]), tipo: contadorDe(m[2]) } : null; },
+    falta: () => null,
+    pagar: c => { const ev = cambiarContadores(c.q, c.tipo, c.n); c.f.push(...conMensaje(ev, F('ok', ev.d ? `Pones ${deContadores({ ...c, n: ev.d })} en ${c.q.name}: es parte del coste (lleva ${ev.ahora})` : `El coste queda pagado sin poner contadores en ${c.q.name}`, '602.2b'))); disparar(ev); },
+    aviso: c => `${quienPaga(c.p, 'Pones', 'Pone')} ${deContadores(c)}` },
   { id: 'mana',
     leer: t => { const m = t.match(/^(?:waterbend )?((?:\{[^}]+\})+)$/i); return m && !/\{([TQE]|TK)\}/.test(m[1]) ? { mana: m[1] } : null; },
     falta: () => null,   // la reserva la anota la persona: si no alcanza se avisa, no se prohíbe
-    pagar: c => pagarMana(c.p, c.mana, c.e, c.q && c.q.card, 'habilidad'),
-    aviso: (c, veces) => `${quienPaga(c.p, 'Pagas', 'Paga')} ${c.mana.repeat(veces)}` },
+    pagar: c => pagarManaHabilidad(c.p, c.q, c.h, c.mana, c.e, c.q && c.q.card),
+    aviso: (c, veces) => `${quienPaga(c.p, 'Pagas', 'Paga')} ${costeDeHabilidad(c.p, c.q, c.h, c.mana).coste.repeat(veces)}` },
   { id: 'vida',
     leer: t => { const m = t.match(/^pay (\d+) life$/i); return m ? { n: +m[1] } : null; },
     falta: c => faltaVida(c.p, c.n), pagar: c => pagarVida(c.p, c.n, c.f),
@@ -397,6 +448,14 @@ const CLASES_COSTE = [
     leer: t => (t === '{Q}' ? {} : null),
     falta: c => (c.q.tapped ? faltaPorMareo(c.q, '{Q}') : F('err', `${c.q.name} no está girado: {Q} pide enderezarlo`, '107.6')),
     pagar: c => { c.q.tapped = false; c.f.push(F('ok', `Enderezas ${c.q.name}: es el coste`, '107.6')); } },
+  { id: 'girarOtros',   // Earthcraft, Heritage Druid: se elige en c.h.girados (ids). No es {T}: sirven las que tienen mareo (CR 302.6)
+    leer: t => { const m = t.match(/^tap (.*\buntapped .+?) you control$/i); return m ? leerSacrificio(m[1].replace(/\buntapped /i, '').replace(/\band\/or\b/g, 'or')) : null; },
+    falta: c => {
+      const ids = [...new Set(c.h.girados || [])], hay = candidatosGirar(c.p, c, c.q, c.h);
+      if (ids.length === c.n && ids.every(i => hay.includes(buscarPerm(i)))) return null;
+      return F('err', `Hay que girar ${textoSacrificio(c)}${hay.length < c.n ? ' y no tienes tantos enderezados' : ': elige cuál'}`, '602.2b', 'Girar esas cartas es parte del coste. Como no es el símbolo {T}, puedes girar criaturas con mareo de invocación.');
+    },
+    pagar: c => { const qs = [...new Set(c.h.girados)].map(buscarPerm); qs.forEach(x => { x.tapped = true; }); c.f.push(F('ok', `Giras ${qs.map(x => x.name).join(', ')}: es parte del coste`, '602.2b')); } },
   { id: 'sacrificar', alFinal: true,   // se elige en c.h.sacrificados (ids) salvo que se sacrifique a sí misma
     leer: (t, q) => { const m = t.match(/^sacrifice (.+)$/i); return !m ? null : esElMismo(m[1], q) ? { propio: true } : leerSacrificio(m[1]); },
     falta: c => {
@@ -461,6 +520,16 @@ function pagarCoste(p, q, h, e, alFinal = false) {
 }
 /** Qué sacrifica el coste: { propio }, { n, tipo, otra } (se elige) o null. */
 const sacrificioDe = (q, h) => partesDeCoste(q, h).find(c => c.clase === 'sacrificar') || null;
+/** Las partes del coste que se eligen entre tus permanentes: en qué dato de la habilidad van, quiénes sirven y cómo se dice. */
+const COSTE_SE_ELIGE = {
+  girarOtros: { campo: 'girados', sirven: candidatosGirar, verbo: 'Girar', pregunta: '¿qué giras?', nada: 'No tienes suficientes enderezados para girar' },
+  sacrificar: { campo: 'sacrificados', sirven: candidatosSacrificio, verbo: 'Sacrificar', pregunta: '¿qué sacrificas?', nada: 'No tienes qué sacrificar' },
+};
+/** La primera parte del coste que falta elegir: { c, campo, hay (los que sirven), … } o null. */
+function costePorElegir(p, q, h) {
+  for (const c of partesDeCoste(q, h)) { const x = COSTE_SE_ELIGE[c.clase]; if (x && !c.propio && !(h[x.campo] || []).length) return { ...x, c, hay: x.sirven(p, c, q, h) }; }
+  return null;
+}
 /** Lo que le pasa a la carta al pagar («Se sacrifica al activarla») y lo que hay que hacer a mano. '' si nada. */
 const avisoAlActivar = (q, h) => partesDeCoste(q, h).filter(c => ['sacrificar', 'irse', 'otro'].includes(c.clase)).map(c => claseCoste(c.clase).aviso(c)).filter(Boolean).join(' · ');
 /**
@@ -468,7 +537,7 @@ const avisoAlActivar = (q, h) => partesDeCoste(q, h).filter(c => ['sacrificar', 
  * color que se elija, así que la hoja lo repite en cada opción. veces: cuántas se giran a la vez.
  */
 function consecuenciasDeMana(p, h, veces = 1, q = null) {
-  const partes = partesDeCoste(q, h).filter(c => !['sacrificar', 'irse', 'otro'].includes(c.clase));
+  const partes = partesDeCoste(q, h).filter(c => !['sacrificar', 'girarOtros', 'irse', 'otro'].includes(c.clase));
   const r = partes.map(c => { const k = claseCoste(c.clase); return k.aviso ? k.aviso({ ...c, p, q, h }, veces) : ''; }).filter(Boolean);
   const pagada = partes.filter(c => c.clase === 'vida').reduce((s, c) => s + c.n * veces, 0), vida = S.life[p] - pagada;
   const dano = String((h && h.efecto) || '').match(/deals (\d+) damage to you/i);
