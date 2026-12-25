@@ -15,7 +15,7 @@
 /**
  * Tipos de suceso y sus datos:
  *   dano        { fuente (permanente o null), por (quién controla la fuente), a (permanente) | jugador, n, combate }
- *   vida        { p, d (con signo), motivo: 'dano' | 'efecto' | 'pago', por }
+ *   vida        { p, d (con signo), motivo: 'dano' | 'efecto' | 'pago', por }  → previo; su disparo espera en S.vidas (soltarVidas)
  *   zona        { p (el dueño), nombre, de, a, perm (si sale del campo), era (sus características justo antes), desaparece (ficha o copia) }
  *   entra       { q, p, puestos (contadores con los que entra) }
  *   contadores  { q, contador, d (con signo), alEntrar }  → antes, ahora
@@ -37,11 +37,16 @@ const registrarDisparo = d => { DISPAROS.push(d); };
 const HECHOS = {
   dano: ev => {
     if (ev.a) {
+      if (tipoVivo(ev.a, 'planeswalker') && lealtadDe(ev.a) != null) {   // CR 120.3c
+        const c = cambiarContadores(ev.a, LEALTAD, -ev.n);
+        ev.despues.push(...conMensaje(c, F('ok', `${ev.a.name} pierde ${c.previo - c.ahora} de lealtad (${c.previo} → ${c.ahora})`, '120.3c')));
+        if (!tipoVivo(ev.a, 'creature')) return;
+      }
       ev.a.dano = (ev.a.dano || 0) + ev.n;
       if (ev.fuente && tieneClave(ev.fuente, 'deathtouch')) ev.a.danoMortal = true;
     } else ev.despues.push(...hallazgosDe(cambiarVida(ev.jugador, -ev.n, { motivo: 'dano', por: ev.por })));
   },
-  vida: ev => { S.life[ev.p] += ev.d; },
+  vida: ev => { ev.previo = S.life[ev.p]; S.life[ev.p] += ev.d; },
   zona: ev => {
     if (ev.perm) S.bf[ev.perm.ctrl] = S.bf[ev.perm.ctrl].filter(x => x !== ev.perm);
     else if (ev.i != null) S[ev.de][ev.p].splice(ev.i, 1);
@@ -153,6 +158,26 @@ registrarConsecuencia({ tipo: 'dano', hacer: ev => {
 } });
 /** Lo que le quitaste a cada rival en esta secuencia (lo usa el análisis de la pila). */
 registrarConsecuencia({ tipo: 'vida', hacer: ev => { if (ev.d < 0 && ev.por && ev.por !== ev.p) S.tally.dmg[ev.p] = (S.tally.dmg[ev.p] || 0) - ev.d; } });
+/**
+ * «Cuando ganas / pierdes vidas» (CR 119.9): cada fuente cuenta por separado. Quien cambia una vida casi nunca es quien
+ * anota la jugada (daño, vínculo vital, un coste…), así que el disparo espera en S.vidas y sale con soltarVidas().
+ */
+registrarConsecuencia({ tipo: 'vida', hacer: ev => {
+  if (!ev.d || (ev.d < 0 && ev.previo <= 0)) return;   // ganar 0 no es ganar (CR 119.9); quien ya estaba en 0 salió de la partida
+  const k = claveTurno(), T = S.vidaTurno && S.vidaTurno.k === k ? S.vidaTurno : { k, ya: [] }, marca = `${ev.p}|${ev.d > 0 ? 'gana' : 'pierde'}`;
+  S.vidas = [...(S.vidas || []), { type: 'vida', ctrl: ev.p, d: ev.d, primera: !T.ya.includes(marca) }];
+  S.vidaTurno = { k, ya: [...new Set([...T.ya, marca])] };
+} });
+/** ¿Todos los oponentes quedaron sin vidas? (CR 104.2a) */
+const rivalesFuera = () => seatList().slice(1).every(p => S.life[p] <= 0);
+/** Pone en la pila lo que se disparó al cambiar las vidas. La llama revisarMuertes, cuando la jugada ya quedó anotada (CR 603.3). */
+function soltarVidas() {
+  const l = S.vidas || [];
+  if (!l.length) return;
+  S.vidas = [];
+  if (S.life.you <= 0 || rivalesFuera()) return;   // la partida ya terminó (CR 104.2a, 704.5a)
+  for (const ev of l) fireTriggers({ ...ev, junto: l }, null);
+}
 registrarDisparo({ tipo: 'entra', hacer: (ev, causa) => { fireTriggers({ type: 'etb', perm: ev.q, ctrl: ev.q.ctrl }, causa); } });
 registrarDisparo({ tipo: 'entra', hacer: ev => { for (const tipo of new Set(ev.puestos)) fireTriggers({ type: 'counters', perm: ev.q, ctrl: ev.q.ctrl, tipo }, null); } });   // CR 122.6
 registrarDisparo({ tipo: 'contadores', hacer: ev => { if (!ev.alEntrar && ev.ahora > ev.previo) fireTriggers({ type: 'counters', perm: ev.q, ctrl: ev.q.ctrl, tipo: ev.contador }, null); } });

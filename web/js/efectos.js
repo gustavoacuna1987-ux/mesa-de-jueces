@@ -24,6 +24,7 @@ function parseEffects(text) {
   const poner = (m, acto) => {
     const cada = t.slice(m.index + m[0].length).match(/^\s*for each ([^.,]+)/i);
     if (!cada) acts.push(acto);
+    else if (/^spell you've cast this turn$/i.test(cada[1].trim())) acts.push({ ...acto, porHechizos: true });   // Aetherflux Reservoir
     else if (/^[\w -]+ you control$/i.test(cada[1].trim()) && filtroEntendido(leerFiltro(cada[1].trim()))) acts.push({ ...acto, porCada: cada[1].trim() });
     else return;
     leida(m[0]); if (cada) leida(cada[0].trim());
@@ -121,6 +122,12 @@ function hacerAccion(obj, a0, { f, born }) {
   if (a0.porCada) {
     const F0 = leerFiltro(a0.porCada), hay = S.bf[ctrl].filter(q => cumpleFiltroPerm(q, F0, ctrl)).length;
     f.push(F('note', `Cuenta ${hay} (${filtroAlEspanol(F0)}): ${a0.n} por cada una`, '608.2i', 'Se cuenta al resolverse, no al activar.'));
+    if (!hay) return;
+    a = { ...a0, n: a0.n * hay };
+  }
+  if (a0.porHechizos) {
+    const hay = lanzadosEsteTurno(ctrl).length;   // costes.js
+    f.push(F('note', `Llevas ${hay} ${hay === 1 ? 'hechizo lanzado' : 'hechizos lanzados'} este turno: ${a0.n} por cada uno`, '608.2i', 'Se cuenta al resolverse.'));
     if (!hay) return;
     a = { ...a0, n: a0.n * hay };
   }

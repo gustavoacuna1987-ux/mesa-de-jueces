@@ -307,7 +307,7 @@ main { min-height: 0; overflow: hidden; }
 .op .ot { font-weight: 650; font-size: 15px; }
 .op .os { grid-column: 1 / 3; font-size: 12.5px; color: var(--tx3); }
 .op.pri { background: var(--oro); border-color: var(--oro); color: var(--oro-tx); }
-.op.pri .os { color: #3a3010; }
+.op.pri .os, .op.pri .muted { color: #3a3010; }
 .op.malo { border-color: #6d332d; }
 .op.malo .os { color: #e8968e; }
 .op.dudoso .os { color: #e9c27a; }
@@ -587,7 +587,9 @@ td.calor.fuerte { color: var(--oro-tx); font-weight: 650; }
 .cmb-res + .cmb-fila { margin-top: 12px; }
 .cmb-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--linea); }
 .cmb-n { border: 0; background: none; padding: 4px 0; text-align: left; font-weight: 650; cursor: pointer; }
-.cmb-op { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.cmb-op { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cmb-mas { display: inline-flex; align-items: center; gap: 6px; }
+.cmb-mas input { width: 72px; }
 .cmb-mal { grid-column: 1 / -1; font-size: 13px; color: var(--warn); }
 .cmb-barra { padding: 8px 14px; background: var(--sup2); border-bottom: 1px solid var(--linea2); display: grid; gap: 6px; }
 .cmb-cab { display: flex; align-items: center; gap: 6px; }

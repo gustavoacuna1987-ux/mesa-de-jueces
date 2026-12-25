@@ -40,7 +40,7 @@ function renderListaCombos(box) {
   box.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => abrirCombo(comboPorId(b.dataset.abrir)));
   box.querySelectorAll('[data-copiar]').forEach(b => b.onclick = () => {
     const c = comboPorId(b.dataset.copiar);
-    VC.ed = { id: null, nombre: '', cartas: c.cartas.map(x => x.slice()), mana: c.mana || '' }; VC.tab = 'mios'; renderCombos(); $('#v-combos').scrollTop = 0;
+    VC.ed = { id: null, nombre: '', cartas: c.cartas.map(x => x.slice()), mana: c.mana || '', vida: c.vida || 0 }; VC.tab = 'mios'; renderCombos(); $('#v-combos').scrollTop = 0;
   });
 }
 
@@ -70,13 +70,14 @@ function renderEditorCombo(el) {
     const cr = ed.cartas.filter(x => x[1] === 'bf' && /\bCreature\b/.test((cardByName(x[0]) || {}).tl || ''));
     if (cr.length === 1) ed.cartas.forEach(x => { if (x[1] === 'bf' && !x[2] && seUne(x[0])) x[2] = cr[0][0]; });
   };
-  const fila = ([n, z, une], i) => {
+  const fila = ([n, z, une, mas], i) => {
     const mal = coberturaCarta(cardByName(n)).filter(h => h.estado !== 'si');
     const otras = ed.cartas.filter((x, k) => k !== i && x[1] === 'bf' && !seUne(x[0])).map(x => x[0]);
     return `<div class="cmb-fila"><button class="cmb-n" data-carta-nombre="${esc(n)}">${esc(n)}</button>
       <button class="btn sec chico" data-q="${i}" aria-label="Quitar ${esc(n)}">Quitar</button>
       <div class="cmb-op"><select data-z="${i}" aria-label="Dónde parte ${esc(n)}">${Object.entries(ZONA_COMBO).map(([k, t]) => `<option value="${k}" ${k === z ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      ${z === 'bf' && seUne(n) ? `<select data-u="${i}" aria-label="A qué va unida ${esc(n)}"><option value="">Sin unir</option>${otras.map(o => `<option ${o === une ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : ''}</div>
+      ${z === 'bf' && seUne(n) ? `<select data-u="${i}" aria-label="A qué va unida ${esc(n)}"><option value="">Sin unir</option>${otras.map(o => `<option ${o === une ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : ''}
+      ${z === 'bf' && /\bCreature\b/.test((cardByName(n) || {}).tl || '') ? `<label class="cmb-mas">+1/+1 <input type="number" inputmode="numeric" min="0" max="99" data-c="${i}" value="${mas || 0}" aria-label="Contadores +1/+1 con que parte ${esc(n)}"></label>` : ''}</div>
       ${mal.length ? `<div class="cmb-mal">✋ ${esc(mal[0].motivo)}${mal.length > 1 ? ` (y ${mal.length - 1} más)` : ''}</div>` : ''}</div>`;
   };
   el.innerHTML = `<h2>${ed.id ? 'Editar combo' : 'Arma el tuyo'}</h2>
@@ -85,6 +86,7 @@ function renderEditorCombo(el) {
     ${ed.cartas.length ? ed.cartas.map(fila).join('') : '<p class="vacio">Todavía no hay cartas. Las del campo parten enderezadas y sin mareo de invocación.</p>'}
     <span class="campo-et">Maná para empezar: ${ed.mana ? manaHTML(ed.mana.split('').map(m => `{${m}}`).join('')) : '<span class="muted">nada</span>'}</span>
     <div class="fila cmb-mana">${'WUBRGC'.split('').map(m => `<button class="btn sec chico" data-m="${m}" aria-label="Agregar maná ${m}">${manaHTML(`{${m}}`)}</button>`).join('')}<button class="btn sec chico" data-m="" ${ed.mana ? '' : 'disabled'}>Borrar</button></div>
+    <label class="campo-et" for="cmbVida">Tus vidas para empezar</label><input type="number" inputmode="numeric" min="1" id="cmbVida" value="${ed.vida || ''}" placeholder="40">
     <label class="campo-et" for="cmbNom">Nombre</label><input id="cmbNom" value="${esc(ed.nombre)}" placeholder="${esc(ed.cartas.length ? nombreCombo(ed) : 'Se arma con las cartas')}">
     <div class="fila"><button class="btn pri" id="cmbProbar" ${ed.cartas.length ? '' : 'disabled'}>Probar en la mesa</button><button class="btn" id="cmbGuardar" ${ed.cartas.length ? '' : 'disabled'}>Guardar</button>${ed.cartas.length || ed.id ? '<button class="btn sec" id="cmbNuevo">Empezar otro</button>' : ''}</div>`;
   const q = el.querySelector('#cmbQ'), res = el.querySelector('#cmbRes'), otra = () => renderEditorCombo(el);
@@ -96,10 +98,12 @@ function renderEditorCombo(el) {
   }, 160);
   el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { ed.cartas.splice(+b.dataset.q, 1); otra(); });
   el.querySelectorAll('[data-z]').forEach(s => s.onchange = () => { ed.cartas[+s.dataset.z] = [ed.cartas[+s.dataset.z][0], s.value]; otra(); });
-  el.querySelectorAll('[data-u]').forEach(s => s.onchange = () => { const x = ed.cartas[+s.dataset.u]; ed.cartas[+s.dataset.u] = s.value ? [x[0], x[1], s.value] : [x[0], x[1]]; });
+  el.querySelectorAll('[data-u]').forEach(s => s.onchange = () => { const x = ed.cartas[+s.dataset.u]; ed.cartas[+s.dataset.u] = [x[0], x[1], s.value, x[3] || 0]; });
+  el.querySelectorAll('[data-c]').forEach(s => s.onchange = () => { const x = ed.cartas[+s.dataset.c]; ed.cartas[+s.dataset.c] = [x[0], x[1], x[2] || '', Math.max(0, Math.min(99, Math.floor(+s.value) || 0))]; });
+  const vid = el.querySelector('#cmbVida'); vid.onchange = () => { ed.vida = Math.max(0, Math.min(99999, Math.floor(+vid.value) || 0)); };
   el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { ed.mana = b.dataset.m ? ed.mana + b.dataset.m : ''; otra(); });
   el.querySelector('#cmbNom').onchange = e => { ed.nombre = e.target.value; };
-  const listo = () => { ed.nombre = el.querySelector('#cmbNom').value; return { id: ed.id || 'mio-' + Date.now().toString(36), nombre: nombreCombo(ed), cartas: ed.cartas, mana: ed.mana }; };
+  const listo = () => { ed.nombre = el.querySelector('#cmbNom').value; return { id: ed.id || 'mio-' + Date.now().toString(36), nombre: nombreCombo(ed), cartas: ed.cartas, mana: ed.mana, vida: ed.vida || 0 }; };
   el.querySelector('#cmbProbar').onclick = () => { const c = listo(); if (ed.id) guardarCombo(c); else VC.suelto = c; abrirCombo(c); };
   el.querySelector('#cmbGuardar').onclick = () => { guardarCombo(listo()); VC.ed = null; renderCombos(); aviso('Combo guardado en este navegador'); };
   const nuevo = el.querySelector('#cmbNuevo'); if (nuevo) nuevo.onclick = () => { VC.ed = null; renderCombos(); };
@@ -122,12 +126,13 @@ function renderBarraCombo() {
   if (!S.combo) return;
   const l = pasosDelCombo(c), i = S.combo.paso, v = COMBO.vuelta, ini = ((c && c.inicio) || []).length;
   const suma = v ? resumenVuelta(v).filter(x => x.k !== 'lanz' || Object.keys(v.gana).length === 1).map(x => x.texto(x.n)).join(', ') : '';
-  const res = !v ? '' : v.dudas.length
+  const gano = rivalesFuera();
+  const res = gano ? '<div class="cmb-v"><b>Ganaste.</b> Todos los oponentes quedaron sin vidas.</div>' : !v ? '' : v.dudas.length
     ? `<div class="cmb-v duda"><b>Parece un bucle, pero falta confirmarlo.</b> ${esc(v.dudas[0])}.</div>`
     : `<div class="cmb-v"><b>↻ Se puede repetir.</b> En cada vuelta: ${conMana(suma)}${v.crece ? ', y en la siguiente más' : ''}. <button class="btn chico" id="cbRep">¿Y si lo repito?</button></div>`;
   b.innerHTML = `<div class="cmb-cab"><b class="cmb-tit">${esc(S.combo.nombre)}</b>
       <button class="btn sec chico" id="cbInfo">Idea</button><button class="btn sec chico" id="cbRei">Reiniciar</button><button class="btn sec chico" id="cbSalir">Salir</button></div>
-    ${l.length ? `<div class="cmb-paso"><span><b>${i < ini ? 'Para empezar' : `Paso ${i - ini + 1} de ${l.length - ini}`}.</b> ${conMana(l[i].t)}</span>
+    ${gano ? '' : l.length ? `<div class="cmb-paso"><span><b>${i < ini ? 'Para empezar' : `Paso ${i - ini + 1} de ${l.length - ini}`}.</b> ${conMana(l[i].t)}</span>
       <span class="cmb-bts"><button class="btn pri" id="cbPaso">Hacer este paso</button>${i === ini ? '<button class="btn" id="cbVuelta">Vuelta entera</button>' : ''}</span></div>`
     : v ? '' : `<div class="cmb-paso"><span>Juega tocando las cartas. Cuando la mesa vuelva a quedar igual y con algo de más, Playmat te avisa que encontraste un bucle.</span></div>`}
     ${res}`;
@@ -142,7 +147,7 @@ function renderBarraCombo() {
 /** Hace n pasos escritos. Si uno no calza con la mesa, la deja como estaba y lo dice. */
 function jugarPasos(n) {
   let falla = '';
-  hacer(() => { try { while (n-- > 0) { pasoDeCombo(comboAbierto()); mirarCombo(); } } catch (e) { falla = e.message; } }, { preguntar: false });
+  hacer(() => { try { while (n-- > 0 && !rivalesFuera()) { pasoDeCombo(comboAbierto()); mirarCombo(); } } catch (e) { falla = e.message; } }, { preguntar: false });
   if (falla) { deshacer(); deshacerEnCombo(); renderAll(); aviso(`Este paso no calza con la mesa: ${falla}. Reinicia el combo o sigue a mano.`, 'err'); }
 }
 function abrirExplicacion(c) {
@@ -161,8 +166,14 @@ function abrirRepetir(v) {
   abrirHoja('¿Y si lo repito?', cuerpo => {
     const pintar = () => {
       const l = resumenVuelta(v), rs = seatList().slice(1), quita = rs.some(s => v.gana['rival|' + s]);
+      let bolsa = unoPorVuelta(v) ? n : 0;   // vueltas por repartir: uno por uno, hasta dejarlo en 0
+      const quedan = s => {
+        if (!unoPorVuelta(v)) return S.life[s] - n * (v.gana['rival|' + s] || 0);
+        const d = Math.max(...rs.map(x => v.gana['rival|' + x] || 0)), k = Math.min(bolsa, Math.ceil(Math.max(0, S.life[s]) / d));
+        bolsa -= k; return S.life[s] - k * d;
+      };
       cuerpo.querySelector('#rpRes').innerHTML = `<ul class="cmb-tot">${l.map(x => `<li>${conMana(x.texto(x.n * n))}</li>`).join('')}</ul>
-        ${quita ? `<p>${rs.map(s => { const q = S.life[s] - n * (v.gana['rival|' + s] || 0); return `${esc(pname(s))}: <b>${q <= 0 ? 'sin vidas' : `${q.toLocaleString('es')} vidas`}</b>`; }).join(' · ')}</p>` : ''}
+        ${quita ? `<p>${rs.map(s => { const q = quedan(s); return `${esc(pname(s))}: <b>${q <= 0 ? 'sin vidas' : `${q.toLocaleString('es')} vidas`}</b>`; }).join(' · ')}</p>` : ''}
         ${v.gasta.vida ? `<p>Te cuesta ${(v.gasta.vida * n).toLocaleString('es')} vidas: quedas con ${(S.life.you - v.gasta.vida * n).toLocaleString('es')}.</p>` : ''}`;
     };
     cuerpo.innerHTML = `<label class="campo-et" for="rpN">Vueltas más</label><div class="fila"><input id="rpN" type="number" inputmode="numeric" min="1" value="${n}" style="width:130px">

@@ -172,6 +172,7 @@ function activarHabilidad(p, id, h, eleccion = null) {
   if (enPila) prepararEnPila(enPila, q, h, e); else producirMana(p, q, h, eleccion, e);
   pagarCoste(p, q, h, e, true);
   subirNivel(e, n0);   // costes.js
+  revisarMuertes(e.findings);   // combate.js: el coste pudo quitar contadores o vidas (CR 704.3)
   return e;
 }
 /** Lo que hay que elegir al activar y no es parte del coste: los colores de una combinación y un objetivo legal. */
@@ -308,7 +309,7 @@ function cargarMesaGuardada() {
 }
 function mesaNueva() {
   Object.assign(S, {
-    contJug: {}, danoTurno: null, arribaConocida: {},
+    contJug: {}, danoTurno: null, vidas: [], vidaTurno: null, arribaConocida: {},
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
     pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, marcas: { you: [], opp: [] }, gratis: [], hastaFin: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },

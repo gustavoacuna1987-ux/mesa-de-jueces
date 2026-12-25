@@ -283,7 +283,9 @@ function pagarLanzamiento(p, e, card) {
       'La rebaja se aplica al calcular el coste total, antes de pagar. Solo baja la parte genérica (el número): nunca los símbolos de color ni {C}.'));
     if (c.efectiva < c.total) e.findings.push(F('note', `La rebaja sobra en {${c.total - c.efectiva}}: el coste no puede bajar de {0} ni tocar los símbolos de color`, '601.2f'));
   }
-  return pagarMana(p, c.coste, e, card);
+  pagarMana(p, c.coste, e, card);
+  revisarMuertes(e.findings);   // combate.js: pagar vidas también dispara
+  return e;
 }
 /** Lanzar desde la mano y pagar con la reserva. */
 function lanzarDesdeMano(p, nombre, opts = {}) {

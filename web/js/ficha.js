@@ -62,6 +62,15 @@ function nombraA(que, nombreCarta) {
   return /^(this \w+|it)$/.test(t) || nombre.split(' // ').some(n => t && [n, n.split(',')[0], n.split(/[ ,]/)[0]].some(x => norm(x) === t));
 }
 
+/** «put a +1/+1 counter on Heliod» → «… on this permanent»: la carta se nombra a sí misma (CR 201.5). */
+definirCampo('reNombre', c => {
+  const n = String(c.n || '').split(' // ').flatMap(x => [x, x.split(',')[0]]).filter(x => x.length > 2).sort((a, b) => b.length - a.length);
+  return n.length ? new RegExp(`\\bcounters? on (?:${n.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=[.,]|$| and )`, 'g') : null;
+});
+const conNombrePropio = (texto, card) => { const re = card && fichaDe(card).reNombre; return re ? String(texto || '').replace(re, m => m.replace(/ on .*$/, ' on this permanent')) : texto; };
+/** Al avisar lo que falta, la carta vuelve a llamarse por su nombre. */
+const conSuNombre = (texto, card) => (card && fichaDe(card).reNombre && !/on this permanent/.test(card.ot || '') ? texto.replace(/(counters?) on this permanent/g, `$1 on ${card.n.split(/,| \/\/ /)[0]}`) : texto);
+
 /* ---------- líneas: efectos permanentes escritos en un párrafo entero ---------- */
 const LINEAS = [];
 /**
@@ -191,8 +200,10 @@ function armarPlan(texto, kind, lealtad) {
       const antes = plan.pasos.some(x => x.g && x.g.objetivo);   // «that creature», «they», «it»: el objetivo anterior
       if (g.verbo === 'enderezarse' && antes && /^untap it\b/i.test(t)) g.verbo = 'enderezarEsos';
       if (/Esos$/.test(g.verbo) && !antes) return falta(s);   // no se sabe a quién se refiere
+      if (g.verbo === 'danar' && g.ello && antes) return falta(s);   // «it deals…»: lo haría el objetivo anterior, no esta carta
       plan.pasos.push({ s, g, si }); previaEntendida = true; return;
     }
+    if (kind === 'trigger' && primera) t = t.replace(/^you may (?=gain \d)/i, 'you ');   // si no quieres, se decide en la pila (CR 603.5)
     const acts = RE_CONDICION.test(t) ? [] : parseEffects(t), sobra = sobraDe(acts.sobra);
     if (!acts.length || RE_DESPUES.test(sobra) || sobraDe(acts.antes) ||   // «baraja tu mano…, then draw seven»: depende de lo anterior
         (decidir && acts.some(a => a.k === 'draw'))) return falta(s);
@@ -220,4 +231,4 @@ function armarPlan(texto, kind, lealtad) {
 definirCampo('dosMitades', c => !!c.f && c.f.length > 1 && c.f.every(cara => /\b(?:instant|sorcery)\b/i.test(cara.tl || '')));
 definirCampo('planDeMitades', (c, x) => ({ pasos: [], objetivos: [], copia: false, total: x.instrucciones.length, faltan: x.instrucciones }));
 /** El plan de un objeto de la pila (o de un hechizo antes de lanzarlo). */
-const planDe = o => (o.kind === 'spell' && fichaDe(o.card).dosMitades) ? fichaDe(o.card).planDeMitades : leerEfecto(effectSource(o), { kind: o.kind, lealtad: !!o.lealtad });
+const planDe = o => (o.kind === 'spell' && fichaDe(o.card).dosMitades) ? fichaDe(o.card).planDeMitades : leerEfecto(conNombrePropio(effectSource(o), o.kind === 'spell' ? null : o.card), { kind: o.kind, lealtad: !!o.lealtad });

@@ -498,3 +498,142 @@ carta(['Presence of Gond', 'Midnight Guard'], 'la criatura encantada gana la hab
   igual([caracteristicas(elQue('Elf Warrior')).colores, g.tapped], ['G', false], 'entra el Elfo y se endereza');
   moverPermanente(a.id, 'gy'); igual(habilidadesDePerm(g).length, 0);
 });
+
+/* =========================================================================
+   GANAR Y PERDER VIDAS (CR 119.9): cada fuente cuenta por separado
+   ========================================================================= */
+const DE_LA_PILA = () => S.stack.map(o => o.name.split(' — ')[0]);
+const mas1 = q => contadoresDe(q)['+1/+1'] || 0;
+/** Gana o pierde vidas por una fuente cualquiera, y se disparan las que miran eso. */
+const cambiaVida = (p, d) => { cambiarVida(p, d); revisarMuertes([]); };
+carta(['Exquisite Blood', 'Bloodthirsty Conqueror'], 'ganas lo mismo que pierde un oponente; lo que pierdes tú no cuenta', l => {
+  for (const n of l) {
+    mesaCarta(); hay(n); cambiaVida('opp2', -7); igual(DE_LA_PILA(), [n]); resuelve(); igual(vidas(), [47, 40, 33, 40]);
+    cambiaVida('you', -3); cambiaVida('opp', 4); cambiaVida('opp', 0); igual(S.stack, []);
+  }
+});
+carta(['Sanguine Bond', 'Vito, Thorn of the Dusk Rose', 'Defiant Bloodlord'], 'un oponente que eliges pierde lo que ganaste', l => {
+  for (const n of l) {
+    mesaCarta(); hay(n); cambiaVida('you', 5);
+    igual(puedeApuntar(n), [pname('opp'), pname('opp2'), pname('opp3')], 'solo oponentes'); apunta(n, pname('opp3')); resuelve(); igual(vidas(), [45, 40, 40, 35]);
+    S.life.opp = 0; cambiaVida('you', 1); igual(puedeApuntar(n), [pname('opp2'), pname('opp3')], 'quien quedó en 0 ya no está (CR 800.4a)');
+  }
+});
+carta('Marauding Blight-Priest', 'cada oponente pierde 1, ganes lo que ganes', ([n]) => { mesaCarta(); hay(n); cambiaVida('you', 9); resuelve(); igual(vidas(), [49, 39, 39, 39]); });
+carta(['Exquisite Blood', 'Marauding Blight-Priest'], 'Exquisite Blood se dispara una vez por cada oponente que pierde', () => {
+  mesaCarta(); hay('Exquisite Blood'); hay('Marauding Blight-Priest'); cambiaVida('you', 1); S.passes = 4; actResolve(); igual(DE_LA_PILA(), Array(3).fill('Exquisite Blood'));
+});
+carta(['Exquisite Blood', 'Sanguine Bond'], 'sigue solo hasta que no quedan oponentes, y ahí termina', () => {
+  mesaCarta(); hay('Exquisite Blood'); hay('Sanguine Bond'); cambiaVida('you', 20); let k = 0;
+  while (S.stack.length && k++ < 60) { const o = S.stack[S.stack.length - 1]; if (faltanObjetivos(o)) elegirObjetivos(o.id, [[candidatosObjetivo(o, objetivosPedidos(o)[0])[0]]]); S.passes = 4; actResolve(); }
+  igual([vidas(), S.stack.length], [[40 + 20 + 5 * 20, 0, 0, 0], 0]);   // 6 golpes de 20; el último ya no enciende nada: la partida terminó
+});
+carta(['Bloodthirsty Aerialist', 'Vampire Nighthawk', 'Seraph of Dawn'], 'dos criaturas con vínculo vital son dos disparos; ganar 3 de una vez, uno', () => {
+  mesaCarta(); const a = hay('Bloodthirsty Aerialist'), v = hay('Vampire Nighthawk'), s = hay('Seraph of Dawn');
+  ataca(v, s); pega(); igual(DE_LA_PILA(), ['Bloodthirsty Aerialist', 'Bloodthirsty Aerialist']); resuelve(); igual([mas1(a), S.life.you], [2, 44]);
+  cambiaVida('you', 3); resuelve(); igual(mas1(a), 3);
+});
+carta('Attended Healer', 'solo la primera vez que ganas vidas en cada turno', ([n]) => {
+  mesaCarta(); hay(n); cambiaVida('you', 1); cambiaVida('you', 1); resuelve(); igual(cuantos(/^Cat/), 1);
+  S.turn++; S.active = 'opp'; cambiaVida('you', 1); resuelve(); igual(cuantos(/^Cat/), 2, 'en el turno del rival también es la primera');
+});
+carta('Cat Collector', 'la primera vez, pero solo en tus turnos', ([n]) => {
+  mesaCarta(); hay(n); S.active = 'opp'; cambiaVida('you', 1); igual(S.stack, []); S.turn++; S.active = 'you'; cambiaVida('you', 1); cambiaVida('you', 1); resuelve(); igual(cuantos(/^Cat$/), 1);
+});
+carta(['Vampire Scrivener', 'Wax-Wane Witness'], 'ganar o perder, solo en tu turno', () => {
+  mesaCarta(); const v = hay('Vampire Scrivener'), w = hay('Wax-Wane Witness');
+  cambiaVida('you', 2); cambiaVida('you', -2); resuelve(); igual([mas1(v), pt(w)], [2, '4/4']); S.active = 'opp'; cambiaVida('you', 2); igual(S.stack, []);
+});
+carta('Vengeful Warchief', 'el daño de una tierra de dolor también es perder vidas', ([n]) => {
+  mesaCarta(); const w = hay(n), t = hay('Caves of Koilos'); activaBien(t, '{W}', { color: 'W' }); igual([S.life.you, DE_LA_PILA()], [39, [n]]); resuelve(); igual(mas1(w), 1);
+});
+carta('Kavu Predator', 'tantos contadores como vidas ganó el oponente', ([n]) => { mesaCarta(); const k = hay(n); cambiaVida('opp', 4); resuelve(); igual(pt(k), '6/6'); cambiaVida('you', 4); igual(S.stack, []); });
+carta('Vilis, Broker of Blood', 'pagar 2 vidas también es perderlas: robas 2 antes de que se resuelva lo que pagaste', ([n]) => {
+  mesaCarta('B'); const v = hay(n), o = hay('Serra Angel', 'opp'); activaBien(v, 'Target creature'); igual(S.stack.length, 2); cierto(/Whenever you lose life/.test(S.stack[1].name), DE_LA_PILA().join());
+  apunta(n, o); S.passes = 4; actResolve(); igual([S.hand.you.length, S.stack.length, S.life.you], [2, 1, 38]); resuelve(); igual(pt(o), '3/3');
+});
+carta('Shadowheart, Cleric of War', 'en tu paso final se hace 1 y ese 1 lo repite a cada oponente', ([n]) => { mesaCarta(); hay(n); empieza('end'); resuelve(); igual(vidas(), [39, 38, 38, 38]); });
+carta(["Soul's Attendant", 'Soul Warden'], 'ganas 1 cuando entra otra criatura; la de Attendant es opcional', ([a, w]) => {
+  mesaCarta(); hay(a); hay(w); disparar(entrar('you', 'Grizzly Bears')); resuelve(); igual(S.life.you, 42);
+  disparar(entrar('you', 'Grizzly Bears')); S.stack.find(o => o.name.startsWith(a)).pay = false; resuelve(); igual(S.life.you, 43);
+});
+carta('Aetherflux Reservoir', 'ganas 1 por cada hechizo lanzado este turno, contándolo a él mismo', ([n]) => {
+  mesaCarta('CC', { mano: ['Sol Ring', 'Sol Ring'] }); hay(n); lanzaBien('Sol Ring'); resuelve(); igual(S.life.you, 41); lanzaBien('Sol Ring'); resuelve(); igual(S.life.you, 43);
+  igual(activa(elQue(n), '50 damage').lvl, 'err', 'no se paga lo que no se tiene (CR 119.4)'); S.life.you = 55; activaBien(elQue(n), '50 damage'); apunta(n, pname('opp')); resuelve(); igual([S.life.you, S.life.opp], [5, -10]);
+});
+
+/* =========================================================================
+   OBJETIVOS QUE SON JUGADORES (CR 115.4)
+   ========================================================================= */
+carta(['Lightning Bolt', 'Lightning Helix'], '3 de daño a cualquier objetivo: un jugador, una criatura o un planeswalker', () => {
+  mesaCarta('RRW', { mano: ['Lightning Bolt', 'Lightning Helix'] }); const c = hay('Grizzly Bears', 'opp'), j = hay('Jace Beleren', 'opp'); hay('Sol Ring', 'opp');
+  lanzaBien('Lightning Bolt'); igual(puedeApuntar('Lightning Bolt'), ['Grizzly Bears', 'Jace Beleren', ...seatList().map(pname)].sort()); apunta('Lightning Bolt', j); resuelve(); igual([S.bf.opp.includes(j), S.gy.opp], [false, ['Jace Beleren']]);
+  lanzaBien('Lightning Helix'); apunta('Lightning Helix', c); resuelve(); igual([S.bf.opp.includes(c), S.life.you], [false, 43]);
+});
+carta('Sorin Markov', 'con +2 hace 2 de daño y ganas 2', ([n]) => { mesaCarta(); const s = hay(n); activaBien(s, '2 damage'); apunta(n, pname('opp2')); resuelve(); igual([vidas(), lealtadDe(s)], [[42, 40, 38, 40], 6]); });
+carta('Goblin Fireslinger', 'apunta a un jugador o a un planeswalker, no a una criatura', ([n]) => {
+  mesaCarta(); const g = hay(n), j = hay('Jace Beleren', 'opp'); activaBien(g, '1 damage'); igual(puedeApuntar(n), ['Jace Beleren', ...seatList().map(pname)].sort()); apunta(n, j); resuelve(); igual(lealtadDe(j), 2);
+});
+carta(["Sovereign's Bite", 'Bump in the Night'], 'pierde 3; Bite apunta a cualquier jugador y además ganas 3', () => {
+  mesaCarta('CBB', { mano: ["Sovereign's Bite", 'Bump in the Night'] }); lanzaBien("Sovereign's Bite"); igual(puedeApuntar('Bite').length, 4); apunta('Bite', pname('opp')); resuelve(); igual(vidas(), [43, 37, 40, 40]);
+  lanzaBien('Bump in the Night'); igual(puedeApuntar('Bump').length, 3); apunta('Bump', pname('opp')); resuelve(); igual(S.life.opp, 34);
+});
+carta('Blood Artist', 'cuando muere cualquier criatura, un jugador pierde 1 y ganas 1', ([n]) => { mesaCarta(); hay(n); const b = hay('Grizzly Bears', 'opp'); moverPermanente(b.id, 'gy'); apunta(n, pname('opp3')); resuelve(); igual(vidas(), [41, 40, 40, 39]); });
+carta('Triskelion', 'quitar el último contador no la mata (es 1/1); a una Walking Ballista (0/0), sí', ([n]) => {
+  mesaCarta(); const t = hay(n); igual(pt(t), '4/4'); for (let i = 0; i < 3; i++) { activaBien(t, '1 damage'); apunta(n, pname('opp')); } resuelve(); igual([pt(t), S.life.opp, S.bf.you.includes(t)], ['1/1', 37, true]);
+  igual(activa(t, '1 damage').lvl, 'err', 'sin contadores no se puede pagar');
+});
+
+/* =========================================================================
+   DIOSES, Y LO QUE DURA HASTA EL FIN DEL TURNO
+   ========================================================================= */
+carta('Heliod, Sun-Crowned', 'con poca devoción es un encantamiento; con 5 símbolos blancos, una criatura (CR 700.5)', ([n]) => {
+  mesaCarta(); const h = hay(n); igual([tipoVivo(h, 'creature'), tipoVivo(h, 'enchantment'), tipoVivo(h, 'god'), ptVivo(h)], [false, true, false, null]);
+  hay('Seraph of Dawn'); igual(tipoVivo(h, 'creature'), false, '1 + 2 = 3'); const k = hay('White Knight'); igual([tipoVivo(h, 'creature'), pt(h)], [true, '5/5'], '3 + 2 = 5');
+  moverPermanente(k.id, 'gy'); igual(tipoVivo(h, 'creature'), false); hay('White Knight', 'opp'); igual(tipoVivo(h, 'creature'), false, 'las del rival no cuentan');
+});
+carta('Heliod, Sun-Crowned', 'al ganar vidas, un contador en una criatura o un encantamiento tuyo, también en él; su vínculo vital es para otra', ([n]) => {
+  mesaCarta('WC'); const h = hay(n), b = hay('Grizzly Bears'); hay('Sol Ring'); hay('Grizzly Bears', 'opp');
+  cambiaVida('you', 1); igual(puedeApuntar(n), ['Grizzly Bears', n].sort()); apunta(n, h); resuelve(); igual(mas1(h), 1);
+  hay('Seraph of Dawn'); hay('White Knight'); activaBien(h, 'lifelink'); cierto(tipoVivo(h, 'creature') && !puedeApuntar(n).includes(n), 'otra, no él'); apunta(n, b); resuelve(); cierto(tieneClave(b, 'lifelink'));
+});
+carta(['Heliod, Sun-Crowned', 'Walking Ballista'], 'con un solo contador Ballista muere antes de recuperarlo; su daño ocurre igual', ([hn, bn]) => {
+  mesaCarta('WC'); const h = hay(hn), b = hay(bn); cambiarContadores(b, '+1/+1', 1); activaBien(h, 'lifelink'); apunta(hn, b); resuelve();
+  activaBien(b, 'any target'); cierto(!S.bf.you.includes(b), 'murió al pagar (CR 704.5f)'); apunta(bn, pname('opp')); S.passes = 4; actResolve(); igual(S.life.opp, 39);
+});
+carta(['Athreos, God of Passage', 'Purphoros, God of the Forge'], 'dos colores: cada símbolo cuenta una vez; Purphoros hace 2 a cada oponente y da +1/+0', () => {
+  mesaCarta('RCC'); const a = hay('Athreos, God of Passage'); hay('White Knight'); hay('Vampire Nighthawk'); igual(tipoVivo(a, 'creature'), false, '2 + 2 + 2 = 6'); hay('Soul Warden'); igual(pt(a), '5/4', '7');
+  const p = hay('Purphoros, God of the Forge'); disparar(entrar('you', 'Grizzly Bears')); resuelve(); igual([vidas(), tipoVivo(p, 'creature')], [[41, 38, 38, 38], false]);
+  activaBien(p, '+1/+0'); resuelve(); igual([pt(elQue('Grizzly Bears')), pt(elQue('White Knight'))], ['3/2', '3/2']); const tarde = hay('Grizzly Bears'); igual(pt(tarde), '2/2', 'la que llega después no recibe nada (CR 611.2c)');
+});
+carta('Overrun', '+3/+3 y arrolladora a las tuyas, y se acaba en la limpieza', ([n]) => {
+  mesaCarta('GGGCC', { mano: [n] }); const b = hay('Grizzly Bears'), o = hay('Grizzly Bears', 'opp'); lanzaBien(n); resuelve(); igual([pt(b), tieneClave(b, 'trample'), pt(o)], ['5/5', true, '2/2']);
+  empieza('cleanup'); igual([pt(b), tieneClave(b, 'trample')], ['2/2', false]);
+});
+carta('Vito, Thorn of the Dusk Rose', 'por 5 manás tus criaturas ganan vínculo vital, y el daño lo dispara', ([n]) => {
+  mesaCarta('BBCCC'); const v = hay(n), b = hay('Grizzly Bears'); activaBien(v, 'lifelink'); resuelve(); cierto(tieneClave(v, 'lifelink') && tieneClave(b, 'lifelink'));
+  ataca(b); pega(); igual(DE_LA_PILA(), [n]); apunta(n, pname('opp2')); resuelve(); igual(vidas(), [42, 38, 38, 40]);
+});
+carta(['Archangel of Thune', 'Spike Feeder', 'Famished Paladin', 'Resplendent Mentor'], 'un contador a cada criatura tuya, y Paladin se endereza', () => {
+  mesaCarta(); const a = hay('Archangel of Thune'), f = hay('Spike Feeder'), p = hay('Famished Paladin'); hay('Resplendent Mentor'); igual(pt(f), '2/2');
+  activaBien(f, 'gain 2 life'); p.tapped = true; resuelve(); igual([mas1(a), mas1(f), mas1(p), p.tapped, S.life.you], [1, 2, 1, false, 42]);
+  activaBien(p, 'gain 1 life'); cierto(p.tapped); resuelve(); igual([p.tapped, S.life.you], [false, 43]);
+  cierto(!habilidadesDePerm(f).some(h => /gain 1 life/.test(h.efecto)), 'Spike Feeder es verde: Mentor no le da nada');
+});
+carta(['Might Weaver', 'Bolg, Erebor\'s Reckoning'], '«roja o blanca» y «Goblins y Orcos»: cuenta cualquiera de las dos, y siempre criaturas', () => {
+  igual(leerOracion('Target red or white creature gains trample until end of turn.').objetivo.filtro.alternativas, [['red', 'creature'], ['white', 'creature']]);
+  igual(leerOracion('Other Goblins and Orcs you control get +1/+1 until end of turn.').cada.alternativas, [['goblins'], ['orcs']]);
+  igual(leerOracion('You and permanents you control gain hexproof until end of turn.'), null, 'lo que no sabe hacer entero, lo avisa');
+});
+carta('Katara, Heroic Healer', '«cada OTRA criatura»: ella no recibe el contador', ([n]) => { mesaCarta(); const b = hay('Grizzly Bears'); disparar(entrar('you', n)); resuelve(); igual([mas1(elQue(n)), mas1(b)], [0, 1]); });
+carta(['Obliterate', 'Purify', 'Divine Purge'], 'nombran varias clases con «y»: cada una cuenta', () => {
+  const mira = (n, mas) => { mesaCarta('WWWWRRCCCCCC', { mano: [n] }); for (const x of ['Grizzly Bears', 'Sol Ring', 'Wastes', 'Sanguine Bond', ...(mas || [])]) hay(x, 'opp'); lanzaBien(n); resuelve(); return S.bf.opp.map(q => q.name).sort(); };
+  igual(mira('Obliterate'), ['Sanguine Bond']); igual(mira('Purify'), ['Grizzly Bears', 'Wastes']); igual(mira('Divine Purge', ['Serra Angel']), ['Sanguine Bond', 'Serra Angel', 'Wastes'], 'solo las que cuestan 3 o menos');
+});
+carta('Teferi, Temporal Pilgrim', 'al robar, su contador es de lealtad de verdad', ([n]) => {
+  mesaCarta(); const t = hay(n), c = triggerClauses(t.card).find(x => /loyalty counter/.test(x.effect)), l = lealtadDe(t);
+  S.stack.push({ id: uid++, kind: 'trigger', name: n, card: t.card, ctrl: 'you', srcPerm: t.id, effect: c.effect, targets: '' }); resuelve(); igual(lealtadDe(t), l + 1);
+});
+carta('Ambitious Assault', 'no sabe qué es «modificada»: avisa, no decide', ([n]) => {
+  mesaCarta('RCC'); const b = hay('Grizzly Bears'); lanzaBien(n); const e = resuelve(); igual([pt(b), S.hand.you], ['4/2', []]); cierto(/Revisa la condición/.test(mensajes(e)), mensajes(e));
+});

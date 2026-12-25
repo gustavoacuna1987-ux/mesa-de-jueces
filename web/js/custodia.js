@@ -72,6 +72,7 @@ function pagarCustodia(d) {
     pagarMana(p, c, e, null, 'habilidad');   // costes.js
   } else e.findings.push(F('note', 'Cóbralo en la mesa: Playmat no lleva ese coste', '702.21a'));
   e.lvl = worst(e.findings);
+  revisarMuertes(e.findings);   // combate.js
   return e;
 }
 /** El botón de la hoja: «Sí, paga 7 vidas», «Sí, sacrifica 2 permanentes», «Sí, paga {2}». */

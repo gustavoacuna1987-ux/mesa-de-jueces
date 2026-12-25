@@ -2525,6 +2525,13 @@ const SUMA_VUELTA = {
   'baloth-denizen': ['1 ficha de Beast', '1 contador +1/+1 en Herd Baloth'],
   // dos copias de Matter Reshaper (la de Ulalek y la de Echoes) y dos Spawn: 4 entradas × 2 disparos de Fleshraker = 8; los Spawn pagan {C}{C}
   'ulalek-fleshraker': ['cada oponente pierde 8 vidas', '2 fichas de Matter Reshaper'],
+  'exquisite-sanguine': ['2 vidas menos para el oponente que elijas', '2 vidas para ti'],   // las 2 de Radiant Fountain, ida y vuelta
+  'conqueror-vito': ['2 vidas menos para el oponente que elijas', '2 vidas para ti'],
+  'exquisite-priest': ['cada oponente pierde 1 vida', '1 vida para ti'],            // de los tres disparos de Exquisite Blood se resolvió uno
+  'heliod-ballista': ['1 vida menos para el oponente que elijas', '1 vida para ti'],   // el contador sale y vuelve
+  'archangel-feeder': ['2 vidas para ti', '1 contador +1/+1 en Archangel of Thune'],   // en Spike Feeder: −1 + 1
+  'paladin-mentor': ['1 vida para ti'],
+  'reservoir-exquisite': ['50 vidas menos para el oponente que elijas'],            // −50 + 50 para ti
 };
 for (const c of COMBOS) prueba(`Combo de la lista: ${c.nombre} da la vuelta y suma lo que debe`, () => {
   igual(faltaDeCombo(c), [], 'Playmat hace todas sus cartas');
@@ -2534,7 +2541,9 @@ for (const c of COMBOS) prueba(`Combo de la lista: ${c.nombre} da la vuelta y su
   c.vuelta.forEach((_, i) => { if (i < c.vuelta.length - 1) igual(paso(), null, `a media vuelta (paso ${i + 1})`); });
   const v = paso();
   cierto(v, 'no vio la vuelta'); igual(resumenVuelta(v).map(x => x.texto(x.n)), SUMA_VUELTA[c.id]); igual([v.dudas, v.gasta, v.tope === Infinity], [[], {}, true]);
-  for (let k = 0; k < 4 * c.vuelta.length; k++) cierto(paso(), 'se puede seguir');
+  for (let k = 0; k < 4 * c.vuelta.length && !rivalesFuera(); k++) {   // Reservoir elimina a un oponente por golpe: a media vuelta el objetivo ya es otro
+    const v2 = paso(); cierto(v2 || rivalesFuera() || (c.vida && (k + 1) % c.vuelta.length), 'se puede seguir');
+  }
   igual(S.log.filter(e => e.lvl === 'err'), [], 'ninguna jugada ilegal');
 });
 /** Mesa de combos con esas cartas; juega(fn) hace una jugada y mira. */

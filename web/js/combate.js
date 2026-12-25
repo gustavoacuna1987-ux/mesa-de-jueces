@@ -118,11 +118,15 @@ function noPuedeBloquear(q) {
  * solo se avisan (actSBA), porque Playmat puede no saber con qué contadores entran.
  */
 function revisarMuertes(f) {
+  soltarVidas();   // pizarra.js: lo que se disparó al ganar o perder vidas
+  for (const q of [...S.bf.you, ...S.bf.opp].filter(x => tipoVivo(x, 'planeswalker') && contadoresDe(x)[LEALTAD] === 0 && +x.card.l > 0)) {
+    f.push(F('ok', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i')); moverPermanente(q.id, 'gy');
+  }
   const salvadas = new Set();
   for (let vueltas = 0; vueltas < 50; vueltas++) {
     const caen = [...S.bf.you, ...S.bf.opp].filter(q => tipoVivo(q, 'creature') && !salvadas.has(q.id)).map(q => {
       const t = resistenciaDe(q);
-      if (t != null && t <= 0 && numPT(q.card && q.card.t) > 0) return { q, regla: '704.5f', msg: `${q.name} muere: tiene resistencia ${t}` };
+      if (t != null && t <= 0 && (numPT(q.card && q.card.t) > 0 || q.tuvoMas)) return { q, regla: '704.5f', msg: `${q.name} muere: tiene resistencia ${t}` };
       if (!q.dano || !((t != null && q.dano >= t) || q.danoMortal)) return null;
       return { q, dano: true, regla: q.danoMortal ? '704.5h' : '704.5g', msg: `${q.name} muere: ${q.danoMortal ? 'recibió daño de una criatura con toque mortal' : `tiene ${q.dano} de daño y resistencia ${t}`}` };
     }).filter(Boolean);

@@ -598,7 +598,7 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
 | Un efecto nuevo | Una entrada en el lector de texto (etapa 2) y su acción en la pizarra (etapa 3) |
 | Un formato nuevo | Una entrada en `FORMATS` |
 
-## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42)
+## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43)
 
 El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para ver la interacción y los efectos.
 
@@ -629,7 +629,20 @@ El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para v
    - Motor viejo contra nuevo, unas 7.250 cartas: con un mazo real no cambia nada. En el resto, avisos nuevos donde antes una
      habilidad dada por otra carta se perdía en silencio, y disparos que ahora sí ocurren (los Sliver que se dan «al entrar»).
 2. [ ] **Famosos por familia**, enseñando la mecánica y no la carta:
-   a. ganar y perder vida (Exquisite Blood + Sanguine Bond o Vito; Heliod + Walking Ballista);
+   a. ganar y perder vida (Exquisite Blood + Sanguine Bond o Vito; Heliod + Walking Ballista) — [x] hecha, 25-12-2026 (mdj-43), siete combos:
+      - momento nuevo: «cuando ganas / pierdes vidas» y «cuando un oponente pierde vidas». Cada fuente cuenta por separado (CR 119.9);
+        el disparo sale cuando la jugada ya terminó de anotarse. A un oponente que ya quedó en 0 no se le dispara nada: salió.
+      - «esa cantidad»: al dispararse se escribe el número real en el texto del disparo.
+      - objetivos nuevos: «any target», «target player», «target opponent» (daño, ganar y perder vidas).
+      - «hasta el fin del turno»: dar palabras clave y +N/+N a un objetivo, a sí mismo o a las tuyas (una lista cerrada de palabras).
+      - la devoción de los dioses de Theros: con poca, no son criaturas (CR 700.5).
+      - el detector distingue «a cada oponente» de «al oponente que elijas» al calcular cuántas vueltas faltan para ganar.
+      - errores antiguos corregidos de paso: lo de «hasta el fin del turno» no se acababa en una mesa sin partida; «cada otra criatura»
+        incluía a la propia carta; «artefactos y criaturas» no contaba bien cada clase; una condición que Playmat no entiende
+        («modificada») se daba por falsa en vez de avisar.
+      - motor viejo contra nuevo: con un mazo real, 0 diferencias en 7.372 jugadas; en otras 8.400 cartas, cada tipo de diferencia
+        tiene su explicación. Cartas entendidas completas: 5.012 → unas 6.500.
+      - queda pendiente «hechizo o permanente» como un solo objetivo (Venser, Unsubstantiate): antes no hacía nada y callaba; ahora avisa.
    b. enderezar, copiar y parpadear (Kiki-Jiki, Splinter Twin, Dualcaster + Twinflame, Deadeye Navigator + Peregrine Drake);
    c. maná sin límite (Basalt Monolith + Rings of Brighthearth o Power Artifact; Isochron Scepter + Dramatic Reversal);
    d. cementerio (persistir, Gravecrawler + Phyrexian Altar + Blood Artist, Mikaeus + Triskelion);

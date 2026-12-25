@@ -452,7 +452,9 @@ function actResolve() {
     f.push(...applyEffects(o));   // lo que el disparo diga además de copiar
     S.tally.triggers++;
     S.passes = 0; S.priority = S.active;
-    return push(`Se resuelve ${o.name}`, worst(f), f);
+    const hecho = push(`Se resuelve ${o.name}`, worst(f), f);
+    revisarMuertes(hecho.findings);
+    return hecho;
   }
 
   if (o.kind === 'trigger' && o.optional && !o.pay) {

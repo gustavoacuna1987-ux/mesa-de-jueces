@@ -34,6 +34,24 @@ function leerFiltro(txt) {
   if (!F0.alternativas.length) F0.alternativas = [extra];
   return F0;
 }
+/**
+ * A quién se le puede hacer daño o cambiar las vidas (CR 115.4): «any target», «target opponent», «target creature or planeswalker»…
+ * jugadores: 'todos' | 'rival' | nada; zona 'jugador' si no puede ser un permanente. La defensa de una batalla se lleva a mano.
+ */
+function leerBlanco(txt) {
+  const t = String(txt).toLowerCase().replace(/^(?:up to one )?(?:any )?(?:an)?(?:other )?target ?/, '').trim();
+  const partes = t.split(/,\s*(?:or\s+)?|\s+or\s+/).filter(Boolean), jug = partes.filter(x => /^(?:player|opponent)$/.test(x)), resto = partes.filter(x => !jug.includes(x));
+  const jugadores = !t ? 'todos' : !jug.length ? null : jug.includes('player') ? 'todos' : 'rival';
+  if (jugadores && !resto.length && t) return { quien: null, alternativas: [], mv: null, zona: 'jugador', texto: txt, jugadores };
+  return { ...leerFiltro(!t ? 'creature, planeswalker, or battle' : jug.length ? resto.join(' or ') : t), texto: txt, jugadores, cualquiera: !t };
+}
+/** «Goblins and Orcs you control», «all artifacts, creatures, and lands»: cualquiera de ellos sirve. */
+function filtroPlural(txt) {
+  const partes = /\band\b/i.test(txt) && !/\bor\b(?! (?:less|greater|more))/i.test(txt) ? String(txt).split(/,\s*(?:and\s+)?|\s+and\s+/i) : [txt], F0 = leerFiltro(txt);
+  return partes.length < 2 ? F0 : { ...F0, alternativas: partes.flatMap(p => leerFiltro(p).alternativas) };
+}
+/** Los jugadores que siguen en la partida y que `ctrl` puede apuntar, los rivales primero (CR 800.4a). */
+const jugadoresPosibles = (F0, ctrl) => (F0.jugadores ? [...seatList().filter(p => p !== ctrl), ...(F0.jugadores === 'todos' ? [ctrl] : [])].filter(p => S.life[p] > 0) : []);
 /** ¿El permanente cumple el filtro, mirado por el jugador `ctrl`? */
 function cumpleFiltroPerm(q, F0, ctrl) {
   if (!q) return false;
@@ -51,6 +69,10 @@ function cumpleFiltroCarta(card, F0) {
 }
 /** «nonland permanent you don't control» → «permanente que no es tierra que no controlas». */
 function filtroAlEspanol(F0) {
+  const jug = F0.jugadores === 'rival' ? 'un oponente' : 'un jugador';
+  if (F0.zona === 'jugador') return jug;
+  if (F0.cualquiera) return 'cualquier objetivo: un jugador, una criatura, un planeswalker o una batalla';
+  if (F0.jugadores) return `${jug} o ${filtroAlEspanol({ ...F0, jugadores: null })}`;
   const W = { permanent: 'permanente', permanents: 'permanentes', creature: 'criatura', creatures: 'criaturas', artifact: 'artefacto', enchantment: 'encantamiento',
     land: 'tierra', planeswalker: 'planeswalker', nonland: 'que no es tierra', nonbasic: 'no básica', basic: 'básica', colorless: 'incolora', colored: 'con color', spell: 'hechizo', eldrazi: 'Eldrazi' };
   const alt = F0.alternativas.map(ws => {
@@ -74,6 +96,18 @@ function specObjetivo(hasta, cuantos, filtro, extra = {}) {
 const OBJ = '(?:you may )?';
 const re_ = (txt) => new RegExp(txt, 'i');
 const puedes = t => /^you may/i.test(t);
+/** Palabras clave que se pueden dar «hasta el fin del turno»: las que el motor aplica de verdad. */
+const CLAVES_DE_TURNO = ['flying', 'first strike', 'double strike', 'deathtouch', 'haste', 'hexproof', 'indestructible', 'lifelink', 'menace', 'reach', 'shroud', 'trample', 'vigilance'];
+/** «+2/+2» y «flying and lifelink» → { dp, dt, claves }, o null si algo no está en la lista. */
+function regaloDeTurno(dp, dt, txt) {
+  const ks = txt ? txt.toLowerCase().split(/,\s*(?:and\s+)?|\s+and\s+/).map(s => s.trim()).filter(Boolean) : [];
+  if ((dp == null && !ks.length) || !ks.every(k => CLAVES_DE_TURNO.includes(k))) return null;
+  return { dp: +dp || 0, dt: +dt || 0, claves: ks.map(leerClave) };
+}
+const con = (datos, extra) => datos && { ...datos, ...extra };
+const GANA_HASTA_FIN = '(?: gets? ([+-]\\d+)\\/([+-]\\d+))?(?:(?: and)? gains? ([\\w ,]+?))? until end of turn\\.?$';
+/** Quién hace el daño: la propia carta («Lightning Bolt», «this creature», «it»); no otra criatura («target creature you control deals…»). */
+const RE_OTRO_SUJETO = /^(?:target|that|each|equipped|enchanted|those|the|another|any|you|an?|its|creature|up|if|when|whenever|then|two|one)\b/i;
 /**
  * Una entrada por forma de escribir una instrucción: { verbo, re, lee(m, t) }. `lee` completa los datos
  * (objetivo, cada, n…); lo que hace el verbo está en VERBOS, más abajo. Se prueban en orden.
@@ -89,21 +123,30 @@ const ORACIONES = [
     lee: (m, t) => ({ objetivo: specObjetivo(m[1], m[2], m[3]), puedes: puedes(t) }) },
   { verbo: 'contrarrestar', re: /^counter target (.+?)(?: unless (?:its controller|they|that player) pays? ((?:\{[^}]+\})+))?\.?$/i,
     lee: m => ({ salvo: m[2] || null, objetivo: specObjetivo(null, null, m[1].replace(/\bspell\b/, '').trim() + ' spell') }) },
-  { verbo: 'mejorar', re: /^target (.+?) gets ([+-]\d+)\/([+-]\d+) until end of turn\.?$/i,
-    lee: m => ({ dp: +m[2], dt: +m[3], objetivo: specObjetivo(null, null, m[1]) }) },
-  { verbo: 'contadores', re: re_(`^${OBJ}put (a|an|one|two|three|\\d+) ([+-]\\d+\\/[+-]\\d+|\\w+) counters? on (up to )?(?:(one|two) )?target (.+?)\\.?$`),
-    lee: m => ({ n: nEn(m[1]), tipo: m[2], objetivo: specObjetivo(m[3], m[4], m[5]) }) },
+  { verbo: 'mejorar', re: /^(another )?target (.+?) gets ([+-]\d+)\/([+-]\d+) until end of turn\.?$/i,
+    lee: m => ({ dp: +m[3], dt: +m[4], objetivo: specObjetivo(null, null, m[2], { otro: !!m[1] }) }) },
+  { verbo: 'darHastaFin', re: re_('^(up to one )?(another )?target (.+?)' + GANA_HASTA_FIN),
+    lee: m => con(regaloDeTurno(m[4], m[5], m[6]), { objetivo: specObjetivo(m[1], null, m[3], { otro: !!m[2] }) }) },
+  { verbo: 'darHastaFin', re: re_('^((?:other )?[\\w ]+? you control)' + GANA_HASTA_FIN), lee: m => con(regaloDeTurno(m[2], m[3], m[4]), { cada: filtroPlural(m[1]) }) },
+  { verbo: 'darHastaFin', re: re_('^this (?:creature|permanent)' + GANA_HASTA_FIN), lee: m => con(regaloDeTurno(m[1], m[2], m[3]), { si: true }) },
+  { verbo: 'danar', re: /^(.+?) deals (\d+) damage to ((?:up to one )?(?:any (?:other )?|another )?target\b.*?)(?: and (?:you (gain|lose) (\d+) life|(\d+) damage to you))?\.?$/i,
+    lee: m => (RE_OTRO_SUJETO.test(m[1]) || /, or /.test(m[1]) || !/^(?:it|this \w+|[A-Z].*)$/.test(m[1]) ? null
+      : { ello: /^it$/i.test(m[1]), n: +m[2], tuyas: m[5] ? (/gain/i.test(m[4]) ? 1 : -1) * m[5] : 0, ati: +m[6] || 0, objetivo: { n: 1, hasta: /^up to/i.test(m[3]), otro: /other/i.test(m[3]), filtro: leerBlanco(m[3]) } }) },
+  { verbo: 'vidaObjetivo', re: /^target (player|opponent) (gains|loses) (\d+) life(?: and you (gain|lose) (\d+) life)?\.?$/i,
+    lee: m => ({ n: (/gain/i.test(m[2]) ? 1 : -1) * m[3], tuyas: m[5] ? (/gain/i.test(m[4]) ? 1 : -1) * m[5] : 0, objetivo: { n: 1, hasta: false, filtro: leerBlanco('target ' + m[1]) } }) },
+  { verbo: 'contadores', re: re_(`^${OBJ}put (a|an|one|two|three|\\d+) ([+-]\\d+\\/[+-]\\d+|\\w+) counters? on (up to )?(?:(one|two|another) )?target (.+?)\\.?$`),
+    lee: m => ({ n: nEn(m[1]), tipo: m[2], objetivo: specObjetivo(m[3], /another/i.test(m[4]) ? null : m[4], m[5], { otro: /another/i.test(m[4]) }) }) },
   { verbo: 'girar', re: re_(`^${OBJ}(tap|untap) (up to )?(?:(one|two) )?target (.+?)\\.?$`),
     lee: m => ({ verbo: m[1].toLowerCase() === 'tap' ? 'girar' : 'enderezar', objetivo: specObjetivo(m[2], m[3], m[4]) }) },
   { verbo: 'enderezarse', re: /^untap (?:this (?:artifact|creature|land|permanent)|it)\.?$/i },
   { verbo: 'contadores', re: /^put (a|an|one|two|three|\d+) ([+-]\d+\/[+-]\d+|\w+) counters? on each (.+?)\.?$/i,
-    lee: m => ({ n: nEn(m[1]), tipo: m[2], cada: leerFiltro(m[3]) }) },
-  { verbo: 'contadores', re: /^put (a|an|one|two|three|\d+) ([+-]\d+\/[+-]\d+|\w+) counters? on this (?:creature|artifact|permanent)\.?$/i,
+    lee: m => ({ n: nEn(m[1]), tipo: m[2], cada: filtroPlural(m[3]) }) },
+  { verbo: 'contadores', re: /^put (a|an|one|two|three|\d+) ([+-]\d+\/[+-]\d+|\w+) counters? on this (?:creature|artifact|enchantment|land|permanent)\.?$/i,
     lee: m => ({ n: nEn(m[1]), tipo: m[2], si: true }) },
   { verbo: 'adaptar', re: /^adapt (\d+)\.?$/i, lee: m => ({ n: +m[1] }) },
   { verbo: 'sacrificarTodos', re: /^each player sacrifices all (.+?) they control(?: that are (one or more colors|colorless))?\.?$/i,
-    lee: m => ({ cada: leerFiltro(m[1] + (m[2] === 'one or more colors' ? " that's one or more colors" : m[2] ? ' colorless' : '')) }) },
-  { verbo: 'devolverCada', re: /^return (?:each|all) (.+?) to (?:its|their) owners?'s? hands?\.?$/i, lee: m => ({ cada: leerFiltro(m[1]) }) },
+    lee: m => ({ cada: filtroPlural(m[1] + (m[2] === 'one or more colors' ? " that's one or more colors" : m[2] ? ' colorless' : '')) }) },
+  { verbo: 'devolverCada', re: /^return (?:each|all) (.+?) to (?:its|their) owners?'s? hands?\.?$/i, lee: m => ({ cada: filtroPlural(m[1]) }) },
   { verbo: 'aniquilar', re: /^defending player sacrifices (a|an|one|two|three|four|five|six|\d+) permanents?(?: of their choice)?\.?$/i, lee: m => ({ n: nEn(m[1]) }) },
   { verbo: 'controlar', re: /^for each opponent, gain control of up to one target (creature|artifact|permanent) that player controls( until end of turn)?\.?$/i,
     lee: m => ({ hastaFin: !!m[2], objetivo: specObjetivo('up to ', 'one', `${m[1]} an opponent controls`, { cadaRival: true }) }) },   // control.js
@@ -117,12 +160,13 @@ const ORACIONES = [
   { verbo: 'paridad', re: /^(?:whenever you attack, )?choose odd or even\.?$/i },
   { verbo: 'nada', re: /^creatures with mana value of (?:that|the chosen) quality can't block this turn\.?$/i },   // lo aplica la elección de «par o impar»
   { verbo: 'destruirCada', re: /^(destroy|exile) (?:each|all) (.+?)\.?$/i,
-    lee: (m, t) => (/\btarget\b/i.test(t) ? null : { verbo: m[1].toLowerCase() === 'destroy' ? 'destruirCada' : 'exiliarCada', cada: leerFiltro(m[2]) }) },
+    lee: (m, t) => (/\btarget\b/i.test(t) ? null : { verbo: m[1].toLowerCase() === 'destroy' ? 'destruirCada' : 'exiliarCada', cada: filtroPlural(m[2]) }) },
 ];
 /** Palabras que descriptorEn y descriptorMatches saben revisar: colores, tipos y subtipos que existen en alguna carta. */
 const PALABRAS_FILTRO = new Set(['permanent', 'spell', 'colorless', 'colored', 'multicolored', 'monocolored', 'historic', 'token', ...Object.keys(COLORES_W)]);
 let TIPOS_EN_CARTAS = null;
 function palabraDeFiltro(w) {
+  if (/^(?:and|or|you|your|the|of|with|that|to|in|on|for|each|any)$/.test(w)) return false;   // son de la frase, aunque alguna carta las tenga en su línea de tipo
   if (!TIPOS_EN_CARTAS) { TIPOS_EN_CARTAS = new Set(); for (const c of DB.cards) for (const t of norm(fullTypes(c)).split(/[^a-z0-9'-]+/)) TIPOS_EN_CARTAS.add(t); }
   return [w, w.replace(/s$/, ''), w.replace(/^non-?/, ''), w.replace(/^non-?/, '').replace(/s$/, '')].some(x => PALABRAS_FILTRO.has(x) || TIPOS_EN_CARTAS.has(x));
 }
@@ -133,7 +177,7 @@ const filtroEntendido = F0 => !F0 || F0.alternativas.every(ws => ws.every(palabr
  * Las viñetas de modos («• …») no se leen aquí: los modos se eligen antes (lanzar.js).
  */
 function leerOracion(s) {
-  const t = String(s || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const t = String(s || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().replace(/^until end of turn, (.+?)\.?$/i, '$1 until end of turn.');
   if (!t || /^[•●▪]/.test(t)) return null;
   for (const O of ORACIONES) {
     const m = t.match(O.re), datos = m && (O.lee ? O.lee(m, t) : {});
@@ -158,21 +202,25 @@ function noSePuedeApuntar(q, ctrl, fuente = null) {
 }
 /**
  * Objetivos legales para un spec: [{ zona, id?, p?, nombre, aviso? }].
- * zona 'bf': permanentes; 'gy': cartas de tu cementerio (por nombre, sin repetir); 'pila': hechizos.
+ * zona 'jugador': jugadores (p); 'bf': permanentes; 'gy': cartas de tu cementerio (por nombre, sin repetir); 'pila': hechizos.
  */
 function candidatosObjetivo(o, spec) {
   const ctrl = o.ctrl, F0 = spec.filtro;
   if (F0.zona === 'gy') return [...new Set(S.gy[ctrl] || [])].filter(n => cumpleFiltroCarta(cardByName(n), F0)).map(n => ({ zona: 'gy', p: ctrl, nombre: n }));
   if (F0.zona === 'pila') return S.stack.filter(x => x !== o && x.kind === 'spell' && x.card && (!F0.quien || (F0.quien === 'rival') === (x.ctrl !== ctrl))
     && cumpleFiltroCarta(x.card, { ...F0, alternativas: F0.alternativas.map(ws => ws.filter(w => w !== 'spell')) })).map(x => ({ zona: 'pila', id: x.id, nombre: x.name }));
-  return [...S.bf.you, ...S.bf.opp].filter(q => q.id !== o.srcPerm || !/\bother\b/i.test(F0.texto)).filter(q => cumpleFiltroPerm(q, F0, ctrl) && !noSePuedeApuntar(q, ctrl, fuenteDe(o)))
+  const jugadores = jugadoresPosibles(F0, ctrl).map(p => ({ zona: 'jugador', p, nombre: pname(p) }));
+  if (F0.zona === 'jugador') return jugadores;
+  const perms = [...S.bf.you, ...S.bf.opp].filter(q => q.id !== o.srcPerm || !(spec.otro || /\bother\b/i.test(F0.texto))).filter(q => cumpleFiltroPerm(q, F0, ctrl) && !noSePuedeApuntar(q, ctrl, fuenteDe(o)))
     .map(q => ({ zona: 'bf', id: q.id, nombre: q.name, aviso: tieneClave(q, 'ward') && q.ctrl !== ctrl ? 'tiene custodia: se dispara y pide pagar su coste' : proteccionDudosa(q) ? 'tiene protección: revisa de qué' : '' }));
+  return [...jugadores, ...perms];
 }
 /** ¿Sigue siendo legal el objetivo elegido? (CR 608.2b) */
 function objetivoSigueLegal(o, spec, x) {
   if (!x) return false;
   if (x.zona === 'gy') return (S.gy[x.p] || []).some(n => norm(n) === norm(x.nombre)) && cumpleFiltroCarta(cardByName(x.nombre), spec.filtro);
   if (x.zona === 'pila') return S.stack.some(y => y.id === x.id);
+  if (x.zona === 'jugador') return jugadoresPosibles(spec.filtro, o.ctrl).includes(x.p);
   const q = buscarPerm(x.id);
   return !!q && cumpleFiltroPerm(q, spec.filtro, o.ctrl) && !noSePuedeApuntar(q, o.ctrl, fuenteDe(o));
 }
@@ -197,7 +245,9 @@ function elegirObjetivos(stackId, porSpec) {
   o.targets = o.objetivos.flat().map(x => x.nombre).join(', ');
   if (typeof dispararCustodia === 'function') f.push(...dispararCustodia(o, o.objetivos.flat().filter(x => x.zona === 'bf').map(x => x.id)));   // custodia.js (CR 702.21a)
   f.push(F('note', 'Los objetivos se eligen al poner el objeto en la pila y se revisan al resolverse', '608.2b', 'Si un objetivo deja de ser legal antes, esa parte no hace nada.'));
-  return push(`${o.name.split(' — ')[0]}: objetivos elegidos`, 'ok', f);
+  const e = push(`${o.name.split(' — ')[0]}: objetivos elegidos`, 'ok', f);
+  if (o.objetivos.flat().some(x => x.zona === 'jugador')) e.eligeJugador = true;   // combos.js: en otra vuelta puedes elegir a otro
+  return e;
 }
 /** No hay objetivos legales: un disparo sale de la pila (CR 603.3d); un hechizo no se podía lanzar (CR 601.2c). */
 function sinObjetivosLegales(stackId) {
@@ -217,6 +267,7 @@ function mejorarHastaFin(q, dp, dt, fuente) {
 /* ---------- al resolverse (CR 608.2c: en el orden escrito) ---------- */
 /** Pone contadores y dispara «cuando le ponen contadores» (CR 122.6). */
 function ponerContadores(q, tipo, n, f) {
+  if (tipo === 'loyalty') tipo = LEALTAD;
   const ev = cambiarContadores(q, tipo, n);   // pizarra.js
   f.push(...conMensaje(ev, F('ok', `${q.name}: ${ev.d} contador${ev.d === 1 ? '' : 'es'} ${tipo} (${ev.previo} → ${ev.ahora})`, '122.1')));
   disparar(ev);
@@ -225,6 +276,14 @@ function ponerContadores(q, tipo, n, f) {
 function moverPorEfecto(q, destino, f, verbo) {
   const e = moverPermanente(q.id, destino);
   if (e) f.push(F('ok', `${q.name} ${verbo}`, destino === 'gy' ? '701.8a' : destino === 'ex' ? '406.2' : '400.7'));
+}
+/** «Each other creature you control»: los que cumplen, sin la propia fuente si dice «other». */
+const cadaUno = (o, F0) => [...S.bf.you, ...S.bf.opp].filter(q => cumpleFiltroPerm(q, F0, o.ctrl) && !(q.id === o.srcPerm && /\bother\b/i.test(F0.texto)));
+/** Un jugador gana (n > 0) o pierde vidas por el efecto de o (CR 119.3). */
+function vidasDe(p, n, o, f) {
+  if (!n) return;
+  const ev = cambiarVida(p, n, { por: o.ctrl });
+  f.push(...conMensaje(ev, F('ok', `${pname(p)} ${n > 0 ? 'gana' : 'pierde'} ${Math.abs(ev.d)} vida${Math.abs(ev.d) === 1 ? '' : 's'} → ${S.life[p]}`, '119.3')), ...(n < 0 ? sinVidas([p]) : []));
 }
 /**
  * Qué hace cada verbo de ORACIONES: (o, g, c) con c = { f: hallazgos, perms: objetivos en la mesa que siguen
@@ -242,6 +301,23 @@ const VERBOS = {
       f.push(F('ok', `${q.name} gana ${g.claves.map(c => `${CLAVE_ES[c.nombre] || c.nombre}${c.valor !== true ? ' ' + c.valor : ''}`).join(', ')} hasta el fin del turno`, '613.1f'));
     });
   },
+  darHastaFin: (o, g, { f, perms, src, fuente }) => {   // a quiénes afecta se decide ahora y no cambia después (CR 611.2c)
+    const blancos = g.objetivo ? perms : g.si ? (src ? [src] : []) : cadaUno(o, g.cada);
+    if (!blancos.length) f.push(F('note', g.cada ? `No tienes nada que cumpla (${filtroAlEspanol(g.cada)})` : 'El permanente ya no está: no pasa nada', '608.2b'));
+    const claves = g.claves.map(c => [c.nombre, c.valor]), mas = g.dp || g.dt ? `${g.dp >= 0 ? '+' : ''}${g.dp}/${g.dt >= 0 ? '+' : ''}${g.dt}` : '';
+    if (blancos.length) S.hastaFin = [...(S.hastaFin || []), ...blancos.map(q => ({ id: q.id, dp: g.dp, dt: g.dt, ...(claves.length ? { claves } : {}), fuente }))];
+    blancos.forEach(q => f.push(F('ok', `${q.name} recibe ${[mas, ...g.claves.map(c => CLAVE_ES[c.nombre] || c.nombre)].filter(Boolean).join(', ')} hasta el fin del turno${mas ? ` → ${ptVivo(q) || '?'}` : ''}`, claves.length ? '613.1f' : '613.4c')));
+  },
+  danar: (o, g, { f, perms, elegidos, src }) => {
+    for (const x of elegidos.filter(y => y.zona === 'jugador')) {
+      const ev = hacerDano({ fuente: src, por: o.ctrl, jugador: x.p, n: g.n });
+      f.push(...conMensaje(ev, F('ok', `${ev.n} de daño a ${pname(x.p)} → ${S.life[x.p]} vidas`, '120.3a')), ...sinVidas([x.p]));
+    }
+    for (const q of perms) { const ev = hacerDano({ fuente: src, por: o.ctrl, a: q, n: g.n }); f.push(...conMensaje(ev, F('ok', `${ev.n} de daño a ${q.name}`, tipoVivo(q, 'creature') ? '120.3e' : '120.3c'))); if (tipoVivo(q, 'battle')) f.push(F('warn', `Quítale ${g.n} a la defensa de ${q.name}: Playmat no la lleva`, '120.3h')); }
+    if (g.ati) { const ev = hacerDano({ fuente: src, por: o.ctrl, jugador: o.ctrl, n: g.ati }); f.push(...conMensaje(ev, F('ok', `${ev.n} de daño a ${pname(o.ctrl)} → ${S.life[o.ctrl]} vidas`, '120.3a')), ...sinVidas([o.ctrl])); }
+    vidasDe(o.ctrl, g.tuyas, o, f);
+  },
+  vidaObjetivo: (o, g, { f, elegidos }) => { elegidos.forEach(x => vidasDe(x.p, g.n, o, f)); vidasDe(o.ctrl, g.tuyas, o, f); },
   controlarJugador: (o, g, { f }) => { f.push(...controlarJugador(o)); },
   exiliar: (o, g, { f, perms }) => { perms.forEach(q => moverPorEfecto(q, 'ex', f, 'se exilia')); },
   parpadear: (o, g, { f, perms }) => {
@@ -287,7 +363,7 @@ const VERBOS = {
   enderezar: (o, g, { f, perms }) => { perms.forEach(q => { q.tapped = false; f.push(F('ok', `Se endereza ${q.name}`, '701.26b')); }); },
   enderezarse: (o, g, { f, src }) => { if (src) { src.tapped = false; f.push(F('ok', `Se endereza ${src.name}`, '701.26b')); } else f.push(F('note', 'El permanente ya no está: no se endereza nada', '608.2b')); },
   contadores: (o, g, { f, perms, src }) => {
-    const blancos = g.objetivo ? perms : g.si ? (src ? [src] : []) : [...S.bf.you, ...S.bf.opp].filter(q => cumpleFiltroPerm(q, g.cada, o.ctrl));
+    const blancos = g.objetivo ? perms : g.si ? (src ? [src] : []) : cadaUno(o, g.cada);
     if (!blancos.length) f.push(F('note', g.cada ? `No tienes nada que cumpla (${filtroAlEspanol(g.cada)}): no se ponen contadores` : 'No hay dónde poner los contadores', '608.2b'));
     blancos.forEach(q => ponerContadores(q, g.tipo, g.n, f));
   },
@@ -303,7 +379,7 @@ const VERBOS = {
   },
   nada: () => {},
   sacrificarTodos: (o, g, { f }) => {
-    const todos = [...S.bf.you, ...S.bf.opp].filter(q => g.verbo === 'sacrificarTodos' ? cumpleFiltroPerm(q, g.cada, q.ctrl) : cumpleFiltroPerm(q, g.cada, o.ctrl));
+    const todos = [...S.bf.you, ...S.bf.opp].filter(q => g.verbo === 'sacrificarTodos' ? cumpleFiltroPerm(q, g.cada, q.ctrl) : cadaUno(o, g.cada).includes(q));
     const dest = g.verbo === 'exiliarCada' ? 'ex' : 'gy';
     const vivos = g.verbo === 'destruirCada' ? todos.filter(q => !seDestruye(q).nulo) : todos;
     f.push(F('ok', vivos.length ? `${g.verbo === 'sacrificarTodos' ? 'Se sacrifican' : g.verbo === 'destruirCada' ? 'Se destruyen' : 'Se exilian'} a la vez ${vivos.length}: ${vivos.map(q => q.name).join(', ')}` : `No hay ningún ${filtroAlEspanol(g.cada)}`,
@@ -313,7 +389,7 @@ const VERBOS = {
   destruirCada: (o, g, c) => VERBOS.sacrificarTodos(o, g, c),
   exiliarCada: (o, g, c) => VERBOS.sacrificarTodos(o, g, c),
   devolverCada: (o, g, { f }) => {
-    const todos = [...S.bf.you, ...S.bf.opp].filter(q => cumpleFiltroPerm(q, g.cada, o.ctrl));
+    const todos = cadaUno(o, g.cada);
     f.push(F('ok', todos.length ? `Vuelven a la mano de su dueño: ${todos.map(q => q.name).join(', ')}` : `No hay ningún ${filtroAlEspanol(g.cada)}`, '400.7'));
     todos.forEach(q => moverPermanente(q.id, 'hand'));
   },

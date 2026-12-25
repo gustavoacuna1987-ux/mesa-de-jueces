@@ -38,7 +38,7 @@ const JUGAR = {
     if (!o) throw new Error('nada en la pila espera objetivos');
     const quedan = nombres.slice();
     const grupos = objetivosPedidos(o).map(sp => quedan.splice(0, sp.n).map(n => {
-      const c = candidatosObjetivo(o, sp).find(x => nombreBase(x.nombre) === n);
+      const c = candidatosObjetivo(o, sp).find(x => (n === 'rival' ? x.zona === 'jugador' && x.p !== o.ctrl : nombreBase(x.nombre) === n));
       if (!c) throw new Error(`${n} no es un objetivo legal`);
       return c;
     }));
@@ -48,7 +48,8 @@ const JUGAR = {
 };
 
 /* ---------- la lista: cartas públicas, explicadas con palabras propias ----------
-   cartas: [nombre, zona] (bf campo, hand mano, gy cementerio; «une» = va unida a esa carta).
+   cartas: [nombre, zona, une, contadores] (bf campo, hand mano, gy cementerio; une = va unida a esa carta;
+   contadores = con cuántos +1/+1 parte). vida: con cuánta partes, si no es la normal.
    inicio: lo que se hace una vez. vuelta: lo que se repite. Cada paso: { t: qué se hace y por qué, h: la jugada }. */
 const COMBOS = [
   { id: 'basalt-monument', nombre: 'Basalt Monolith + Forsaken Monument', familia: 'Maná', gana: 'Maná incoloro sin límite',
@@ -114,6 +115,61 @@ const COMBOS = [
         const piso = S.stack.map(o => o.name).lastIndexOf([...S.stack].reverse().find(o => /^Ulalek/.test(o.name)).name);
         for (let k = 0; S.stack.length > piso + 1; k++) { if (k > 200) throw new Error('son demasiadas copias para un solo paso'); j.resuelve(); } } },
       { t: 'Sacrifica dos Eldrazi Spawn: {C}{C} para pagar la copia de Ulalek que quedó esperando.', h: j => j.sacrifica('Eldrazi Spawn', 2) }] },
+  { id: 'exquisite-sanguine', nombre: 'Exquisite Blood + Sanguine Bond', familia: 'Vida', gana: 'Los oponentes pierden todas sus vidas y tú las ganas',
+    cartas: [['Exquisite Blood', 'bf'], ['Sanguine Bond', 'bf'], ['Radiant Fountain', 'hand']], mana: '',
+    idea: 'Cuando un oponente pierde vidas, Exquisite Blood te hace ganar las mismas. Cuando ganas vidas, Sanguine Bond hace que un oponente las pierda. Una enciende a la otra.',
+    ojo: 'Basta ganar una vida, o que un oponente pierda una, para empezar. Aquí se usa Radiant Fountain. Nada es opcional: sigue solo hasta que no queden oponentes. En cada vuelta eliges a cuál.',
+    inicio: [{ t: 'Juega Radiant Fountain y resuelve su disparo: ganas 2 vidas y se dispara Sanguine Bond.', h: j => { j.lanza('Radiant Fountain'); j.resuelve(); } }],
+    vuelta: [
+      { t: 'Sanguine Bond apunta a un oponente: pierde las vidas que ganaste, y se dispara Exquisite Blood.', h: j => { j.apunta('rival'); j.resuelve(); } },
+      { t: 'Se resuelve Exquisite Blood: ganas las mismas vidas y vuelve a dispararse Sanguine Bond.', h: j => j.resuelve() }] },
+  { id: 'conqueror-vito', nombre: 'Bloodthirsty Conqueror + Vito', familia: 'Vida', gana: 'Los oponentes pierden todas sus vidas y tú las ganas',
+    cartas: [['Bloodthirsty Conqueror', 'bf'], ['Vito, Thorn of the Dusk Rose', 'bf'], ['Radiant Fountain', 'hand']], mana: '',
+    idea: 'Es el mismo combo de Exquisite Blood y Sanguine Bond, pero con criaturas: Conqueror te hace ganar lo que el rival pierde, y Vito le quita lo que tú ganas.',
+    ojo: 'Las cuatro cartas se mezclan entre sí: sirve cualquiera de las dos que te hacen ganar con cualquiera de las dos que quitan. Un golpe de Conqueror también lo enciende.',
+    inicio: [{ t: 'Juega Radiant Fountain y resuelve su disparo: ganas 2 vidas y se dispara Vito.', h: j => { j.lanza('Radiant Fountain'); j.resuelve(); } }],
+    vuelta: [
+      { t: 'Vito apunta a un oponente: pierde las vidas que ganaste, y se dispara Bloodthirsty Conqueror.', h: j => { j.apunta('rival'); j.resuelve(); } },
+      { t: 'Se resuelve Conqueror: ganas las mismas vidas y vuelve a dispararse Vito.', h: j => j.resuelve() }] },
+  { id: 'exquisite-priest', nombre: 'Exquisite Blood + Marauding Blight-Priest', familia: 'Vida', gana: 'Todos los oponentes pierden sus vidas a la vez',
+    cartas: [['Exquisite Blood', 'bf'], ['Marauding Blight-Priest', 'bf'], ['Radiant Fountain', 'hand']], mana: '',
+    idea: 'Cada vez que ganas vidas, Marauding Blight-Priest le quita 1 a cada oponente. Exquisite Blood se dispara una vez por cada oponente que perdió, y cada disparo te hace ganar otra vez.',
+    ojo: 'No elige a nadie: les quita a todos, así que no importa si un oponente no puede ser objetivo. Con varios oponentes la pila crece en cada vuelta.',
+    inicio: [{ t: 'Juega Radiant Fountain y resuelve su disparo: ganas 2 vidas y se dispara Marauding Blight-Priest.', h: j => { j.lanza('Radiant Fountain'); j.resuelve(); } }],
+    vuelta: [
+      { t: 'Se resuelve Marauding Blight-Priest: cada oponente pierde 1 vida y Exquisite Blood se dispara por cada uno.', h: j => j.resuelve() },
+      { t: 'Se resuelve un disparo de Exquisite Blood: ganas 1 vida y Marauding Blight-Priest vuelve a dispararse.', h: j => j.resuelve() }] },
+  { id: 'heliod-ballista', nombre: 'Heliod, Sun-Crowned + Walking Ballista', familia: 'Vida', gana: 'Daño a cualquier objetivo y vidas sin límite',
+    cartas: [['Heliod, Sun-Crowned', 'bf'], ['Walking Ballista', 'bf', '', 2]], mana: 'WW',
+    idea: 'Heliod le da vínculo vital a Walking Ballista. Cada contador que quitas hace 1 de daño, el daño te da 1 vida, y al ganar vida Heliod le devuelve el contador.',
+    ojo: 'Ballista necesita 2 contadores para partir: con uno solo quedaría 0/0 al quitárselo y moriría antes de recuperarlo. Heliod funciona aunque no sea criatura por falta de devoción.',
+    inicio: [{ t: 'Paga {1}{W} de Heliod y apunta a Walking Ballista: gana vínculo vital hasta el fin del turno.', h: j => { j.activa('Heliod, Sun-Crowned', 'lifelink'); j.apunta('Walking Ballista'); j.resuelve(); } }],
+    vuelta: [
+      { t: 'Quita un contador de Walking Ballista y apunta a un oponente.', h: j => { j.activa('Walking Ballista', 'any target'); j.apunta('rival'); } },
+      { t: 'Resuelve: 1 de daño, ganas 1 vida por el vínculo vital y se dispara Heliod.', h: j => j.resuelve() },
+      { t: 'Heliod apunta a Walking Ballista: recupera su contador.', h: j => { j.apunta('Walking Ballista'); j.resuelve(); } }] },
+  { id: 'archangel-feeder', nombre: 'Archangel of Thune + Spike Feeder', familia: 'Vida', gana: 'Vidas sin límite y tus otras criaturas enormes',
+    cartas: [['Archangel of Thune', 'bf'], ['Spike Feeder', 'bf']], mana: '',
+    idea: 'Spike Feeder cambia un contador +1/+1 por 2 vidas. Al ganar vidas, Archangel of Thune pone un contador en cada criatura tuya, también en Spike Feeder.',
+    ojo: 'No quites los dos contadores de Spike Feeder a la vez: es 0/0 y moriría antes de recuperar uno. Archangel of Thune vuela, así que ese mismo turno puede atacar enorme.',
+    vuelta: [
+      { t: 'Quita un contador de Spike Feeder y resuelve: ganas 2 vidas y se dispara Archangel of Thune.', h: j => { j.activa('Spike Feeder', 'gain'); j.resuelve(); } },
+      { t: 'Se resuelve Archangel of Thune: un contador +1/+1 a cada criatura tuya. Spike Feeder queda como partió.', h: j => j.resuelve() }] },
+  { id: 'paladin-mentor', nombre: 'Famished Paladin + Resplendent Mentor', familia: 'Vida', gana: 'Vidas sin límite',
+    cartas: [['Famished Paladin', 'bf'], ['Resplendent Mentor', 'bf']], mana: '',
+    idea: 'Resplendent Mentor deja que tus criaturas blancas se giren para ganar 1 vida. Famished Paladin se endereza cada vez que ganas vidas.',
+    ojo: 'Por sí solo no gana la partida: junta vidas. Con Marauding Blight-Priest o Sanguine Bond en el campo, cada vuelta también le quita vidas a los oponentes.',
+    vuelta: [
+      { t: 'Gira Famished Paladin y resuelve: ganas 1 vida y se dispara.', h: j => { j.activa('Famished Paladin', 'gain 1 life'); j.resuelve(); } },
+      { t: 'Se resuelve su disparo: Famished Paladin se endereza.', h: j => j.resuelve() }] },
+  { id: 'reservoir-exquisite', nombre: 'Aetherflux Reservoir + Exquisite Blood', familia: 'Vida', gana: '50 de daño, las veces que quieras',
+    cartas: [['Aetherflux Reservoir', 'bf'], ['Exquisite Blood', 'bf']], mana: '', vida: 60,
+    idea: 'Aetherflux Reservoir cobra 50 vidas por hacer 50 de daño. Exquisite Blood te devuelve las 50 que perdió el oponente, y puedes pagar otra vez.',
+    ojo: 'Necesitas más de 50 vidas para empezar: con 50 justas quedas en 0 al pagar y pierdes antes de recuperarlas. Aquí partes con 60.',
+    vuelta: [
+      { t: 'Paga 50 vidas y apunta a un oponente.', h: j => { j.activa('Aetherflux Reservoir', '50 damage'); j.apunta('rival'); } },
+      { t: 'Resuelve: 50 de daño, y Exquisite Blood se dispara.', h: j => j.resuelve() },
+      { t: 'Se resuelve Exquisite Blood: ganas 50 vidas y estás como al principio.', h: j => j.resuelve() }] },
 ];
 /** Los disparos simultáneos se ordenan como quieras (CR 603.3b): Ulalek arriba. */
 function ulalekArriba() { const u = o => (/^Ulalek/.test(o.name) ? 1 : 0); S.stack.sort((a, b) => u(a) - u(b)); }
@@ -128,7 +184,7 @@ function guardarMisCombos() { try { localStorage.setItem(CLAVE_COMBOS, JSON.stri
 const comboPorId = id => COMBOS.find(c => c.id === id) || MIS_COMBOS.lista.find(c => c.id === id) || null;
 const pasosDelCombo = c => [...((c && c.inicio) || []), ...((c && c.vuelta) || [])];
 /** Lo que Playmat no hace solo de las cartas de un combo: [{ nombre, habs }]. Lo que pasa al entrar no cuenta si la carta ya parte en el campo. */
-const RE_AL_ENTRAR = /^when (?:this|.+?) \w+ enters\b|^this \w+ enters tapped\b/i;
+const RE_AL_ENTRAR = /^when (?:this|.+?) \w+ enters\b|^(?:this|.+?) \w+ enters (?:tapped|with)\b/i;
 const faltaDeCombo = c => [...new Set(c.cartas.map(x => x[0]))].map(n => {
   const card = cardByName(n), yaEsta = c.cartas.every(x => x[0] !== n || x[1] === 'bf');
   if (!card) return { nombre: n, habs: [{ motivo: 'No está en la base de cartas' }] };
@@ -141,14 +197,15 @@ const COMBO = { guardada: null, fotos: [], lote: 0, vistos: 0, vuelta: null };
 function montarCombo(c) {
   S.fmt = 'commander'; mesaNueva(); S.autoTriggers = true;
   const puestas = [];
-  for (const [n, zona, une] of c.cartas) {
+  for (const [n, zona, une, mas] of c.cartas) {
     const card = cardByName(n), nombre = card ? card.n : n;
     if (zona === 'hand') anotarEnLaMano('you', nombre);
     else if (zona === 'gy') moverCarta('you', 'pila', nombre, 'gy');
-    else { const q = agregarAlCampo('you', nombre); q.tapped = false; puestas.push([q, une]); }
+    else { const q = agregarAlCampo('you', nombre); q.tapped = false; if (mas) cambiarContadores(q, '+1/+1', mas); puestas.push([q, une]); }
   }
   for (const [q, une] of puestas) { const t = une && puestas.find(x => x[0] !== q && x[0].name === une); if (t) unirA(q.id, t[0].id, { manual: true }); }
   S.pool.you = c.mana || '';
+  if (c.vida) corregirVida('you', c.vida);
   S.stack = []; S.log = []; S.pend = [];
   S.combo = { id: c.id, nombre: c.nombre, paso: 0 };
   Object.assign(COMBO, { fotos: [], lote: 0, vistos: 0, vuelta: null });
@@ -192,7 +249,7 @@ const CONTADOR_MALO = /^(?:-\d\/-\d|stun|aturdimiento)$/;
 function fotoDeCombo() {
   const hay = new Map(), sumar = (k, n = 1) => hay.set(k, (hay.get(k) || 0) + n);
   const nombreDe = id => { const q = buscarPerm(id); return q ? q.name : ''; };
-  const estado = q => { const { id, card, name, cont, token, ctrl, adj, ...x } = q; if (!tipoVivo(q, 'creature')) delete x.sick;   // el mareo solo les importa a las criaturas (CR 302.6)
+  const estado = q => { const { id, card, name, cont, token, ctrl, adj, tuvoMas, ...x } = q; if (!tipoVivo(q, 'creature')) delete x.sick;   // el mareo solo les importa a las criaturas (CR 302.6)
     return JSON.stringify([adj ? nombreDe(adj) : '', Object.entries(x).filter(e => e[1] && e[0] !== 'dueno').sort()]); };
   for (const q of S.bf.you) {
     sumar(`${q.token ? 'ficha' : 'campo'}|${nombreBase(q.name)}|${estado(q)}`);
@@ -205,7 +262,8 @@ function fotoDeCombo() {
   for (const s of seatList().slice(1)) sumar('rival|' + s, -S.life[s]);
   sumar('biblioteca', S.lib.you.length);
   sumar('lanzados', (S.lanzados || []).length);
-  const fijo = JSON.stringify([S.turn, S.active, S.step, S.lands, S.loyalty, (S.pend || []).map(d => d.tipo), S.bf.opp.map(q => [q.name, estado(q), q.cont]), S.hastaFin, S.gratis, S.rebajaSig, S.marcas]);
+  const porTurno = [...S.bf.you, ...S.bf.opp].some(q => triggerClauses(q.card).some(cl => /for the first time/i.test(cl.cond)));   // la primera vez del turno no se repite
+  const fijo = JSON.stringify([porTurno && S.vidaTurno ? S.vidaTurno.ya : 0, S.turn, S.active, S.step, S.lands, S.loyalty, (S.pend || []).map(d => d.tipo), S.bf.opp.map(q => [q.name, estado(q), q.cont]), S.hastaFin, S.gratis, S.rebajaSig, S.marcas]);
   return { fijo, hay, pila: S.stack.map(o => `${o.name.replace(/(?: \(copia\))+$/, '')}|${o.targets || ''}|${o.pay === false ? 'no' : ''}`) };
 }
 /** Avisos que no ponen en duda la vuelta: decisiones que se toman al resolver, vidas en 0, prioridad, multikicker sin pagar. */
@@ -234,7 +292,7 @@ function mirarCombo() {
   const foto = fotoDeCombo(), ultima = F[F.length - 1];
   const cartas = f => [...f.hay].filter(([c]) => /^(?:campo|mano|gy|ex)\|/.test(c)).reduce((n, x) => n + x[1], 0) + S.stack.length;
   const cambio = !ultima || ultima.fijo !== foto.fijo || JSON.stringify([...ultima.hay]) !== JSON.stringify([...foto.hay]) || ultima.pila.join() !== foto.pila.join();
-  foto.lote = COMBO.lote;
+  foto.lote = COMBO.lote; foto.elige = nuevas.some(e => e.eligeJugador);
   foto.dudas = [...new Set(nuevas.flatMap(e => e.findings).filter(f => f.lvl === 'warn' && !AVISO_NORMAL.test(f.rule || '')).map(f => f.msg))];
   if (cambio && ultima && S.log.length === COMBO.vistos) {   // cambió sin que el motor hiciera nada: ajuste a mano
     if (cartas(foto) !== cartas(ultima)) F.length = 0;   // agregaste o sacaste cartas: se empieza a mirar de nuevo
@@ -255,7 +313,7 @@ function buscarVuelta() {
     const antes = j - largo >= 0 ? compararFotos(F[j - largo], F[j]) : null;
     const crece = !!antes && Object.keys(r.gana).some(c => r.gana[c] > (antes.gana[c] || 0)) && Object.keys(antes.gana).every(c => (r.gana[c] || 0) >= antes.gana[c]);
     const topes = [r.gasta.vida ? Math.ceil(S.life.you / r.gasta.vida) - 1 : Infinity, r.gasta.biblioteca ? Math.floor(S.lib.you.length / r.gasta.biblioteca) : Infinity];
-    return { ...r, dudas, pasos: largo, crece, tope: Math.min(...topes) };
+    return { ...r, dudas, pasos: largo, crece, elige: F.slice(j + 1, i + 1).some(f => f.elige), tope: Math.min(...topes) };
   }
   return null;
 }
@@ -288,15 +346,19 @@ function resumenVuelta(v) {
     else if (tipo === 'lanzados') sumar('lanz', d, n => pl(n, 'hechizo lanzado', 'hechizos lanzados'));
   }
   const rs = seatList().slice(1), ds = rs.map(s => riv[s] || 0);
-  if (ds.some(Boolean)) {
+  if (unoPorVuelta(v)) sumar('rival', Math.max(...ds), n => `${pl(n, 'vida', 'vidas')} menos para el oponente que elijas`);
+  else if (ds.some(Boolean)) {
     if (ds.every(d => d === ds[0])) sumar('rival', ds[0], n => (n > 0 ? `cada oponente pierde ${pl(n, 'vida', 'vidas')}` : `cada oponente gana ${pl(-n, 'vida', 'vidas')}`));
     else rs.forEach((s, i) => { if (ds[i]) sumar('rival' + s, ds[i], n => `${pname(s)} ${n > 0 ? 'pierde' : 'gana'} ${pl(Math.abs(n), 'vida', 'vidas')}`); });
   }
   const orden = k => ['rival', 'mana', 'ficha', 'campo', 'vida', 'cont', 'mano', 'gy', 'lanz'].findIndex(x => k.startsWith(x));
   return [...g.values()].sort((a, b) => orden(a.k) - orden(b.k));
 }
+/** La vuelta le quita vidas a un solo oponente, el que elijas como objetivo: cada vez puede ser otro. */
+const unoPorVuelta = v => { const ds = seatList().slice(1).map(s => v.gana['rival|' + s] || 0); return !!v.elige && ds.length > 1 && ds.filter(Boolean).length === 1 && Math.max(...ds) > 0; };
 /** Cuántas vueltas faltan para dejar en 0 a todos los oponentes (null si no les quita vida a todos). */
 function vueltasParaGanar(v) {
   const rs = seatList().slice(1), ds = rs.map(s => v.gana['rival|' + s] || 0);
+  if (unoPorVuelta(v)) return rs.reduce((n, s) => n + Math.ceil(Math.max(0, S.life[s]) / Math.max(...ds)), 0);   // uno por uno, eligiendo a quién
   return ds.every(d => d > 0) ? Math.max(0, ...rs.map((s, i) => Math.ceil(S.life[s] / ds[i]))) : null;
 }

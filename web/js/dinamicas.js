@@ -197,8 +197,13 @@ function alternativasFiltro(filtro) {
   const partes = String(filtro || '').toLowerCase().split(/,\s*(?:or\s+)?|\s+or\s+/).map(s => s.trim()).filter(Boolean);
   if (partes.length < 2) return [partes.join(' ').split(/\s+/).filter(Boolean)];
   const primera = partes[0].split(/\s+/), prefijo = partes.slice(1).every(p => !p.includes(' ')) ? primera.slice(0, -1) : [];
-  return partes.map((p, i) => [...prefijo, ...(i === 0 && prefijo.length ? primera.slice(-1) : p.split(/\s+/))]);
+  const alts = partes.map((p, i) => [...prefijo, ...(i === 0 && prefijo.length ? primera.slice(-1) : p.split(/\s+/))]);
+  return alts.map((ws, i) => {   // «black or green creature»: la primera también es una criatura
+    const sigue = ws.every(w => RE_SOLO_ADJETIVO.test(w)) && alts.slice(i + 1).find(x => x.some(w => !RE_SOLO_ADJETIVO.test(w)));
+    return sigue ? [...ws, ...sigue.filter(w => !RE_SOLO_ADJETIVO.test(w))] : ws;
+  });
 }
+const RE_SOLO_ADJETIVO = /^(?:non-?)?(?:white|blue|black|red|green|colorless|multicolored|monocolored|legendary)$/;
 /** ¿La carta cumple el filtro de búsqueda («basic land», «Eldrazi creature», «Swamp or Mountain»)? */
 const cumpleFiltro = (card, filtro, min = 0) => !!card && (card.cmc || 0) >= min && alternativasFiltro(filtro).some(ws => ws.every(w => descriptorMatches(card, w)));
 /** Opciones de una búsqueda pendiente: nombres distintos de la biblioteca que sirven, con cuántas hay. */
@@ -586,7 +591,7 @@ function cumpleSiIntermedio(ctrl, efecto) {
   const mv = desc.match(RE_CON_VALOR);
   if (mv) desc = desc.replace(mv[0], '').trim();
   const words = desc.split(/\s+/).filter(Boolean);
-  if (!words.length || words.some(w => /^(or|and|with|that|without)$/.test(w))) return null;   // no lo entiendo: no bloquear
+  if (!words.length || words.some(w => !palabraDeFiltro(w.toLowerCase()))) return null;   // «modified», «commander», «or»…: no lo entiendo, no bloquear (gramatica.js)
   let dudoso = false;
   for (const q of S.bf[ctrl] || []) {
     if (!words.every(w => descriptorVivo(q, w))) continue;
@@ -623,6 +628,7 @@ function fijarContador(q, tipo, n) {
   if (tipo === LEALTAD && c[LEALTAD] == null && lealtadDe(q) != null) c[LEALTAD] = lealtadDe(q);
   c[tipo] = Math.max(0, n);
   if (!c[tipo] && tipo !== LEALTAD) delete c[tipo];
+  if (tipo === '+1/+1' && c[tipo]) q.tuvoMas = true;   // un 0/0 que pierde su último contador muere; uno recién puesto espera los suyos
   q.cont = c;
   return c[tipo] || 0;
 }

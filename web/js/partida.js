@@ -130,6 +130,7 @@ function quedarseConMano(p = 'you', alFondo = [], { revelar = [] } = {}) {
 /** Vacía el maná, cuenta los turnos, roba en el paso de robar y avisa del tamaño de mano en la limpieza. */
 registrarLinea('manoSinMaximo', /(?:^|\. )(you) have no maximum hand size/i, { mapa: m => m.index === 0 });
 function alEmpezarPaso(f) {
+  if (step().k === 'cleanup' && (S.hastaFin || []).length) { S.hastaFin = []; if (f) f.push(F('note', 'Terminan los efectos «hasta el fin del turno»', '514.2')); }   // también en una mesa suelta
   if (!S.partida || S.partida.fase !== 'jugando') return;
   const g = f || [];
   for (const p of ['you', 'opp']) if (S.pool[p] && S.pool[p].trim()) {
@@ -139,7 +140,6 @@ function alEmpezarPaso(f) {
   if (typeof vaciarManaCondicionado === 'function') for (const p of ['you', 'opp']) { const x = vaciarManaCondicionado(p); if (x) g.push(x); }
   const p = S.active, k = step().k;
   if (k === 'cleanup' && typeof terminarGratis === 'function') { const x = terminarGratis(); if (x) g.push(x); }   // dinamicas.js
-  if (k === 'cleanup' && (S.hastaFin || []).length) { S.hastaFin = []; g.push(F('note', 'Terminan los efectos «hasta el fin del turno»', '514.2')); }
   if (k === 'untap') S.partida.turnos[p] = (S.partida.turnos[p] || 0) + 1;
   if (k === 'upkeep' && S.partida.turnos[p] === 1 && typeof dispararReveladas === 'function') dispararReveladas(p, g);   // mirar.js
   if (k === 'draw' && hayBiblioteca(p)) {

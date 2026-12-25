@@ -22,6 +22,7 @@ function momentoDe(cond) {
   if (/\b(dies|is put into a graveyard)\b/.test(c)) return { ok: true };
   if (/^whenever you attack$/.test(c)) return { ok: true };
   if (/^whenever one or more \+1\/\+1 counters are put on this \w+$/.test(c)) return { ok: true };
+  if (RE_CUANDO_VIDA.test(c)) return { ok: true };   // motor-disparos.js
   if (/^whenever you tap a permanent for \{c\}$/.test(c)) return { ok: true };
   return { ok: false, motivo: `No detecta este momento: «${cond}»` };
 }
@@ -67,9 +68,9 @@ function leerCobertura(card) {
     if (cl) {
       const mo = momentoDe(cl.cond);
       const ck = /^when you cast this spell$/i.test(cl.cond.trim()) ? condicionKicker(cl.effect) : null;   // lanzar.js
-      const ef = leerEfecto(ck ? ck.resto : cl.effect);
+      const ef = leerEfecto(conNombrePropio(ck ? ck.resto : efectoParaLeer(cl), card));
       const estado = !mo.ok ? 'no' : ef.faltan.length ? estadoParcial(ef) : 'si';
-      const motivo = !mo.ok ? mo.motivo : ef.faltan.length ? `No sabe hacer: «${ef.faltan.join(' ')}»` : '';
+      const motivo = !mo.ok ? mo.motivo : ef.faltan.length ? `No sabe hacer: «${conSuNombre(ef.faltan.join(' '), card)}»` : '';
       out.push({ tipo: 'disparo', texto: par, estado, motivo, enCampo: !/^when you cast this spell/i.test(cl.cond), momentoNo: !mo.ok });
       continue;
     }
@@ -82,9 +83,9 @@ function leerCobertura(card) {
         out.push({ tipo: 'activada', texto: par, estado: !ok ? 'no' : costeAMano ? 'parcial' : 'si', motivo: ok ? costeAMano : 'No sabe cuánto maná agrega: anótalo en la reserva' });
       } else {
         const efectos = h.modos ? h.modos : [h.efecto];
-        const r = efectos.map(e => leerEfecto(e, { kind: 'ability', lealtad: h.tipo === 'loyalty' })), junto = juntar(r);
+        const r = efectos.map(e => leerEfecto(conNombrePropio(e, card), { kind: 'ability', lealtad: h.tipo === 'loyalty' })), junto = juntar(r);
         const estado = junto.faltan.length ? estadoParcial(junto) : costeAMano ? 'parcial' : 'si';
-        out.push({ tipo: 'activada', texto: par, estado, motivo: junto.faltan.length ? `No sabe hacer: «${junto.faltan.join(' ')}»` : costeAMano, modos: !!h.modos });
+        out.push({ tipo: 'activada', texto: par, estado, motivo: junto.faltan.length ? `No sabe hacer: «${conSuNombre(junto.faltan.join(' '), card)}»` : costeAMano, modos: !!h.modos });
       }
       continue;
     }
@@ -141,6 +142,6 @@ function avisoAlEntrar(q) {
 function avisoNoEntiende(o) {
   const { faltan } = planDe(o);
   if (!faltan.length) return [];
-  return [F('warn', `Playmat no sabe hacer esto solo: «${faltan.join(' ').replace(/\.$/, '')}». Hazlo a mano en la mesa`, '608.2',
+  return [F('warn', `Playmat no sabe hacer esto solo: «${conSuNombre(faltan.join(' '), o.card).replace(/\.$/, '')}». Hazlo a mano en la mesa`, '608.2',
     'Al resolverse se siguen sus instrucciones en orden. Lo que Playmat no entiende queda para ti; si algo no calza, usa Deshacer.')];
 }

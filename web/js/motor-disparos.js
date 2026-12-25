@@ -100,6 +100,24 @@ function whoMatches(who, evCtrl, srcCtrl) {
   return true;
 }
 
+/* ---------- ganar y perder vidas (CR 119.3, 119.9) ---------- */
+const RE_CUANDO_VIDA = /^when(?:ever)? (you|an opponent|another player|a player|one or more opponents) (gains?|loses?|gains? or loses?) life(?: for the first time (each turn|during each of (?:your|their) turns))?( during (?:your|their) turn)?$/i;
+/** «that much life», «that many cards»: al dispararse se escribe la cantidad real. */
+const conCantidad = (efecto, n) => efecto.replace(/\bthat much (life|damage)\b/gi, `${n} $1`).replace(/\bthat many\b/gi, n);
+/** El efecto como se lee para el mapa: con una cantidad cualquiera donde diga «esa cantidad». */
+const efectoParaLeer = cl => (RE_CUANDO_VIDA.test(cl.cond.trim()) ? conCantidad(cl.effect, 2) : cl.effect);
+function cumpleCuandoVida(cond, ev, src) {
+  const m = cond.trim().match(RE_CUANDO_VIDA);
+  if (!m || !whoMatches(m[1], ev.ctrl, src.ctrl)) return null;
+  if (!(ev.d > 0 ? /gain/i : /lose/i).test(m[2])) return null;
+  if (m[3] && !ev.primera) return null;
+  const turno = (m[3] || '') + (m[4] || '');
+  if (/\byour\b/i.test(turno) && S.active !== src.ctrl) return null;
+  if (/\btheir\b/i.test(turno) && S.active !== ev.ctrl) return null;
+  if (/one or more/i.test(m[1]) && (ev.junto || [ev]).find(x => x.ctrl !== src.ctrl && x.d * ev.d > 0).ctrl !== ev.ctrl) return null;   // una vez aunque pierdan varios (CR 603.2c)
+  return { sure: true };
+}
+
 /* ---------- emparejar condición con evento ---------- */
 function condMatches(cond, ev, src) {
   const c = cond.toLowerCase();
@@ -157,6 +175,7 @@ function condMatches(cond, ev, src) {
     if (/each opponent'?s?/.test(c) && ev.player === src.ctrl) return null;
     return { sure: true };
   }
+  if (ev.type === 'vida') return cumpleCuandoVida(cond, ev, src);
   if (ev.type === 'counters') {   // «Whenever one or more +1/+1 counters are put on this creature» (CR 122.6)
     const m = c.match(/counters? (?:are|is) put on (.+)$/);
     if (!m || !isSelf(m[1]) || ev.perm.id !== src.id) return null;
@@ -234,8 +253,8 @@ function collectTriggers(ev) {
     for (const cl of [...triggerClauses(src.card), ...dadas.flatMap(t => triggerClauses(cartaDeTexto(t)))]) {
       const m = condMatches(cl.cond, ev, src);
       if (!m) continue;
-      const eff = analyseEffect(cl.effect);
-      const base = { src, ctrl: src.ctrl, cond: cl.cond, effect: cl.effect, sure: m.sure, ...eff };
+      const efecto = ev.type === 'vida' ? conCantidad(cl.effect, Math.abs(ev.d)) : cl.effect, eff = analyseEffect(efecto);
+      const base = { src, ctrl: src.ctrl, cond: cl.cond, effect: efecto, sure: m.sure, ...eff };
       const amp = extraTriggers(base, src);
       found.push({ ...base, amp: amp.why });
       for (let i = 0; i < amp.extra; i++) found.push({ ...base, amp: amp.why, isExtra: true });

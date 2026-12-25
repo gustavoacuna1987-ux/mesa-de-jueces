@@ -55,8 +55,15 @@ registrarLinea('esTierra', RE_ES_TIERRA);
 registrarLinea('tipoElegido', RE_TIPO_ELEGIDO);
 registrarLinea('aniquilaX', RE_ANIQUILA_X);
 
+registrarLinea('devocion', /^as long as your devotion to (white|blue|black|red|green)(?: and (white|blue|black|red|green))? is less than (\w+), .+ isn't a creature\.?$/i, { si: m => !!N_EN[m[3].toLowerCase()] });
+
 /* ---------- el cálculo ---------- */
 const COLORES_W = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+/** Devoción: los símbolos de esos colores en los costes de tus permanentes; los híbridos y pirexianos cuentan (CR 700.5). */
+function devocionDe(p, colores) {
+  const letras = colores.filter(Boolean).map(c => COLORES_W[c.toLowerCase()]);
+  return S.bf[p].reduce((n, q) => n + ((q.card && (q.card.mc || (q.card.f && q.card.f[0].mc)) || '').match(/\{[^}]+\}/g) || []).filter(s => letras.some(l => s.includes(l))).length, 0);
+}
 function baseDe(q) {
   const c = q.card || {};
   return { tipos: norm(fullTypes(c)), colores: c.c || '', anula: false, claves: new Map(), concedidas: [], p: null, t: null, origen: [], unidaA: null };
@@ -78,6 +85,14 @@ function calcularMesa() {
   const todos = [...S.bf.you, ...S.bf.opp];
   const M = new Map(todos.map(q => [q.id, baseDe(q)]));
   const enMesa = id => todos.find(x => x.id === +id) || null;
+  // capa 4: los dioses de Theros con poca devoción no son criaturas. Vale aunque pierdan sus habilidades (CR 613.6)
+  for (const q of todos) {
+    const m = lineaDe(q.card, 'devocion');
+    if (!m || devocionDe(q.ctrl, [m[1], m[2]]) >= N_EN[m[3].toLowerCase()]) continue;
+    const C = M.get(q.id);
+    C.tipos = C.tipos.split(/\s*[—-]\s*/)[0].replace(/\bcreature\b/, '').replace(/\s+/g, ' ').trim();
+    C.origen.push({ fuente: q.name, texto: `no es criatura: tu devoción es ${devocionDe(q.ctrl, [m[1], m[2]])} y necesita ${N_EN[m[3].toLowerCase()]}` });
+  }
   // capa 4: tipo elegido (Roaming Throne)
   for (const q of todos) if (q.tipo && lineaDe(q.card, 'tipoElegido')) M.get(q.id).tipos += ' ' + norm(q.tipo);
   // capas 4, 5 y 6: «es una tierra incolora con "{T}: Add {C}" y pierde lo demás» (Imprisoned in the Moon)

@@ -649,7 +649,7 @@ function abrirObjetivos(stackId) {
     if (!sp) return cerrarHoja();
     const ya = est.listas[k] || (est.listas[k] = []);
     const cands = candidatosObjetivo(o, sp).filter(c => !ya.some(x => x.zona === c.zona && (x.id ?? x.nombre) === (c.id ?? c.nombre)));
-    const dueño = c => { const q = c.zona === 'bf' && buscarPerm(c.id); return q && q.ctrl !== o.ctrl ? ` <span class="muted">(de ${esc(pname(q.ctrl))})</span>` : c.zona === 'gy' ? ' <span class="muted">(cementerio)</span>' : c.zona === 'pila' ? ' <span class="muted">(en la pila)</span>' : ''; };
+    const dueño = c => { if (c.zona === 'jugador') return ` <span class="muted">(${S.life[c.p]} vidas)</span>`; const q = c.zona === 'bf' && buscarPerm(c.id); return q && q.ctrl !== o.ctrl ? ` <span class="muted">(de ${esc(pname(q.ctrl))})</span>` : c.zona === 'gy' ? ' <span class="muted">(cementerio)</span>' : c.zona === 'pila' ? ' <span class="muted">(en la pila)</span>' : ''; };
     const ops = cands.map((c, i) => ({ id: 'ob' + i, grupo: i === 0 ? `Elige ${sp.hasta ? `hasta ${sp.n}: ` : sp.n > 1 ? sp.n + ': ' : ''}${filtroAlEspanol(sp.filtro)}` : '',
       titulo: `${esc(c.nombre)}${dueño(c)}`, pri: i === 0, sub: c.aviso ? esc(c.aviso) : '', cerrar: false,
       fn: () => { ya.push(c); return ya.length >= sp.n ? avanzar() : null; } }));
