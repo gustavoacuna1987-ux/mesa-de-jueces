@@ -21,7 +21,7 @@ const RE_OTRO_EN_LA_CONDICION = /^when(?:ever)? (?:(?:an?|another|each|one or mo
 /** Habilidades disparadas de una carta: [{ cond, effect, raw }]. */
 definirCampo('disparos', (card, x) => x.parrafos.map((par, i) => {
   const cl = RE_EMPIEZA_DISPARO.test(par.replace(RE_PALABRA_HABILIDAD, '')) ? splitClause(par) : null, modos = cl && modosDeDisparo(cl.effect, x.parrafos.slice(i + 1));   // lanzar.js
-  return modos ? { ...cl, modos } : cl;
+  return cl && { ...cl, ...(modos ? { modos } : {}), aparte: x.aparte[i] };
 }).filter(Boolean));
 const triggerClauses = card => fichaDe(card).disparos;
 
@@ -33,7 +33,7 @@ function descriptorMatches(card, word) {
   const w = word.toLowerCase().replace(/[^a-z]/g, '');
   if (!w || w === 'spell' || w === 'spells' || w === 'a' || w === 'an' || w === 'another' || w === 'other') return true;
   const tl = norm(fullTypes(card));
-  const colors = card.c || '';
+  const colors = coloresDeCarta(card);   // biblioteca.js: con lo que suma Painter's Servant
   if (w === 'colorless') return !colors;
   if (w === 'colored') return !!colors;
   if (w === 'multicolored') return colors.length > 1;
@@ -111,7 +111,7 @@ const RE_CUANDO_VIDA = /^when(?:ever)? (you|an opponent|another player|a player|
 /** «that much life», «that many cards»: al dispararse se escribe la cantidad real. */
 const conCantidad = (efecto, n) => efecto.replace(/\bthat much (life|damage)\b/gi, `${n} $1`).replace(/\bthat many\b/gi, n);
 /** El efecto como se lee para el mapa: con una cantidad cualquiera donde diga «esa cantidad». */
-const efectoParaLeer = cl => (RE_CUANDO_VIDA.test(cl.cond.trim()) ? conCantidad(cl.effect, 2) : RE_CUANDO_ACTIVA.test(cl.cond.trim()) ? cl.effect.replace(RE_SI_NO_ES_MANA, '') : cl.effect);
+const efectoParaLeer = cl => (traeCantidad(cl.cond) ? conCantidad(cl.effect, 2) : RE_CUANDO_ACTIVA.test(cl.cond.trim()) ? cl.effect.replace(RE_SI_NO_ES_MANA, '') : cl.effect);
 /* ---------- activar una habilidad (CR 602.2): Rings of Brighthearth, Illusionist's Bracers ---------- */
 const RE_CUANDO_ACTIVA = /^whenever (?:you activate an? (loyalty )?ability(?: of (?:an? ((?:(?! that ).)+)|enchanted planeswalker))?( that isn't a mana ability)?|an ability of (?:equipped|enchanted) creature is activated)$/i;
 const RE_SI_NO_ES_MANA = /^if it isn't a mana ability, /i;
@@ -185,9 +185,12 @@ function condMatches(cond, ev, src) {
     if (!/enters/.test(c)) return null;
     const isSelfTrigger = /^when\b/.test(c) && isSelf(cond);
     if (isSelfTrigger) return ev.perm.id === src.id ? { sure: true } : null;
-    if (ev.perm.id === src.id && /another/.test(c)) return null;
+    if (ev.perm.id === src.id && /another/.test(c) && !/\bor another\b/.test(c)) return null;
     const m = c.match(/when(?:ever)?\s+(?:another\s+)?(.+?)\s+enters/);
     if (!m) return null;
+    const nombre = (src.card && src.card.n) || src.name, oOtra = m[1].match(/^(.+?) or another (.+)$/);
+    if (nombraA(m[1], nombre)) return ev.perm.id === src.id ? { sure: true } : null;   // «Whenever this creature enters or attacks»
+    if (oOtra && nombraA(oOtra[1], nombre)) { if (ev.perm.id === src.id) return { sure: true }; m[1] = oOtra[2]; }   // «Whenever this creature or another Ally you control enters»
     let subj = m[1].replace(/\bunder your control\b/, '').trim();
     const yours = /you control/.test(subj);
     subj = subj.replace(/\byou control\b/, '').replace(/\ban opponent controls\b/, '').trim();
@@ -200,6 +203,10 @@ function condMatches(cond, ev, src) {
       const ok = cumpleValor(ev.perm, mv);
       if (ok === false) return null;
       if (ok === null) seguro = false;
+    }
+    if (/ or /.test(subj) && !/one or more/.test(subj)) {   // «another Nightmare or Horror», «an artifact or creature»
+      const F0 = leerFiltro(subj.replace(/^an? /, ''));
+      if (filtroEntendido(F0)) return cumpleFiltroPerm(ev.perm, F0, src.ctrl) ? { sure: seguro } : null;
     }
     // TODAS las palabras del sujeto deben encajar: "colorless creature", "Eldrazi creature",
     // "artifact creature"… (antes solo se comprobaba la última y colaba cualquier color)
@@ -233,7 +240,7 @@ function condMatches(cond, ev, src) {
     return !tipo || tipo[1] === ev.tipo || !/[+-]1\//.test(tipo[1]) ? { sure: true } : null;
   }
   if (ev.type === 'dies') {
-    if (!/dies|is put into a graveyard/.test(c)) return null;
+    if (!/dies|is put into a graveyard/.test(c) || (RE_CUANDO_AL_GY.test(cond.trim()) && !/\bdies or\b/.test(c))) return null;   // «from anywhere»: biblioteca.js
     if (isSelf(cond) && ev.perm.id === src.id) return { sure: true };
     if (isSelf(cond) && !/\bor another\b/.test(c)) return null;
     if (/you control/.test(c) && ev.perm.ctrl !== src.ctrl) return null;
@@ -257,7 +264,7 @@ function analyseEffect(effect) {
   const out = { optional: false, cost: '', copy: null };
   const pay = effect.match(/you may pay ((?:\{[^}]+\})+)/i);
   if (pay) { out.optional = true; out.cost = pay[1]; }
-  else if (/^you may\b/i.test(effect.trim())) out.optional = true;
+  else if (/^(?:if [^,.]+, )?you may\b/i.test(effect.trim())) out.optional = true;
   const c = sinCopiasConCondicion(e);
   if (/copy all other activated and triggered abilities you control/.test(c)) out.copyAbil = true;
   if (/copy all spells you control/.test(c)) out.copy = 'allYourSpells';
@@ -300,12 +307,12 @@ function collectTriggers(ev) {
     if (!src.card || caracteristicas(src).anula) continue;   // perdió sus habilidades (Imprisoned in the Moon…)
     const dadas = (src === ev.perm && ev.era ? ev.era : caracteristicas(src)).concedidas;   // «Enchanted creature has "Whenever…"»: el disparo es de la criatura
     for (const cl of [...triggerClauses(src.card), ...dadas.flatMap(t => triggerClauses(cartaDeTexto(t)))]) {
-      const m = ev.type === 'activa' ? cumpleCuandoActiva(cl, ev, src) : condMatches(cl.cond, ev, src);
+      const m = CUANDO[ev.type] ? cumpleCuando(cl, ev, src) : ev.type === 'activa' ? cumpleCuandoActiva(cl, ev, src) : condMatches(cl.cond, ev, src);   // CUANDO: biblioteca.js
       if (!m) continue;
-      const efecto = ev.type === 'vida' ? conCantidad(cl.effect, Math.abs(ev.d)) : ev.type === 'activa' ? cl.effect.replace(RE_SI_NO_ES_MANA, '') : cl.effect, eff = analyseEffect(efecto);
+      const cuanto = ev.n != null && traeCantidad(cl.cond) ? ev.n : null, efecto = cuanto != null ? conCantidad(cl.effect, cuanto) : ev.type === 'activa' ? cl.effect.replace(RE_SI_NO_ES_MANA, '') : cl.effect, eff = analyseEffect(efecto);
       if (ev.type === 'activa' && !/^if\b/i.test(efecto) && /\bcopy (?:it|that ability)\b/i.test(sinCopiasConCondicion(efecto))) eff.copy = 'cause';   // con otra condición («if life was paid»): se avisa y no se copia
       else if (ev.type === 'activa') eff.copy = null;
-      const base = { src, ctrl: src.ctrl, cond: cl.cond, effect: efecto, sure: m.sure, ...eff, ...(cl.modos ? { modosDe: ev.type === 'vida' ? { ...cl.modos, opciones: cl.modos.opciones.map(t => conCantidad(t, Math.abs(ev.d))) } : cl.modos } : {}) };
+      const base = { src, ctrl: src.ctrl, cond: cl.cond, effect: efecto, sure: m.sure, ...eff, ...(cl.modos ? { modosDe: cuanto != null ? { ...cl.modos, opciones: cl.modos.opciones.map(t => conCantidad(t, cuanto)) } : cl.modos } : {}) };
       const amp = extraTriggers(base, src);
       found.push({ ...base, amp: amp.why });
       for (let i = 0; i < amp.extra; i++) found.push({ ...base, amp: amp.why, isExtra: true });
@@ -320,7 +327,7 @@ function collectTriggers(ev) {
 function fireTriggers(ev, causeId) {
   if (!S.autoTriggers) return 0;
   const todos = collectTriggers(ev);
-  const trigs = todos.filter(t => typeof cumpleSiIntermedio !== 'function' || cumpleSiIntermedio(t.ctrl, t.effect) !== false);   // CR 603.4
+  const trigs = todos.filter(t => typeof cumpleSiIntermedio !== 'function' || cumpleSiIntermedio(t.ctrl, t.effect, t.src) !== false);   // CR 603.4
   for (const t of todos) if (!trigs.includes(t) && !t.isExtra)
     push(`${t.src.name}: no se dispara`, 'note', [F('note', `No se dispara: ${typeof faltaSiIntermedio === 'function' ? faltaSiIntermedio(t.effect) : t.effect.split(',')[0]}`, '603.4',
       'Una habilidad que dice «cuando…, si…» solo se dispara si la condición se cumple en ese momento, y se vuelve a revisar al resolverse.')]);
@@ -340,7 +347,7 @@ function fireTriggers(ev, causeId) {
     const obj = {
       id: uid++, kind: 'trigger', name: `${t.src.name} — ${t.cond}`, card: t.src.card, ctrl: t.ctrl,
       targets: '', effect: t.effect, optional: t.optional, cost: t.cost, pay: true,
-      copy: t.copy, copyAbil: t.copyAbil, causeId, srcPerm: t.src.id, auto: true, ...(t.src === ev.perm && ev.era ? { fuerzaAlIrse: ev.era.p } : {}), ...(t.modosDe ? { modosDe: t.modosDe } : {}),
+      copy: t.copy, copyAbil: t.copyAbil, causeId, srcPerm: t.src.id, auto: true, ...deQuienHabla(ev, t.src), ...(t.src === ev.perm && ev.era ? { fuerzaAlIrse: ev.era.p } : {}), ...(t.modosDe ? { modosDe: t.modosDe } : {}),
     };
     S.stack.push(obj);
     const f = [

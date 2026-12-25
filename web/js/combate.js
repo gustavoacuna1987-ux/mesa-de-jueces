@@ -120,7 +120,7 @@ function noPuedeBloquear(q) {
  * solo se avisan (actSBA), porque Playmat puede no saber con qué contadores entran.
  */
 function revisarMuertes(f) {
-  soltarVidas();   // pizarra.js: lo que se disparó al ganar o perder vidas
+  soltarDisparos();   // pizarra.js: lo que otras cartas vieron pasar (vidas, daño, robos, cementerio…)
   for (const q of [...S.bf.you, ...S.bf.opp].filter(x => tipoVivo(x, 'planeswalker') && contadoresDe(x)[LEALTAD] === 0 && +x.card.l > 0)) {
     f.push(F('ok', `${q.name} queda con 0 de lealtad y va al cementerio`, '704.5i')); moverPermanente(q.id, 'gy');
   }

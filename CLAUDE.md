@@ -46,6 +46,11 @@ prueba y mantiene; el dueño decide. Explica en lenguaje simple y en español de
   En el motor, esas partes del coste están en `COSTE_SE_ELIGE` (`costes.js`): de ahí las leen la pantalla, el cementerio y los combos.
 - Cementerio: `j.lanzaDelCementerio('Gravecrawler')` y `j.activaDelCementerio('Reassembling Skeleton')`. Persistir, inmortal y volver
   están en `web/js/cementerio.js`; «cuando deja el campo» es el evento `'sale'` de la pizarra.
+- Biblioteca: un combo con `biblioteca: {}` da 90 cartas a cada jugador (`BIBLIOTECA_DE_BANCO`: conocidas, sin repetir, no son el mazo de
+  nadie); `{ gy: 6 }` pone además seis en tu cementerio. Lo que gasta la vuelta va en `GASTO_VUELTA` (pruebas).
+- Un combo que gana sin dar vueltas no lleva `vuelta`: lleva `final` ('ganas', 'sinBiblioteca' o 'uno') y su fila en `FINAL_DE_UNA`.
+- Moler, ganar la partida, nombrar una carta y elegir color: `web/js/biblioteca.js`. Tormenta, escape y «si se pagó el kicker»:
+  `web/js/tormenta.js`. Un momento nuevo («cuando robas», «cuando se endereza») es una entrada en `CUANDO` (`biblioteca.js`).
 - Una línea que solo vale con la carta a la vista (mejoras a otras, «can't block») se registra con `activa: true` en
   `registrarLinea`: así no se aplica la del reverso ni la de un nivel que la carta todavía no tiene.
 

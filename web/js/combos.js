@@ -77,6 +77,24 @@ const JUGAR = {
     }
   },
   sacrifica(n, veces) { while (veces-- > 0) this.activa(n, 'Add'); },
+  color(n, c) { return this.bien(elegirColor(this.perm(n).id, c)); },
+  pendiente(tipo) { const d = (S.pend || []).find(x => x.tipo === tipo); if (!d) throw new Error('no hay nada que decidir'); return d; },
+  /** Demonic Consultation: nombra esa carta, o una que no está en tu biblioteca. */
+  nombra(n = cartaAjena('you')) { return this.bien(cumplirNombrar(this.pendiente('nombrar').id, n)); },
+  pacto(que) { return this.bien(cumplirPacto(this.pendiente('pacto').id, que)); },
+  /** Lanza del cementerio por su escape; paga primero con las cartas que no son del combo (combustible, tormenta.js). */
+  escapa(n) {
+    const x = escapesDe('you', cardByName(n))[0];
+    return this.bien(lanzarConEscape('you', n, combustible('you', n).slice(0, x ? x.n : 0)));
+  },
+  /** Una tormenta de moler: las primeras `mias` apuntan a ti y las demás se reparten entre los oponentes a los que les quedan cartas. */
+  reparte(mias, porCopia) {
+    const quedan = Object.fromEntries(seatList().slice(1).map(s => [s, zonaDe('lib', s).length]));
+    for (const o of [...S.stack].reverse().filter(faltanObjetivos)) {
+      const s = mias-- > 0 ? 'you' : Object.keys(quedan).sort((a, b) => quedan[b] - quedan[a])[0], c = candidatosObjetivo(o, objetivosPedidos(o)[0]).find(x => x.p === s);
+      this.bien(elegirObjetivos(o.id, [[c]])); if (s !== 'you') quedan[s] -= porCopia;
+    }
+  },
 };
 
 /* ---------- la lista: cartas públicas, explicadas con palabras propias ----------
@@ -416,7 +434,104 @@ const COMBOS = [
       { t: 'Sacrifica a Karmic Guide con Goblin Bombardment: 1 de daño a un oponente.', h: j => { j.activa('Goblin Bombardment', 'Sacrifice', null, 'Karmic Guide'); j.apunta('rival'); j.resuelve(); } },
       { t: 'Sacrifica a Reveillark: su disparo apunta a Karmic Guide, y Goblin Bombardment a un oponente.', h: j => { j.activa('Goblin Bombardment', 'Sacrifice', null, 'Reveillark'); j.apunta('Karmic Guide'); j.apunta('rival'); } },
       { t: 'Karmic Guide vuelve y apunta a Reveillark, que también vuelve. Después, 1 de daño más.', h: j => { j.resuelve(); j.apunta('Reveillark'); j.resuelve(2); } }] },
+
+  /* ---- biblioteca: moler, robar y ganar sin dar vueltas ---- */
+  { id: 'oraculo-consulta', nombre: "Thassa's Oracle + Demonic Consultation", familia: 'Biblioteca', gana: 'Ganas la partida en el acto', final: 'ganas', biblioteca: {},
+    cartas: [["Thassa's Oracle", 'hand'], ['Demonic Consultation', 'hand']], mana: 'UUB',
+    idea: "Thassa's Oracle gana si tu devoción al azul alcanza a las cartas que te quedan en la biblioteca. Demonic Consultation la exilia entera por {B}: basta con nombrar una carta que no esté.",
+    ojo: 'Son 3 manás y dos cartas. Lo importante es el orden: la biblioteca se vacía con el disparo de Oracle ya en la pila. Si alguien contrarresta ese disparo, te quedas sin biblioteca y pierdes al robar. Aunque eliminen a Oracle en respuesta ganas igual: tu devoción sería 0, y 0 alcanza a 0 cartas.',
+    inicio: [
+      { t: "Lanza Thassa's Oracle con {U}{U}. Al entrar se dispara: queda en la pila, sin resolver.", h: j => { j.lanza("Thassa's Oracle"); j.resuelve(); } },
+      { t: 'En respuesta, lanza Demonic Consultation con {B} y nombra una carta que no está en tu mazo: se exilia toda tu biblioteca.', h: j => { j.lanza('Demonic Consultation'); j.resuelve(); j.nombra(); } },
+      { t: 'Se resuelve el disparo: tu devoción al azul es 2 y te quedan 0 cartas. Ganas.', h: j => j.resuelve() }] },
+  { id: 'oraculo-pacto', nombre: "Thassa's Oracle + Tainted Pact", familia: 'Biblioteca', gana: 'Ganas la partida en el acto', final: 'ganas', biblioteca: {},
+    cartas: [["Thassa's Oracle", 'hand'], ['Tainted Pact', 'hand']], mana: 'UUCB',
+    idea: 'Tainted Pact exilia tu biblioteca de a una carta, hasta que te quedes con una o salga un nombre repetido. Si no repites ningún nombre, puedes seguir hasta vaciarla.',
+    ojo: 'Commander permite una sola copia de cada carta, menos las tierras básicas: con dos Island, el proceso se corta en la segunda. Por eso estos mazos llevan una sola básica de cada nombre. La de esta mesa no repite ninguno.',
+    inicio: [
+      { t: "Lanza Thassa's Oracle con {U}{U}. Su disparo queda en la pila.", h: j => { j.lanza("Thassa's Oracle"); j.resuelve(); } },
+      { t: 'En respuesta, lanza Tainted Pact con {1}{B}: se exilia la primera carta. ¿Te la quedas o sigues?', h: j => { j.lanza('Tainted Pact'); j.resuelve(); } },
+      { t: 'Sigue hasta el final: como no sale ningún nombre repetido, se exilia la biblioteca entera.', h: j => j.pacto('todo') },
+      { t: 'Se resuelve el disparo de Oracle: devoción 2 y 0 cartas. Ganas.', h: j => j.resuelve() }] },
+  { id: 'jace-consulta', nombre: 'Jace, Wielder of Mysteries + Demonic Consultation', familia: 'Biblioteca', gana: 'Ganas la partida en el acto', final: 'ganas', biblioteca: {},
+    cartas: [['Jace, Wielder of Mysteries', 'bf'], ['Demonic Consultation', 'hand']], mana: 'B',
+    idea: 'Con Jace en el campo, robar de una biblioteca vacía te hace ganar en vez de perder. Demonic Consultation la vacía y el +1 de Jace roba.',
+    ojo: 'Jace tiene que seguir en el campo cuando robes: si lo eliminan con el +1 en la pila, ese mismo robo te hace perder. Laboratory Maniac dice lo mismo, pero necesita otra carta que robe.',
+    inicio: [
+      { t: 'Lanza Demonic Consultation con {B} y nombra una carta que no está en tu mazo: te quedas sin biblioteca.', h: j => { j.lanza('Demonic Consultation'); j.resuelve(); j.nombra(); } },
+      { t: 'Usa el +1 de Jace y apunta a un oponente: molerá dos cartas, y tú robarás una.', h: j => { j.activa('Jace, Wielder of Mysteries', 'mills two'); j.apunta('rival'); } },
+      { t: 'Se resuelve: ibas a robar de una biblioteca vacía. Con Jace, ganas.', h: j => j.resuelve() }] },
+  { id: 'pintor-piedra', nombre: "Painter's Servant + Grindstone", familia: 'Biblioteca', gana: 'Deja a un oponente sin biblioteca', final: 'uno', biblioteca: {},
+    cartas: [["Painter's Servant", 'hand'], ['Grindstone', 'bf']], mana: 'CCCCC',
+    idea: "Grindstone muele dos cartas y repite mientras compartan un color. Painter's Servant hace que todas las cartas sean del color que elijas, también las tierras: siempre comparten, así que no para hasta el final.",
+    ojo: "Es un oponente por activación: para los demás hay que enderezar Grindstone. Moler no hace perder en el momento: ese jugador pierde cuando le toque robar. Hay cartas que devuelven el cementerio a la biblioteca cuando las muelen (el Eldrazi Ulamog, the Infinite Gyre es una): con ellas no se vacía.",
+    inicio: [
+      { t: "Lanza Painter's Servant con {2} y elige un color al entrar: desde ahora todas las cartas son azules.", h: j => { j.lanza("Painter's Servant"); j.resuelve(); j.color("Painter's Servant", 'U'); } },
+      { t: 'Paga {3} y gira Grindstone, apuntando a un oponente.', h: j => { j.activa('Grindstone', 'mills'); j.apunta('rival'); } },
+      { t: 'Se resuelve: las dos primeras comparten color, y las siguientes, y las siguientes… hasta que no queda ninguna.', h: j => j.resuelve() }] },
+  { id: 'bruvac-cacofonia', nombre: 'Bruvac the Grandiloquent + Maddening Cacophony', familia: 'Biblioteca', gana: 'Deja a todos los oponentes sin biblioteca', final: 'sinBiblioteca', biblioteca: {},
+    cartas: [['Bruvac the Grandiloquent', 'bf'], ['Maddening Cacophony', 'hand']], mana: 'CUCCCU',
+    idea: 'Con kicker, Maddening Cacophony hace que cada oponente muela la mitad de su biblioteca, hacia arriba. Bruvac lo duplica: dos mitades son la biblioteca entera.',
+    ojo: 'Son 6 manás en total y no usa la pila más de una vez. Cada oponente pierde cuando le toque robar, así que uno que juegue antes con cartas instantáneas todavía puede responder. Traumatize con Bruvac hace lo mismo con un solo jugador, pero redondea hacia abajo.',
+    inicio: [
+      { t: 'Lanza Maddening Cacophony con kicker: {1}{U} más {3}{U}.', h: j => j.bien(lanzarDesdeMano('you', 'Maddening Cacophony', { kicker: ['{3}{U}'] })) },
+      { t: 'Se resuelve: la mitad de cada biblioteca, por dos con Bruvac. No queda ninguna carta.', h: j => j.resuelve() }] },
+  { id: 'guardia-altar', nombre: 'Midnight Guard + Presence of Gond + Altar of the Brood', familia: 'Biblioteca', gana: 'Elfos sin límite y todos los oponentes sin biblioteca', biblioteca: {},
+    cartas: [['Midnight Guard', 'bf'], ['Presence of Gond', 'bf', 'Midnight Guard'], ['Altar of the Brood', 'bf']], mana: '',
+    idea: 'Midnight Guard se gira para crear un Elf Warrior y se endereza cada vez que entra otra criatura. Con Altar of the Brood, cada Elf que entra hace que cada oponente muela una carta.',
+    ojo: 'Altar of the Brood cuesta {1} y sirve con cualquier combo que haga entrar permanentes sin límite. Los oponentes pierden cuando les toque robar; mientras tanto ya tienes un ejército.',
+    vuelta: [
+      { t: 'Gira a Midnight Guard: crea un Elf Warrior.', h: j => { j.activa('Midnight Guard', 'Create'); j.resuelve(); } },
+      { t: 'Se disparan Midnight Guard y Altar of the Brood: se endereza y cada oponente muele una carta.', h: j => j.resuelve(2) }] },
+  { id: 'monolito-orbe', nombre: 'Basalt Monolith + Mesmeric Orb', familia: 'Biblioteca', gana: 'Mueles tu biblioteca entera, si quieres', biblioteca: {},
+    cartas: [['Basalt Monolith', 'bf'], ['Mesmeric Orb', 'bf']], mana: '',
+    idea: 'Basalt Monolith da {C}{C}{C} y se endereza por {3}: solo, no gana nada. Con Mesmeric Orb, cada vez que se endereza mueles una carta: tu mazo pasa al cementerio, carta por carta.',
+    ojo: "No gana solo: es la mitad de un plan. Sirve para llenar el cementerio y seguir desde ahí, o para vaciar tu biblioteca con Thassa's Oracle. Tú decides cuándo parar. No le hace nada a los oponentes: Mesmeric Orb solo muele a quien endereza.",
+    vuelta: [
+      { t: 'Gira Basalt Monolith: {C}{C}{C}.', h: j => j.activa('Basalt Monolith', 'Add') },
+      { t: 'Paga {3} para enderezarlo. Se dispara Mesmeric Orb.', h: j => { j.activa('Basalt Monolith', 'Untap'); j.resuelve(); } },
+      { t: 'Se resuelve: mueles una carta.', h: j => j.resuelve() }] },
+  { id: 'niv-curiosidad', nombre: 'Niv-Mizzet, the Firemind + Curiosity', familia: 'Biblioteca', gana: 'Un punto de daño por cada carta de tu biblioteca', biblioteca: {},
+    cartas: [['Niv-Mizzet, the Firemind', 'bf'], ['Curiosity', 'bf', 'Niv-Mizzet, the Firemind']], mana: '',
+    idea: 'Cada vez que robas, Niv-Mizzet hace 1 de daño. Cada vez que le hace daño a un oponente, Curiosity te deja robar. Una cosa lleva a la otra.',
+    ojo: 'Gasta tu biblioteca: una carta por punto de daño. En Commander, contra tres oponentes de 40 vidas no alcanza para todos, así que conviene que ya vengan golpeados. Curiosity dice «puedes»: detente antes de robar la última más una. Ophidian Eye hace lo mismo.',
+    inicio: [{ t: 'Gira a Niv-Mizzet para robar una carta. Su disparo apunta a un oponente.', h: j => { j.activa('Niv-Mizzet, the Firemind', 'Draw'); j.resuelve(); j.apunta('rival'); } }],
+    vuelta: [
+      { t: 'Se resuelve: 1 de daño. Se dispara Curiosity.', h: j => j.resuelve() },
+      { t: 'Robas una carta y Niv-Mizzet se dispara otra vez: apunta a un oponente.', h: j => { j.resuelve(); j.apunta('rival'); } }] },
+  { id: 'mindcrank-ascension', nombre: 'Mindcrank + Bloodchief Ascension', familia: 'Biblioteca', gana: 'Un punto de daño elimina a un oponente', biblioteca: {},
+    cartas: [['Mindcrank', 'bf'], ['Bloodchief Ascension', 'bf', null, { quest: 3 }], ['Goblin Fireslinger', 'bf']], mana: '',
+    idea: 'Con Mindcrank, el oponente que pierde vidas muele esa misma cantidad. Con tres contadores, Bloodchief Ascension le quita 2 vidas por cada carta que va a su cementerio. Cada una alimenta a la otra.',
+    ojo: 'Cualquier pérdida de vidas lo empieza; aquí la da Goblin Fireslinger. Afecta al oponente que la recibió: para los demás hay que empezar de nuevo. Bloodchief Ascension necesita antes sus tres contadores: uno por cada turno en que un oponente perdió 2 o más vidas.',
+    inicio: [
+      { t: 'Gira a Goblin Fireslinger: 1 de daño a un oponente. Se dispara Mindcrank.', h: j => { j.activa('Goblin Fireslinger', 'deals 1'); j.apunta('rival'); j.resuelve(); } },
+      { t: 'Muele una carta, y Bloodchief Ascension le quita 2 vidas. Se dispara Mindcrank, ahora por 2.', h: j => j.resuelve(2) }],
+    vuelta: [
+      { t: 'Muele dos cartas: Bloodchief Ascension se dispara dos veces.', h: j => j.resuelve() },
+      { t: 'Se resuelve una: pierde 2 vidas y tú ganas 2. Mindcrank se dispara otra vez, con la otra todavía esperando.', h: j => j.resuelve() }] },
+  { id: 'brecha-congelar', nombre: "Underworld Breach + Brain Freeze + Lion's Eye Diamond", familia: 'Biblioteca', gana: 'Todos los oponentes sin biblioteca', biblioteca: { gy: 6 },
+    cartas: [['Underworld Breach', 'bf'], ["Lion's Eye Diamond", 'gy'], ['Brain Freeze', 'gy']], mana: '',
+    idea: "Underworld Breach deja lanzar desde el cementerio exiliando otras tres cartas. Lion's Eye Diamond cuesta {0} y da el maná para Brain Freeze, que tiene tormenta: con cada hechizo se copia más veces. Dos de ellas te muelen a ti y pagan los próximos escapes; las demás van a los oponentes.",
+    ojo: 'La primera vuelta solo te repone el cementerio; desde la segunda sobran copias, y cada vez dos más. Con bibliotecas de 90 cartas son diez vueltas. Todo pasa en un turno: Underworld Breach se sacrifica al empezar el paso final. Para partir necesitas seis cartas de más en el cementerio.',
+    alRepetir: 'Cada vuelta tiene dos copias más que la anterior: en la décima los tres oponentes quedan sin biblioteca, y a ti te quedan 30 cartas.',
+    vuelta: [
+      { t: "Lanza Lion's Eye Diamond desde el cementerio: exilias otras tres cartas.", h: j => { j.escapa("Lion's Eye Diamond"); j.resuelve(); } },
+      { t: "Sacrifícalo por {U}{U}{U} (descartas la mano, que está vacía) y lanza Brain Freeze desde el cementerio, exiliando otras tres. El original te apunta a ti.", h: j => { j.activa("Lion's Eye Diamond", 'Add', 'UUU'); j.escapa('Brain Freeze'); j.apunta('Tú'); } },
+      { t: 'Se resuelve la tormenta: una copia por cada hechizo de antes. Una más te apunta a ti; las demás, a los oponentes.', h: j => { j.resuelve(); j.reparte(1, 3); } },
+      { t: 'Se resuelven todas: tu cementerio vuelve a tener con qué pagar otra vuelta.', h: j => j.resuelve(S.stack.length) }] },
 ];
+/** Para la mesa de combos: cartas conocidas y todas distintas (Tainted Pact mira los nombres). No es el mazo de nadie. */
+const BIBLIOTECA_DE_BANCO = ['Island', 'Swamp', 'Forest', 'Mountain', 'Plains', 'Command Tower', 'Exotic Orchard', 'Evolving Wilds', 'Terramorphic Expanse', 'Reliquary Tower', 'Rogue\'s Passage', 'Myriad Landscape', 'Temple of the False God', 'Path of Ancestry',
+  'Breeding Pool', 'Watery Grave', 'Steam Vents', 'Hallowed Fountain', 'Overgrown Tomb', 'Blood Crypt', 'Godless Shrine', 'Temple Garden', 'Stomping Ground', 'Sacred Foundry', 'Polluted Delta', 'Misty Rainforest', 'Flooded Strand', 'Arid Mesa',
+  'Sol Ring', 'Arcane Signet', 'Mind Stone', 'Fellwar Stone', 'Commander\'s Sphere', 'Thought Vessel', 'Wayfarer\'s Bauble', 'Solemn Simulacrum', 'Burnished Hart', 'Lightning Greaves', 'Swiftfoot Boots', 'Skullclamp',
+  'Counterspell', 'Negate', 'Brainstorm', 'Ponder', 'Preordain', 'Opt', 'Divination', 'Mulldrifter', 'Cyclonic Rift', 'Pongify', 'Rapid Hybridization', 'Swan Song',
+  'Doom Blade', 'Go for the Throat', 'Murder', 'Damnation', 'Phyrexian Arena', 'Sign in Blood', 'Night\'s Whisper', 'Gray Merchant of Asphodel',
+  'Cultivate', 'Kodama\'s Reach', 'Rampant Growth', 'Farseek', 'Beast Within', 'Eternal Witness', 'Harmonize', 'Llanowar Elves',
+  'Lightning Bolt', 'Chaos Warp', 'Blasphemous Act', 'Vandalblast', 'Faithless Looting', 'Shivan Dragon', 'Guttersnipe', 'Abrade',
+  'Swords to Plowshares', 'Path to Exile', 'Wrath of God', 'Disenchant', 'Serra Angel', 'Sun Titan', 'Ghostly Prison', 'Mentor of the Meek', 'Austere Command', 'Return to Dust',
+  'Putrefy', 'Terminate', 'Mortify', 'Growth Spiral', 'Izzet Charm', 'Lightning Helix', 'Azorius Charm', 'Dreadbore', 'Vindicate', 'Coiling Oracle'];
+/** Lo que lleva la mesa: { gy } si el combo de la lista usa bibliotecas; en los tuyos, si alguna carta muele, roba o las nombra (ficha.js). */
+const bibliotecasDe = c => c.biblioteca || (!COMBOS.includes(c) && c.cartas.some(([n]) => { const k = cardByName(n); return k && fichaDe(k).usaBiblioteca; }) ? {} : null);
 /** Los disparos simultáneos se ordenan como quieras (CR 603.3b): Ulalek arriba. */
 function ulalekArriba() { const u = o => (/^Ulalek/.test(o.name) ? 1 : 0); S.stack.sort((a, b) => u(a) - u(b)); }
 /** Las copias que entraron desde esa altura: la de Ulalek, debajo de las demás (CR 405.3). */
@@ -447,13 +562,23 @@ function montarCombo(c) {
     const card = cardByName(n), nombre = card ? card.n : n;
     if (zona === 'hand') anotarEnLaMano('you', nombre);
     else if (zona === 'gy') moverCarta('you', 'pila', nombre, 'gy');
-    else { const q = agregarAlCampo('you', nombre); q.tapped = false; q.sick = !!mareo; if (mas) cambiarContadores(q, '+1/+1', mas, { aMano: true }); puestas.push([q, une]); }
+    else {
+      const q = agregarAlCampo('you', nombre), ct = typeof mas === 'object' ? mas : { '+1/+1': mas };   // un número son contadores +1/+1; { quest: 3 }, de otro tipo
+      q.tapped = false; q.sick = !!mareo; for (const t in ct || {}) if (ct[t]) cambiarContadores(q, contadorDe(t), ct[t], { aMano: true });
+      puestas.push([q, une]);
+    }
   }
   for (const [q, une] of puestas) { const t = une && puestas.find(x => x[0] !== q && x[0].name === une); if (t) unirA(q.id, t[0].id, { manual: true }); }
   S.pool.you = c.mana || '';
   if (c.vida) corregirVida('you', c.vida);
-  S.stack = []; S.log = []; S.pend = [];
-  S.combo = { id: c.id, nombre: c.nombre, paso: 0 };
+  const bib = bibliotecasDe(c);
+  if (bib) {
+    const lista = BIBLIOTECA_DE_BANCO.filter(n => cardByName(n) && !c.cartas.some(x => x[0] === n)).slice(0, 90 + (bib.gy || 0));
+    seatList().forEach((s, i) => { const l = lista.slice(0, 90), k = i * 23; S.lib[s] = [...l.slice(k), ...l.slice(0, k)]; });
+    lista.slice(90).forEach(n => moverCarta('you', 'pila', n, 'gy'));
+  }
+  S.stack = []; S.log = []; S.pend = []; S.espera = []; S.vidaTurno = null; S.robosTurno = null;
+  S.combo = { id: c.id, nombre: c.nombre, paso: 0, piezas: c.cartas.map(x => x[0]), ...(bib ? { biblioteca: true } : {}) };
   Object.assign(COMBO, { fotos: [], lote: 0, vistos: 0, vuelta: null });
   mirarCombo();
 }
@@ -484,6 +609,7 @@ function comboTerminado() {
 function pasoDeCombo(c = comboPorId(S.combo.id)) {
   const l = pasosDelCombo(c), i = S.combo.paso;
   const p = l[i];
+  if (!p) throw new Error('el combo ya terminó');
   p.h(JUGAR);
   S.combo.paso = i + 1 < l.length ? i + 1 : (c.inicio || []).length;
   return p.t;
@@ -512,17 +638,19 @@ function fotoDeCombo() {
   for (const x of S.hastaFin || []) { const q = mios.has(x.id) && crece(x) && buscarPerm(x.id); if (q) for (const [k, n] of [['fuerza', x.dp], ['resistencia', x.dt]]) if (n) sumar(`turno|${q.token ? 'tus fichas' : q.name}|${k}`, n); }
   for (const m of S.pool.you) sumar('mana|' + m);
   for (const r of (S.poolR && S.poolR.you) || []) sumar(`mana|${r.m}|${r.fuente}`);
-  for (const [z, l] of [['mano', S.hand.you], ['gy', S.gy.you], ['ex', S.ex.you]]) for (const n of l) sumar(`${z}|${n}`);
+  const delCombo = S.combo.biblioteca && new Set(S.combo.piezas);   // las del cementerio que no son del combo son todas iguales: sirven para pagar o para nada
+  for (const [z, l] of [['mano', S.hand.you], ['gy', S.gy.you], ['ex', S.ex.you]]) for (const n of l) sumar(z === 'gy' && delCombo && !delCombo.has(n) ? 'gy|otras' : `${z}|${n}`);
+  if (S.combo.biblioteca) for (const s of seatList().slice(1)) sumar('molida|' + s, -zonaDe('lib', s).length);
   sumar('vida', S.life.you);
   for (const s of seatList().slice(1)) sumar('rival|' + s, -S.life[s]);
   sumar('biblioteca', S.lib.you.length);
   sumar('lanzados', (S.lanzados || []).length);
   const porTurno = [...S.bf.you, ...S.bf.opp].some(q => triggerClauses(q.card).some(cl => /for the first time/i.test(cl.cond)));   // la primera vez del turno no se repite
   const fijo = JSON.stringify([porTurno && S.vidaTurno ? S.vidaTurno.ya : 0, S.turn, S.active, S.step, S.lands, (S.pend || []).map(d => d.tipo), S.bf.opp.map(q => [q.name, estado(q), q.cont]), (S.hastaFin || []).filter(x => buscarPerm(x.id) && !(mios.has(x.id) && (soloClaves(x) || crece(x)))), S.gratis, S.rebajaSig, S.marcas]);
-  return { fijo, hay, pila: S.stack.map(o => `${o.name.replace(/ \((?:copia|ficha)\)/g, '')}|${o.targets || ''}|${o.pay === false ? 'no' : ''}`) };
+  return { fijo, hay, pila: S.stack.map(o => `${o.name.replace(/ \((?:copia|ficha)\)/g, '')}|${o.targets || ''}|${o.pay === false ? 'no' : ''}|${o.kind === 'trigger' ? o.effect : ''}`) };
 }
 /** Avisos que no ponen en duda la vuelta: decisiones que se toman al resolver, vidas en 0, prioridad, multikicker sin pagar. */
-const AVISO_NORMAL = /^(?:603\.3|704\.5a|117\.|903\.10a|702\.33d|707\.12$)/;
+const AVISO_NORMAL = /^(?:603\.3|201\.4|614\.12|704\.5a|117\.|903\.10a|702\.33d|707\.12$)/;
 /** Un aviso al entrar que solo nombra lo que el combo no usa («Echo…») tampoco. */
 function avisoDeLoQueNoUsa(msg) {
   const c = comboPorId(S.combo.id), no = Object.values((c && c.noUsa) || {}).flat(), partes = /^Playmat no aplica solo: /.test(msg) ? msg.match(/«[^»]*»/g) || [] : [];
@@ -538,12 +666,12 @@ function compararFotos(a, b) {
     const d = (b.hay.get(c) || 0) - (a.hay.get(c) || 0), tipo = c.split('|')[0];
     if (!d) continue;
     if (tipo === 'malo') { if (d > 0) return null; continue; }
-    if (tipo === 'rival') { gana[c] = d; continue; }   // negativo: el rival gana vida
+    if (tipo === 'rival' || tipo === 'molida') { gana[c] = d; continue; }   // negativo: el rival gana vida
     if (d > 0) gana[c] = d;
-    else if (c === 'vida' || c === 'biblioteca') gasta[c] = -d;   // se puede, mientras alcance
+    else if (c === 'vida' || c === 'biblioteca' || c === 'gy|otras') gasta[c] = -d;   // se puede, mientras alcance
     else return null;
   }
-  return Object.entries(gana).some(([c, d]) => d > 0) ? { gana, gasta } : null;
+  return Object.entries(gana).some(([c, d]) => d > 0 && !c.startsWith('ex|')) ? { gana, gasta } : null;   // exiliar cartas tuyas, solo, no es ganar algo
 }
 /** Mira la mesa después de una jugada. COMBO.lote (una por cada cosa que se deshace junta) lo sube la interfaz. */
 function mirarCombo() {
@@ -572,7 +700,7 @@ function buscarVuelta() {
     const dudas = [...new Set(F.slice(j + 1, i + 1).flatMap(f => f.dudas))], largo = i - j;
     const antes = j - largo >= 0 ? compararFotos(F[j - largo], F[j]) : null;
     const crece = !!antes && Object.keys(r.gana).some(c => r.gana[c] > (antes.gana[c] || 0)) && Object.keys(antes.gana).every(c => (r.gana[c] || 0) >= antes.gana[c]);
-    const topes = [r.gasta.vida ? Math.ceil(S.life.you / r.gasta.vida) - 1 : Infinity, r.gasta.biblioteca ? Math.floor(S.lib.you.length / r.gasta.biblioteca) : Infinity];
+    const topes = [r.gasta.vida ? Math.ceil(S.life.you / r.gasta.vida) - 1 : Infinity, r.gasta.biblioteca ? Math.floor(S.lib.you.length / r.gasta.biblioteca) : Infinity, r.gasta['gy|otras'] ? Math.floor((F[i].hay.get('gy|otras') || 0) / r.gasta['gy|otras']) : Infinity];
     return { ...r, dudas, pasos: largo, crece, elige: F.slice(j + 1, i + 1).some(f => f.elige), tope: Math.min(...topes) };
   }
   return null;
@@ -592,7 +720,7 @@ function deshacerEnCombo() {
 function resumenVuelta(v) {
   const g = new Map(), sumar = (k, n, texto) => { const x = g.get(k) || { k, n: 0, texto }; x.n += n; g.set(k, x); };
   const pl = (n, uno, varios) => `${n.toLocaleString('es')} ${n === 1 ? uno : varios}`;
-  const riv = {};
+  const riv = {}, mol = {};
   for (const [c, d] of Object.entries(v.gana)) {
     const [tipo, a, b] = c.split('|');
     if (tipo === 'mana') sumar('mana' + a, d * a.length, n => `${n.toLocaleString('es')} de maná {${a[0]}}`);
@@ -602,6 +730,7 @@ function resumenVuelta(v) {
     else if (tipo === 'turno') sumar('cont' + b + a, d, n => `+${n.toLocaleString('es')} de ${b} para ${a} este turno`);
     else if (tipo === 'vida') sumar('vida', d, n => `${pl(n, 'vida', 'vidas')} para ti`);
     else if (tipo === 'rival') riv[a] = d;
+    else if (tipo === 'molida') mol[a] = d;
     else if (tipo === 'mano') sumar('mano', d, n => pl(n, 'carta más en la mano', 'cartas más en la mano'));
     else if (tipo === 'gy') sumar('gy', d, n => pl(n, 'carta más en tu cementerio', 'cartas más en tu cementerio'));
     else if (tipo === 'lanzados') sumar('lanz', d, n => pl(n, 'hechizo lanzado', 'hechizos lanzados'));
@@ -612,11 +741,33 @@ function resumenVuelta(v) {
     if (ds.every(d => d === ds[0])) sumar('rival', ds[0], n => (n > 0 ? `cada oponente pierde ${pl(n, 'vida', 'vidas')}` : `cada oponente gana ${pl(-n, 'vida', 'vidas')}`));
     else rs.forEach((s, i) => { if (ds[i]) sumar('rival' + s, ds[i], n => `${pname(s)} ${n > 0 ? 'pierde' : 'gana'} ${pl(Math.abs(n), 'vida', 'vidas')}`); });
   }
-  const orden = k => ['rival', 'mana', 'ficha', 'campo', 'vida', 'cont', 'mano', 'gy', 'lanz'].findIndex(x => k.startsWith(x));
+  const ms = rs.map(s => mol[s] || 0), carta = n => pl(n, 'carta', 'cartas');
+  if (ms.some(Boolean)) {
+    if (ms.every(d => d === ms[0])) sumar('molida', ms[0], n => `cada oponente muele ${carta(n)}`);
+    else rs.forEach((s, i) => { if (ms[i]) sumar('molida' + s, ms[i], n => `${pname(s)} muele ${carta(n)}`); });
+  }
+  const orden = k => ['rival', 'molida', 'mana', 'ficha', 'campo', 'vida', 'cont', 'mano', 'gy', 'lanz'].findIndex(x => k.startsWith(x));
   return [...g.values()].sort((a, b) => orden(a.k) - orden(b.k));
 }
 /** La vuelta le quita vidas a un solo oponente, el que elijas como objetivo: cada vez puede ser otro. */
 const unoPorVuelta = v => { const ds = seatList().slice(1).map(s => v.gana['rival|' + s] || 0); return !!v.elige && ds.length > 1 && ds.filter(Boolean).length === 1 && Math.max(...ds) > 0; };
+/** Lo que cuesta cada vuelta y se va a acabar: «1 carta de tu biblioteca». '' si nada. */
+const costoVuelta = (v, n = 1) => [['vida', 'vida', 'vidas'], ['biblioteca', 'carta de tu biblioteca', 'cartas de tu biblioteca'], ['gy|otras', 'carta de tu cementerio', 'cartas de tu cementerio']]
+  .filter(x => v.gasta[x[0]]).map(([k, uno, varios]) => { const t = v.gasta[k] * n; return `${t.toLocaleString('es')} ${t === 1 ? uno : varios}`; }).join(' y ');
+/** Cómo terminó: { gano, texto } o null si se sigue jugando. */
+function finDeCombo() {
+  if (S.fin) return S.fin.gana === 'you' ? { gano: true, texto: `Fue por ${S.fin.porque}: las vidas de los demás no importan.` } : null;
+  if (rivalesFuera()) return { gano: true, texto: 'Todos los oponentes quedaron fuera de la partida.' };
+  if (!S.combo || !S.combo.biblioteca) return null;
+  const rs = seatList().slice(1), sin = rs.filter(s => !zonaDe('lib', s).length);
+  if (!sin.length) return null;
+  return sin.length === rs.length ? { gano: true, texto: 'Ningún oponente tiene biblioteca: cada uno pierde cuando le toque robar.' } : { gano: false, texto: `${sin.map(pname).join(' y ')} ${sin.length === 1 ? 'se quedó' : 'se quedaron'} sin biblioteca: pierde${sin.length === 1 ? '' : 'n'} cuando le${sin.length === 1 ? '' : 's'} toque robar.` };
+}
+/** Cuántas vueltas faltan para dejar sin biblioteca a todos los oponentes (null si no muele a todos). */
+function vueltasParaMoler(v) {
+  const rs = seatList().slice(1), ds = rs.map(s => v.gana['molida|' + s] || 0);
+  return ds.every(d => d > 0) ? Math.max(...rs.map((s, i) => Math.ceil(zonaDe('lib', s).length / ds[i]))) : null;
+}
 /** Cuántas vueltas faltan para dejar en 0 a todos los oponentes (null si no les quita vida a todos). */
 function vueltasParaGanar(v) {
   const rs = seatList().slice(1), ds = rs.map(s => v.gana['rival|' + s] || 0);

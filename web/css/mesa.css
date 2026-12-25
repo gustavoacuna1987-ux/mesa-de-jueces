@@ -596,6 +596,8 @@ td.calor.fuerte { color: var(--oro-tx); font-weight: 650; }
 .cmb-tit { flex: 1; font-family: var(--serif); font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmb-paso { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; line-height: 1.35; }
 .cmb-bts { display: flex; gap: 6px; flex: none; }
+.cmb-bib { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 2px 0 6px; font-size: .9em; color: var(--tx2); }
+.cmb-bib b { color: var(--tx); }
 .cmb-v { font-size: 14px; line-height: 1.4; color: var(--tx2); }
 .cmb-v b { color: var(--ok); } .cmb-v.duda b { color: var(--warn); }
 .cmb-v .btn { margin-left: 6px; }

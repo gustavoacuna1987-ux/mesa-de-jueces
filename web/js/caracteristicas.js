@@ -10,10 +10,12 @@
    ========================================================================= */
 
 /* ---------- palabras clave ---------- */
-const PALABRAS_CLAVE = /^(?:flying|first strike|double strike|deathtouch|defender|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance|ward|flash|devoid|annihilator|kicker|multikicker|cycling|basic landcycling|\w+cycling|evoke|cascade|bloodthirst|emerge|equip|protection from|shroud|soulbond|prowess|convoke|changeling|split second|fear|intimidate|persist|undying|\w+walk)\b/i;
+const PALABRAS_CLAVE = /^(?:flying|first strike|double strike|deathtouch|defender|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance|ward|flash|devoid|annihilator|kicker|multikicker|cycling|basic landcycling|\w+cycling|evoke|cascade|storm|escape(?=\s*[—–])|bloodthirst|emerge|equip|protection from|shroud|soulbond|prowess|convoke|changeling|split second|fear|intimidate|persist|undying|\w+walk)\b/i;
 /** ¿El párrafo es una línea de palabras clave («Flying, trample, protection from instants»)? */
-const piezasClave = par => (/^enchant\b/i.test(par) ? [par.replace(/\.$/, '')] : par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/));
-const esLineaClave = par => /^enchant\b/i.test(par) || piezasClave(par).every(k => PALABRAS_CLAVE.test(k.trim()));
+const piezasClave = par => (/^enchant\b/i.test(par) || RE_ESCAPE.test(par) ? [par.replace(/\.$/, '')] : par.replace(/\.$/, '').split(/,\s*(?![^{]*\})/));
+/** «Escape—{2}{U}, Exile five other cards from your graveyard.» (tormenta.js) */
+const RE_ESCAPE = /^escape\s*[—–-]\s*((?:\{[^}]+\})+), exile (\w+) other cards from your graveyard\.?$/i;
+const esLineaClave = par => /^enchant\b/i.test(par) || RE_ESCAPE.test(par) || piezasClave(par).every(k => PALABRAS_CLAVE.test(k.trim()));
 /** «Annihilator 2» → { nombre: 'annihilator', valor: 2 }; «Ward—Pay 7 life» → { nombre: 'ward' }. */
 function leerClave(k) {
   const m = k.trim().match(PALABRAS_CLAVE);
@@ -96,7 +98,7 @@ function sumarClave(C, nombre, valor, fuente) {
 let CAR_CACHE = { firma: null, mapa: null };
 function firmaMesa() {
   let s = '';
-  for (const p of ['you', 'opp']) { for (const q of S.bf[p]) s += `${q.id},${q.adj || ''},${q.tipo || ''},${q.cont ? JSON.stringify(q.cont) : ''},${q.par || ''},${q.gana ? JSON.stringify(q.gana) : ''};`; s += '|'; }
+  for (const p of ['you', 'opp']) { for (const q of S.bf[p]) s += `${q.id},${q.adj || ''},${q.tipo || ''},${q.color || ''},${q.cont ? JSON.stringify(q.cont) : ''},${q.par || ''},${q.gana ? JSON.stringify(q.gana) : ''};`; s += '|'; }
   return s + JSON.stringify(S.hastaFin || []);
 }
 /** Calcula las características de todos los permanentes de la mesa (por capas). */
@@ -126,6 +128,8 @@ function calcularMesa() {
       C.origen.push({ fuente: a.name, texto: `es una tierra${m[1] ? ' incolora' : ''} con «${m[3]}» y pierde sus otras habilidades` });
     }
   }
+  const pintados = coloresPintados();   // capa 5: Painter's Servant (biblioteca.js)
+  if (pintados) for (const q of todos) M.get(q.id).colores = sumarColores(M.get(q.id).colores, pintados);
   for (const a of todos) if (a.adj && enMesa(a.adj)) M.get(a.id).unidaA = enMesa(a.adj);
   for (const q of todos) {   // emparejadas: las dos siguen siendo criaturas del mismo jugador (CR 702.95e)
     const b = q.par && enMesa(q.par), esC = x => M.get(x.id).tipos.includes('creature');

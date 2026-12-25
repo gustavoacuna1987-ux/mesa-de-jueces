@@ -17,6 +17,7 @@ function momentoDe(cond, nombre = '') {
   if (/^when(?:ever)? (?:you|an opponent|another player|a player|each player|one or more opponents) casts? /.test(c)) return { ok: true };
   if (quienSale(cond, nombre)) return { ok: true };   // motor-disparos.js
   if (/\bleaves?\b/.test(c)) return { ok: false, motivo: `No detecta cuándo sale del campo: «${cond}»` };
+  if (cuandoEntendido(cond, nombre)) return { ok: true };   // biblioteca.js
   if (/\benters\b/.test(c)) return { ok: true };
   if (/\battacks\b/.test(c) && /^when/.test(c)) return { ok: true };
   if (/^at the beginning of /.test(c)) return { ok: true };
@@ -34,11 +35,12 @@ const CLAVE_SI = ['ward', 'evoke', 'devoid', 'flying', 'reach', 'menace', 'haste
   'kicker',   // paso 5: lanzar.js
   'multikicker',   // paso 8: lanzar.js
   'cascade',   // paso 10: cascada.js
+  'storm', 'escape',   // etapa 2e: tormenta.js
   'bloodthirst', 'soulbond',   // paso 16: lanzar.js
   'persist', 'undying', 'intimidate'];   // cementerio.js, motor-reglas.js
 const CLAVE_AVISA = ['hexproof', 'shroud', 'protection'];
 /** Palabras clave que solo cuentan fuera del campo (al lanzar, desde la mano): no se avisan al entrar. */
-const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'emerge', 'flash', 'enchant'];
+const CLAVE_FUERA_DEL_CAMPO = ['cycling', 'basic landcycling', 'landcycling', 'evoke', 'kicker', 'multikicker', 'cascade', 'storm', 'escape', 'emerge', 'flash', 'enchant'];
 const nombreClave = k => { const m = k.trim().match(PALABRAS_CLAVE); return m ? m[0].toLowerCase().replace(/ from$/, '') : /^enchant\b/i.test(k) ? 'enchant' : k.toLowerCase(); };
 
 /** Entiende una parte o nada. */

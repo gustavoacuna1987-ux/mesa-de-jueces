@@ -51,7 +51,7 @@ function filtroPlural(txt) {
   return partes.length < 2 ? F0 : { ...F0, alternativas: partes.flatMap(p => leerFiltro(p).alternativas) };
 }
 /** Los jugadores que siguen en la partida y que `ctrl` puede apuntar, los rivales primero (CR 800.4a). */
-const jugadoresPosibles = (F0, ctrl) => (F0.jugadores ? [...seatList().filter(p => p !== ctrl), ...(F0.jugadores === 'todos' ? [ctrl] : [])].filter(p => S.life[p] > 0) : []);
+const jugadoresPosibles = (F0, ctrl) => (F0.jugadores ? [...seatList().filter(p => p !== ctrl), ...(F0.jugadores === 'todos' ? [ctrl] : [])].filter(p => !estaFuera(p)) : []);
 /** ¿El permanente cumple el filtro, mirado por el jugador `ctrl`? */
 function cumpleFiltroPerm(q, F0, ctrl) {
   if (!q) return false;
@@ -318,7 +318,7 @@ const laUnida = src => (src && src.adj && buscarPerm(src.adj) ? [buscarPerm(src.
 function vidasDe(p, n, o, f) {
   if (!n) return;
   const ev = cambiarVida(p, n, { por: o.ctrl });
-  f.push(...conMensaje(ev, F('ok', `${pname(p)} ${n > 0 ? 'gana' : 'pierde'} ${Math.abs(ev.d)} vida${Math.abs(ev.d) === 1 ? '' : 's'} → ${S.life[p]}`, '119.3')), ...(n < 0 ? sinVidas([p]) : []));
+  f.push(...conMensaje(ev, F('ok', `${n > 0 ? quien(p, 'Ganas', 'gana') : quien(p, 'Pierdes', 'pierde')} ${Math.abs(ev.d)} vida${Math.abs(ev.d) === 1 ? '' : 's'} → ${S.life[p]}`, '119.3')), ...(n < 0 ? sinVidas([p]) : []));
 }
 /**
  * Qué hace cada verbo de ORACIONES: (o, g, c) con c = { f: hallazgos, perms: objetivos en la mesa que siguen
@@ -329,7 +329,7 @@ const VERBOS = {
     perms.forEach(q => f.push(...ganarControl(q, o.ctrl, { hastaFin: g.hastaFin, fuente })));
     if (g.objetivo.cadaRival && S.seats > 2) f.push(F('note', 'De los otros oponentes también puedes tomar una: Playmat solo lleva el campo del Oponente 1, hazlo a mano', '613.1b'));
   },
-  enderezarEsos: (o, g, { f, esos }) => { esos.forEach(q => { q.tapped = false; f.push(F('ok', `Se endereza ${q.name}`, '701.26b')); }); },
+  enderezarEsos: (o, g, { f, esos }) => { esos.forEach(q => { enderezarPerm(q); f.push(F('ok', `Se endereza ${q.name}`, '701.26b')); }); },
   concederEsos: (o, g, { f, esos, fuente }) => {
     esos.forEach(q => {
       if (g.siempre) {   // «That token gains haste»: sin plazo, dura mientras esté en el campo (CR 611.2a)
@@ -408,8 +408,8 @@ const VERBOS = {
   },
   mejorar: (o, g, { f, perms }) => { perms.forEach(q => { mejorarHastaFin(q, g.dp, g.dt, o.name.split(' — ')[0]); f.push(F('ok', `${q.name} recibe ${g.dp >= 0 ? '+' : ''}${g.dp}/${g.dt >= 0 ? '+' : ''}${g.dt} hasta el fin del turno → ${ptVivo(q) || '?'}`, '613.4c')); }); },
   girar: (o, g, { f, perms }) => { perms.forEach(q => { q.tapped = true; f.push(F('ok', `Se gira ${q.name}`, '701.26a')); }); },
-  enderezar: (o, g, { f, perms }) => { perms.forEach(q => { q.tapped = false; f.push(F('ok', `Se endereza ${q.name}`, '701.26b')); }); },
-  girarOEnderezar: (o, g, { f, perms }) => { perms.forEach(q => { q.tapped = !q.tapped; f.push(F('ok', `Se ${q.tapped ? 'gira' : 'endereza'} ${q.name}`, q.tapped ? '701.26a' : '701.26b', 'Girar lo que ya está girado no hace nada: por eso se hace lo contrario de como estaba. Si no quieres, desmarca «Hacerlo» en la pila.')); }); },
+  enderezar: (o, g, { f, perms }) => { perms.forEach(q => { enderezarPerm(q); f.push(F('ok', `Se endereza ${q.name}`, '701.26b')); }); },
+  girarOEnderezar: (o, g, { f, perms }) => { perms.forEach(q => { if (!enderezarPerm(q)) q.tapped = true; f.push(F('ok', `Se ${q.tapped ? 'gira' : 'endereza'} ${q.name}`, q.tapped ? '701.26a' : '701.26b', 'Girar lo que ya está girado no hace nada: por eso se hace lo contrario de como estaba. Si no quieres, desmarca «Hacerlo» en la pila.')); }); },
   girarUnida: (o, g, { f, src }) => {
     const qs = laUnida(src);
     if (!qs.length) f.push(F('note', 'No está unida a nada: no se gira ni se endereza nada', '608.2b'));
@@ -417,11 +417,11 @@ const VERBOS = {
   },
   enderezarTodas: (o, g, { f }) => {
     const qs = cadaUno(o, g.cada).filter(q => q.tapped);
-    qs.forEach(q => { q.tapped = false; });
+    qs.forEach(enderezarPerm);
     f.push(F('ok', qs.length ? `Se enderezan ${qs.length}: ${qs.map(q => q.name).join(', ')}` : `No hay nada girado que enderezar (${filtroAlEspanol(g.cada)})`, '701.26b'));
   },
   enderezarHasta: (o, g, { f }) => { enderezarHasta(o, g, f); },   // copiar.js
-  enderezarse: (o, g, { f, src }) => { if (src) { src.tapped = false; f.push(F('ok', `Se endereza ${src.name}`, '701.26b')); } else f.push(F('note', 'El permanente ya no está: no se endereza nada', '608.2b')); },
+  enderezarse: (o, g, { f, src }) => { if (src) { enderezarPerm(src); f.push(F('ok', `Se endereza ${src.name}`, '701.26b')); } else f.push(F('note', 'El permanente ya no está: no se endereza nada', '608.2b')); },
   contadores: (o, g, { f, perms, src }) => {
     const blancos = g.objetivo ? perms : g.si ? (src ? [src] : []) : cadaUno(o, g.cada);
     if (!blancos.length) f.push(F('note', g.cada ? `No tienes nada que cumpla (${filtroAlEspanol(g.cada)}): no se ponen contadores` : 'No hay dónde poner los contadores', '608.2b'));

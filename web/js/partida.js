@@ -20,7 +20,8 @@ function barajarLista(l) {
   return l;
 }
 
-const hayBiblioteca = p => !!(S.partida && S.partida.mazo && S.partida.mazo[p]);
+/** ¿Playmat lleva la biblioteca de p? En la partida, si trajo su mazo; en la mesa de combos, las de todos si el combo las usa. */
+const hayBiblioteca = p => !!(S.combo ? S.combo.biblioteca : S.partida && S.partida.mazo && S.partida.mazo[p]);
 const enMulligan = () => !!(S.partida && S.partida.fase === 'mulligan');
 /** «Robas» / «Oponente roba»: el registro habla de tú a tú. */
 const quien = (p, tu, otro) => (p === 'you' ? tu : `${pname(p)} ${otro}`);
@@ -30,21 +31,25 @@ const quien = (p, tu, otro) => (p === 'you' ? tu : `${pname(p)} ${otro}`);
 function robarCartas(p, n = 1) {
   const f = [], robadas = [];
   for (let i = 0; i < n; i++) {
-    if (!S.lib[p].length) {
-      if (S.partida) { S.partida.vacia = S.partida.vacia || {}; S.partida.vacia[p] = true; }
+    const ev = suceso('robar', { p });   // pizarra.js: Laboratory Maniac y Jace lo reemplazan (biblioteca.js)
+    f.push(...hallazgosDe(ev));
+    if (ev.nulo) break;
+    if (ev.vacia) {
+      anotarVacia(p);
       f.push(F('err', `${quien(p, 'Intentas', 'intenta')} robar de una biblioteca vacía: pierde la partida la próxima vez que alguien reciba prioridad`, '704.5b',
         'Robar de una biblioteca vacía no «falla sin más»: es una acción basada en estado que hace perder (CR 121.4).'));
       break;
     }
-    robadas.push(...moverDeArriba(p, 1, 'hand'));
+    robadas.push(ev.nombre);
   }
   if (robadas.length) f.unshift(F('ok', `${quien(p, 'Robas', 'roba')} ${p === 'you' ? robadas.join(', ') : `${robadas.length} carta${robadas.length > 1 ? 's' : ''}`}`, '121.1',
-    `Quedan ${S.lib[p].length} en la biblioteca.`));
+    `Quedan ${zonaDe('lib', p).length} en la biblioteca.`));
   return f;
 }
 function robar(p, n = 1) {
-  const f = robarCartas(p, n);
-  return push(`${quien(p, 'Robas', 'roba')} ${n} carta${n > 1 ? 's' : ''}`, worst(f), f);
+  const f = robarCartas(p, n), e = push(`${quien(p, 'Robas', 'roba')} ${n} carta${n > 1 ? 's' : ''}`, worst(f), f);
+  soltarDisparos();   // «cuando robas una carta»
+  return e;
 }
 
 /* ---------- empezar una partida ---------- */

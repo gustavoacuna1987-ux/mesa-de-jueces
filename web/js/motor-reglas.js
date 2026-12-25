@@ -187,7 +187,7 @@ function actCast(p, name, opts = {}) {
 
   if (card && isType(card, 'land')) return actLand(p, name);
 
-  if (card && opts.desde === 'gy') f.push(permisoCementerio(p, card));   // cementerio.js
+  if (card && opts.desde === 'gy') f.push(opts.escape ? permisoEscape(p, card, opts.escape) : permisoCementerio(p, card));   // cementerio.js
   if (opts.alResolver) f.push(F('ok', 'Se lanza mientras se resuelve otra habilidad: no importan los tiempos', '608.2g', 'Nadie recibe prioridad hasta que termine de resolverse; queda arriba de la pila.'));   // cascada.js
   else if (fast) {
     if (S.priority !== p) f.push(F('warn', `${pname(p)} no tiene la prioridad`, '117.1b', 'Solo se puede lanzar un hechizo cuando tienes la prioridad.'));
@@ -230,7 +230,6 @@ function actCast(p, name, opts = {}) {
     }
     if (has(card, 'split second')) f.push(F('note', 'Segundo dividido: nadie podrá responder salvo con habilidades de maná', '702.61a', 'Mientras esté en la pila se bloquean hechizos y habilidades activadas no de maná.'));
     if (has(card, "can't be countered")) f.push(F('note', 'No puede ser contrarrestado', '101.2', 'Los contrahechizos que apunten a este hechizo no lo detendrán.'));
-    if (has(card, 'storm')) f.push(F('note', 'Tormenta: cuenta los hechizos lanzados antes en este turno', '702.40a', 'Las copias se ponen en la pila encima del original.'));
   }
 
   const lvl = worst(f);
@@ -241,6 +240,7 @@ function actCast(p, name, opts = {}) {
       rebajas: total && total.rebajas.length ? total.rebajas : undefined, kicker: (opts.kicker || []).length ? opts.kicker.slice() : undefined, multikicker: opts.multikicker || undefined, evocado: opts.evocar && card && typeof costeEvocar === 'function' && costeEvocar(card) ? true : undefined });
     if (card && typeof registrarLanzamiento === 'function') registrarLanzamiento(p, card);
     if (!opts.fromCmd && !opts.copia) moverCarta(p, opts.desde || 'hand', name, 'pila');   // solo una copia
+    if (opts.escape) { S.stack[S.stack.length - 1].escapado = true; opts.escape.exilia.forEach(n => moverCarta(p, 'gy', n, 'ex')); }   // tormenta.js: es parte del coste
     S.priority = p; S.passes = 0;
     if (!opts.alResolver) f.push(F('note', `${p === 'you' ? 'Conservas' : pname(p) + ' conserva'} la prioridad tras lanzar`, '117.3c', 'Quien lanza un hechizo recibe de nuevo la prioridad y puede encadenar otra acción.'));
   }
@@ -250,6 +250,7 @@ function actCast(p, name, opts = {}) {
   if (spellId && card) fireTriggers({ type: 'cast', card, ctrl: p, desde: opts.fromCmd ? 'cmd' : opts.copia ? null : opts.desde || 'hand' }, spellId);
   if (spellId && card && typeof dispararAlLanzar === 'function') dispararAlLanzar(p, card, spellId);   // «When you cast this spell»
   if (spellId && card && typeof dispararCascada === 'function') dispararCascada(p, card, spellId);   // Cascada (cascada.js)
+  if (spellId && card) dispararTormenta(p, card, spellId);   // tormenta.js
   if (spellId && card && typeof dispararDesdeCementerio === 'function') dispararDesdeCementerio(p, card, spellId);   // Ugin's Binding (cementerio.js)
   return entry;
 }
@@ -467,7 +468,7 @@ function actResolve() {
   if (o.kind === 'spell' && isPermanentSpell(o.card)) {
     entered = entrar(o.ctrl, o.name, { name: o.isCopy ? o.card.n + ' (ficha)' : o.name, card: o.card, sick: true, token: !!o.isCopy,
       pateado: (o.multikicker || 0) + (o.kicker || []).length,   // veces que se pagó el kicker (CR 702.33d)
-      ...(o.contadoresCmd ? { contadoresCmd: o.contadoresCmd } : {}), ...(o.evocado ? { evocado: true } : {}) });   // Opal Palace (dinamicas.js) y evocar (lanzar.js, CR 702.74a)
+      ...(o.contadoresCmd ? { contadoresCmd: o.contadoresCmd } : {}), ...(o.evocado ? { evocado: true } : {}), ...(o.escapado ? { escapado: true } : {}) });   // Opal Palace (dinamicas.js) y evocar (lanzar.js, CR 702.74a)
     if (o.isCopy) f.push(F('ok', `Entra al campo una FICHA copia de ${o.card.n}`, '111.13', 'La ficha tiene las características del hechizo copiado. Si deja el campo, deja de existir (CR 111.7).'));
     else f.push(F('ok', `${o.name} entra al campo de batalla`, '608.3a'));
     f.push(...hallazgosDe(entered));
@@ -536,6 +537,7 @@ function actSBA() {
       else if (S.cmdDmg[s] >= 14) f.push(F('warn', `${pname(s)} lleva ${S.cmdDmg[s]}/21 de daño de tu comandante`, '903.10a', 'Le quedan ' + (21 - S.cmdDmg[s]) + ' puntos antes de perder.'));
     if (S.cmdTaken.you >= 21) f.push(F('err', `Has recibido ${S.cmdTaken.you} de daño de un mismo comandante y pierdes la partida`, '903.10a'));
   }
+  for (const s of seatList()) if ((S.vacias || {})[s]) f.push(F('err', `${pname(s)} robó de una biblioteca vacía y pierde la partida`, '704.5b'));
   for (const s of seatList()) {
     const veneno = (S.contJug && S.contJug[s] && S.contJug[s].poison) || 0;
     if (veneno >= 10) f.push(F('err', `${pname(s)} tiene ${veneno} contadores de veneno y pierde la partida`, '704.5c'));
@@ -569,7 +571,7 @@ function advance(f) {
     const sigue = typeof quienSigue === 'function' ? quienSigue(f) : OPP(S.active);   // turno extra (control.js, CR 500.7)
     S.step = 0; S.turn++; S.active = sigue; S.lands = { you: 0, opp: 0 };
     const quietos = S.bf[S.active].filter(q => q.tapped && typeof noSeEndereza === 'function' && noSeEndereza(q));
-    for (const q of S.bf[S.active]) { if (!quietos.includes(q)) q.tapped = false; q.sick = false; }
+    for (const q of S.bf[S.active]) { if (!quietos.includes(q)) enderezarPerm(q); q.sick = false; }
     if (f) f.push(F('note', `Comienza el turno ${S.turn} de ${pname(S.active)}: endereza sus permanentes y pierden el mareo de invocación`, '502.3'));
     if (f && quietos.length) f.push(F('note', `${quietos.map(q => q.name).join(', ')} no se endereza${quietos.length > 1 ? 'n' : ''}: su texto lo impide`, '502.3'));
     if (typeof alEmpezarTurnoControl === 'function') alEmpezarTurnoControl(f);   // Emrakul (control.js, CR 724)
@@ -584,7 +586,7 @@ function advance(f) {
   const quien = S.active;
   const KEY = { upkeep: 'upkeep', draw: 'draw step', main1: 'precombat main phase', begin: 'combat', end: 'end step', main2: 'postcombat main phase' };
   const k = KEY[step().k];
-  if (k) setTimeout(() => { fireTriggers({ type: 'step', step: k, player: quien }, null); if (k === 'end step') dispararAlFinal(); if (typeof renderAll === 'function') renderAll(); }, 0);
+  if (k) setTimeout(() => { soltarDisparos(); fireTriggers({ type: 'step', step: k, player: quien }, null); if (k === 'end step') dispararAlFinal(); if (typeof renderAll === 'function') renderAll(); }, 0);
 }
 
 function push(text, lvl, findings) {

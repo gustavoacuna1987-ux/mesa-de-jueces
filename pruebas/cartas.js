@@ -972,3 +972,117 @@ carta(["Death Baron", "Joraga Treespeaker", "Homura, Human Ascendant", 'Ninja Te
   igual([pt(b), tieneClave(b, 'flying'), tieneClave(b, 'menace')], ['2/2', false, false], 'ni la Esencia ni el nivel 2');
   igual(habilidadesDePerm(e).filter(h => h.tipo === 'mana').length, 1, 'todavía no es de nivel 5');
 });
+
+/* ---------- biblioteca (etapa 2e): moler, robar, ganar y los disparos que lo miran ---------- */
+/** Con bibliotecas para los cuatro, como en la mesa de combos: n cartas iguales cada oponente. */
+function mesaBiblio(pool, op = {}, n = 20, cartaRival = 'Wastes') { mesaCarta(pool, op); S.combo = { biblioteca: true }; for (const s of seatList().slice(1)) { S.lib[s] = Array(n).fill(cartaRival); S.gy[s] = []; } }
+const enBib = () => seatList().map(s => zonaDe('lib', s).length);
+const cierraCombo = fn => { try { fn(); } finally { S.combo = null; } };
+carta(['Glimpse the Unthinkable', 'Traumatize', 'Bruvac the Grandiloquent'], 'moler: tantas, la mitad, o el doble; si no alcanzan, todas (CR 701.17b)', ([g, t, b]) => cierraCombo(() => {
+  mesaBiblio('UB', { mano: [g] }); lanzaBien(g); igual(puedeApuntar(g).length, 4, 'también a ti'); apunta(g, 'Oponente 2'); resuelve(); igual([enBib(), S.gy.opp2.length, S.life.opp2], [[10, 20, 10, 20], 10, 40]);
+  mesaBiblio('CCCUU', { mano: [t] }, 21); lanzaBien(t); apunta(t, 'Oponente 1'); resuelve(); igual(enBib(), [10, 11, 21, 21], 'la mitad de 21, hacia abajo: 10');
+  mesaBiblio('UB', { mano: [g] }, 15); hay(b); lanzaBien(g); apunta(g, 'Oponente 1'); const e = resuelve(); igual([enBib(), estaFuera('opp')], [[10, 0, 15, 15], false], 'quedarse sin cartas no hace perder'); cierto(/20 en vez de 10/.test(mensajes(e)));
+  mesaBiblio('UB', { mano: [g] }); hay(b); lanzaBien(g); S.stack.length && elegirObjetivos(S.stack[0].id, [[candidatosObjetivo(S.stack[0], objetivosPedidos(S.stack[0])[0]).find(c => c.p === 'you')]]); resuelve(); igual(enBib()[0], 0, 'a ti no te lo dobla: 10 de 10');
+}));
+carta(['Mesmeric Orb', 'Basalt Monolith', 'Grizzly Bears'], 'cada enderezado muele una a quien lo controla; en el paso de enderezar, espera al mantenimiento', ([o, m, b]) => cierraCombo(() => {
+  mesaBiblio(''); hay(o); const q = hay(m); activaBien(q, 'Add'); activaBien(q, 'Untap'); resuelveUno(); igual([S.stack.length, q.tapped, enBib()[0]], [1, false, 10]); resuelve(); igual([enBib(), S.gy.you.length], [[9, 20, 20, 20], 1]);
+  const x = hay(b, 'opp'); x.tapped = true; enderezarPerm(x); revisarMuertes([]); resuelve(); igual(enBib(), [9, 19, 20, 20]); enderezarPerm(x); revisarMuertes([]); igual(S.stack.length, 0, 'ya estaba enderezado');
+  q.tapped = false; const y = hay(b); y.tapped = true; S.active = 'opp3'; S.step = STEPS.length - 1; S.active = 'opp'; const luego = [], st = window.setTimeout; window.setTimeout = f => { luego.push(f); return 0; };
+  try { actNoResponse(); igual([S.active, step().k, y.tapped, S.stack.length], ['you', 'untap', false, 0]); actNoResponse(); luego.forEach(f => f()); } finally { window.setTimeout = st; } igual([step().k, S.stack.length], ['upkeep', 1]);
+}));
+carta(['Altar of the Brood', 'Grizzly Bears'], 'cada otro permanente tuyo que entra muele una a cada oponente', ([a, b]) => cierraCombo(() => {
+  mesaBiblio('CG', { mano: [b] }); disparar(entrar('you', a)); igual(S.stack.length, 0, 'ella misma no'); lanzaBien(b); resuelve(); igual(enBib(), [10, 19, 19, 19]); disparar(entrar('opp', b)); resuelve(); igual(enBib(), [10, 19, 19, 19]);
+}));
+carta(['Mindcrank', 'Lightning Bolt', 'Blood Artist'], 'el rival que pierde vidas muele esa cantidad', ([m, l]) => cierraCombo(() => {
+  mesaBiblio('R', { mano: [l] }); hay(m); lanzaBien(l); apunta(l, 'Oponente 3'); resuelve(); igual([enBib(), S.life.opp3], [[10, 20, 20, 17], 37]); cambiarVida('you', -5); revisarMuertes([]); resuelve(); igual(enBib()[0], 10, 'tú no');
+}));
+carta(['Bloodchief Ascension', 'Goblin Fireslinger', 'Profane Memento'], 'con tres contadores castiga cada carta que va al cementerio de un rival', ([b, g, p]) => cierraCombo(() => {
+  mesaBiblio(''); const q = hay(b), t = hay(g); molerCartas('opp', 1); revisarMuertes([]); igual(S.stack.length, 0, 'sin contadores no se dispara (CR 603.4)');
+  cambiarContadores(q, contadorDe('quest'), 3); molerCartas('opp', 2); revisarMuertes([]); igual(S.stack.length, 2, 'una vez por carta'); resuelve(); igual([S.life.opp, S.life.you], [36, 44]);
+  molerCartas('opp2', 1); revisarMuertes([]); S.stack[0].pay = false; resuelve(); igual([S.life.opp2, S.life.you], [40, 44], 'es opcional'); molerCartas('you', 1); revisarMuertes([]); igual(S.stack.length, 0, 'a tu cementerio no');
+  const f = agregarAlCampo('opp', 'Eldrazi Spawn'); f.token = true; moverPermanente(f.id, 'gy'); revisarMuertes([]); igual(S.stack.length, 0, 'una ficha no es una carta (CR 111.1)');
+  mesaBiblio(''); const r = hay(b); empieza('end'); igual(S.stack.length, 0, 'nadie perdió vidas'); mesaBiblio(''); const s = hay(b), u = hay(g); activaBien(u, 'deals'); apunta(g, 'Oponente 1'); resuelve(); u.tapped = false; activaBien(u, 'deals'); apunta(g, 'Oponente 1'); resuelve(); empieza('end'); igual(S.stack.length, 1, 'perdió 2'); resuelve(); igual(contadoresDe(s)[contadorDe('quest')], 1);
+  mesaBiblio('', {}, 20, 'Grizzly Bears'); hay(p); molerCartas('opp', 2); molerCartas('you', 3); revisarMuertes([]); resuelve(); igual(S.life.you, 42, 'solo criaturas, solo del rival');
+}));
+carta(['Niv-Mizzet, the Firemind', 'Curiosity', 'Vodalian Wave-Knight'], 'robas y hace 1; ese daño te deja robar otra', ([n, c]) => cierraCombo(() => {
+  mesaBiblio(''); const q = hay(n); activaBien(q, 'Draw'); resuelveUno(); igual([S.hand.you.length, S.stack.length], [1, 1]); apunta('Niv-Mizzet', 'Oponente 1'); resuelve(); igual([S.life.opp, S.stack.length], [39, 0]);
+  unida(c, q); q.tapped = false; activaBien(q, 'Draw'); resuelveUno(); apunta('Niv-Mizzet', 'Oponente 1'); resuelveUno(); igual([S.life.opp, S.stack.map(o => o.name.split(' — ')[0])], [38, [c]]); S.stack[0].pay = false; resuelve(); igual(S.hand.you.length, 2, 'puedes no robar');
+  mesaBiblio(''); const k = hay('Vodalian Wave-Knight'), k2 = hay('Vodalian Wave-Knight'); robar('you', 1); resuelve(); igual(pt(k), '4/4', 'el otro le pone uno'); 
+}));
+carta(['Laboratory Maniac', 'Jace, Wielder of Mysteries', 'Divination'], 'robar sin biblioteca gana en vez de perder (CR 614.11)', ([l, j, d]) => cierraCombo(() => {
+  mesaBiblio('CCU', { lib: [] }); lanzaBien(d); resuelve(); igual([estaFuera('you'), !!S.fin], [true, false], 'sin ellas, pierdes'); 
+  for (const n of [l, j]) { mesaBiblio('CCU', { lib: ['Wastes'] }); hay(n); lanzaBien(d); resuelve(); igual([S.fin.gana, S.hand.you, estaFuera('you')], ['you', ['Wastes'], false], n); }
+  mesaBiblio('CCU', { lib: [] }); hay(l, 'opp'); lanzaBien(d); resuelve(); igual(!!S.fin, false, 'el del rival no te sirve');
+  mesaBiblio('', { lib: Array(9).fill('Wastes') }); const q = hay(j); cambiarContadores(q, LEALTAD, 4); activaBien(q, 'Draw seven'); resuelve(); igual([S.fin || null, S.hand.you.length], [null, 7], 'quedan 2');
+  mesaBiblio('', { lib: Array(7).fill('Wastes') }); const r = hay(j); cambiarContadores(r, LEALTAD, 4); activaBien(r, 'Draw seven'); resuelve(); igual(S.fin.gana, 'you'); S.stack = [];
+  mesaBiblio(''); const s = hay(j); activaBien(s, 'mills two'); apunta(j, 'Oponente 2'); resuelve(); igual([enBib(), S.hand.you.length], [[9, 20, 18, 20], 1]);
+}));
+carta(['Nekusar, the Mindrazer', 'Scrawling Crawler', 'Black Widow, Agile Avenger', 'Leela, Sevateem Warrior', 'Notion Thief'], 'los robos de los rivales: cada uno, el segundo del turno, o todos menos el del paso de robar', ([n, c, w, l]) => cierraCombo(() => {
+  mesaBiblio(''); hay(n); hay(c); robarCartas('opp2', 1); revisarMuertes([]); igual(S.stack.length, 2); resuelve(); igual(vidas(), [40, 40, 38, 40]); robarCartas('you', 1); revisarMuertes([]); igual(S.stack.length, 0);
+  mesaBiblio(''); const q = hay(w); robarCartas('opp', 1); robarCartas('opp3', 1); revisarMuertes([]); igual(S.stack.length, 0); robarCartas('opp', 2); revisarMuertes([]); igual(S.stack.length, 1, 'solo el segundo'); resuelve(); igual([pt(q), S.hand.you.length], ['3/3', 1]);
+  mesaBiblio(''); const L = hay(l); S.active = 'opp'; S.step = PASO_DE('draw'); robarCartas('opp', 2); revisarMuertes([]); igual(S.stack.length, 1, 'el primero del paso no cuenta');
+}));
+carta(['Coastal Piracy', 'Grizzly Bears', 'Bident of Thassa', 'Sword of Body and Mind'], '«cuando hace daño de combate a un jugador»', ([p, b, , s]) => cierraCombo(() => {
+  mesaBiblio(''); hay(p); const x = hay(b), y = hay(b); ataca(x, y); pega(); igual(S.stack.length, 2, 'una por criatura'); S.stack[1].pay = false; resuelve(); igual([S.hand.you.length, S.life.opp], [1, 36]);
+  hacerDano({ fuente: x, jugador: 'opp', n: 1 }); revisarMuertes([]); igual(S.stack.length, 0, 'no era de combate');
+  mesaBiblio(''); const z = hay(b), e = hay(s); unirA(e.id, z.id, { manual: true }); ataca(z); pega(); resuelve(); igual([S.life.opp, cuantos(/Wolf/), enBib()], [36, 1, [10, 10, 20, 20]]);
+}));
+carta(['Dreadhound', 'Grizzly Bears', 'Centaur Vinecrasher'], '«muere o va al cementerio desde una biblioteca»: cada cosa, una vez', ([d, b, v]) => cierraCombo(() => {
+  mesaBiblio('', { lib: ['Wastes', 'Wastes', 'Wastes'] }, 20, 'Grizzly Bears'); hay(d); muere(hay(b)); igual(vidas(), [40, 39, 39, 39]); molerCartas('opp', 2); revisarMuertes([]); resuelve(); igual(vidas(), [40, 37, 37, 37]); molerCartas('you', 2); revisarMuertes([]); igual(S.stack.length, 0, 'Wastes no es criatura');
+}));
+carta(['Devourer of Memory', 'Glimpse the Unthinkable'], '«una o más cartas»: se dispara una vez por cada vez que mueles', ([d, g]) => cierraCombo(() => {
+  mesaBiblio('CUB'); const q = hay(d); molerCartas('you', 3); revisarMuertes([]); igual(S.stack.length, 1); S.stack = []; activaBien(q, 'Mill'); resuelveUno(); igual([S.stack.length, S.gy.you.length], [1, 4]); molerCartas('opp', 2); revisarMuertes([]); igual(S.stack.length, 1, 'las del rival no');
+}));
+carta(["Thassa's Oracle", 'Leyline of Anticipation', 'Panharmonicon'], 'gana si la devoción al azul alcanza a la biblioteca; si no, deja una arriba', ([o, l]) => cierraCombo(() => {
+  const entra = () => { disparar(entrar('you', o)); return resuelve(); };
+  mesaBiblio('', { lib: ['Wastes', 'Swamp'] }); entra(); igual(S.fin && S.fin.gana, 'you', 'devoción 2, quedan 2');
+  mesaBiblio('', { lib: [] }); entra(); igual(S.fin.gana, 'you'); mesaBiblio('', { lib: [] }); const x = entrar('you', o); disparar(x); moverPermanente(x.q.id, 'gy'); resuelve(); igual(S.fin.gana, 'you', 'sin Oráculo la devoción es 0, y 0 alcanza a 0');
+  mesaBiblio('', { lib: ['Wastes', 'Swamp', 'Forest', 'Island'] }); entra(); cierto(!S.fin); const d = pendiente('tomarArriba'); igual(d.cartas, ['Wastes', 'Swamp']); cumplirTomarArriba(d.id, 1, 'arriba'); igual(S.lib.you, ['Swamp', 'Forest', 'Island', 'Wastes']);
+  mesaBiblio('', { lib: ['Wastes', 'Swamp', 'Forest', 'Island'] }); hay(l); entra(); igual(S.fin.gana, 'you', 'Leyline suma {U}{U}');
+}));
+carta(['Demonic Consultation', "Thassa's Oracle"], 'exilia seis y después hasta dar con la que nombraste', ([c]) => cierraCombo(() => {
+  const lib = ['Sol Ring', 'Wastes', 'Swamp', 'Forest', 'Island', 'Plains', 'Mind Stone', 'Sol Ring', 'Grizzly Bears'];
+  mesaBiblio('B', { lib }); lanzaBien(c); resuelve(); cumplirNombrar(pendiente('nombrar').id, 'Sol Ring'); igual([S.hand.you, S.lib.you, S.ex.you.length], [['Sol Ring'], ['Grizzly Bears'], 7], 'la primera se fue entre las seis');
+  mesaBiblio('B', { lib }); lanzaBien(c); resuelve(); const d = pendiente('nombrar'); igual(cumplirNombrar(d.id, 'No Existe').lvl, 'err'); cumplirNombrar(d.id, cartaAjena('you')); igual([S.hand.you, S.lib.you, S.ex.you.length, estaFuera('you')], [[], [], 9, false]);
+}));
+carta('Tainted Pact', 'de a una: te la quedas, sigues, o termina al repetir nombre', ([t]) => cierraCombo(() => {
+  const abre = lib => { mesaBiblio('BC', { lib }); lanzaBien(t); resuelve(); };
+  abre(['Wastes', 'Swamp', 'Forest']); cumplirPacto(pendiente('pacto').id, 'seguir'); cumplirPacto(pendiente('pacto').id, 'mano'); igual([S.hand.you, S.ex.you, S.lib.you], [['Swamp'], ['Wastes'], ['Forest']]);
+  abre(['Wastes', 'Swamp', 'Wastes', 'Forest']); cumplirPacto(pendiente('pacto').id, 'todo'); igual([S.hand.you, S.ex.you.length, S.lib.you, (S.pend || []).length], [[], 3, ['Forest'], 0]);
+  abre(['Wastes', 'Swamp', 'Forest']); cumplirPacto(pendiente('pacto').id, 'todo'); igual([S.ex.you.length, S.lib.you], [3, []]);
+}));
+carta(['Brain Freeze', 'Dark Ritual', 'Lotus Petal', 'Tendrils of Agony', 'Grapeshot'], 'tormenta: una copia por cada hechizo de antes, de cualquiera; cada copia con su objetivo', ([b, r, p, t]) => cierraCombo(() => {
+  mesaBiblio('BUUBB', { mano: [r, p, b] }); lanzaBien(p); lanzaBien(r); S.stack = []; S.priority = 'you'; lanzaBien(b); igual(S.stack.length, 2); apunta(b, 'Oponente 1'); S.priority = 'you'; resuelveUno();
+  const copias = S.stack.filter(o => o.isCopy); igual(copias.length, 2); apunta(b, 'Oponente 2'); dejarObjetivos(copias[0].id); resuelve(); igual(enBib(), [10, 14, 17, 20]);
+  mesaBiblio('CCBB', { mano: [t] }); lanzaBien(t); apunta(t, 'Oponente 1'); resuelve(); igual(vidas(), [42, 38, 40, 40], 'sin hechizos antes, no hay copias');
+  mesaBiblio('BCCBB', { mano: [r, t] }); lanzaBien(r); resuelve(); S.pool.you = 'CCBB'; lanzaBien(t); apunta(t, 'Oponente 1'); const i = S.stack.findIndex(o => o.kind === 'spell'); S.stack.splice(i, 1); resuelveUno(); igual(S.stack.length, 1, 'aunque contrarresten el original'); apunta(t, 'Oponente 1'); resuelve(); igual(S.life.opp, 38);
+}));
+carta(['Underworld Breach', "Lion's Eye Diamond", 'Brain Freeze', 'Diamond Lion'], 'escape desde el cementerio, y la mano como coste', ([u, l, b, d]) => cierraCombo(() => {
+  mesaBiblio('', { gy: [l, 'Wastes', 'Swamp', 'Forest', 'Island'], mano: ['Sol Ring', 'Mind Stone'] }); cierto(lanzarConEscape('you', l, ['Wastes', 'Swamp', 'Forest']).lvl === 'err', 'sin la Brecha no');
+  const B = hay(u); igual(escapesDe('you', cardByName(l)), [{ coste: '{0}', n: 3, fuente: u }]); igual(escapesDe('you', cardByName('Wastes')), [], 'las tierras no');
+  cierto(lanzarConEscape('you', l, ['Wastes', 'Swamp']).lvl === 'err'); cierto(lanzarConEscape('you', l, ['Wastes', 'Swamp', l]).lvl === 'err', '«otras»'); cierto(lanzarConEscape('you', l, ['Wastes', 'Swamp', 'Forest']).lvl !== 'err');
+  igual([S.gy.you, S.ex.you.length], [['Island'], 3]); resuelve(); activaBien(elQue(l), 'Add', { color: 'UUU' }); igual([S.pool.you, S.hand.you, [...S.gy.you].sort()], ['UUU', [], ['Island', "Lion's Eye Diamond", 'Mind Stone', 'Sol Ring']]);
+  cierto(lanzarConEscape('you', 'Mind Stone', ['Sol Ring', 'Island', l]).lvl !== 'err'); igual(S.pool.you, 'U'); S.stack = []; empieza('end'); resuelve(); igual(enCampo(u).length, 0); 
+  mesaBiblio('', { mano: ['Sol Ring'] }); const D = hay(d); activaBien(D, 'Add', { color: 'RRR' }); igual([S.pool.you, S.hand.you.length, S.gy.you.length], ['RRR', 0, 2]);
+}));
+carta(["Uro, Titan of Nature's Wrath", 'Woe Strider', 'Underworld Rage-Hound'], 'escape impreso: se queda, y entra con sus contadores', ([u, w]) => cierraCombo(() => {
+  const otras = ['Wastes', 'Swamp', 'Forest', 'Island', 'Plains'];
+  mesaBiblio('CGU'); lanzaBien(u); resuelve(); igual([enCampo(u).length, S.gy.you, S.life.you], [0, [u], 43], 'desde la mano se sacrifica'); 
+  mesaBiblio('GGUU', { gy: [u, ...otras] }); cierto(lanzarConEscape('you', u, otras).lvl !== 'err'); resuelve(); igual([enCampo(u).length, S.gy.you, S.life.you], [1, [], 43]);
+  mesaBiblio('CCCBB', { gy: [w, ...otras] }); cierto(lanzarConEscape('you', w, otras.slice(0, 4)).lvl !== 'err'); resuelve(); igual([pt(elQue(w)), S.gy.you], ['5/4', ['Plains']]);
+}));
+carta(["Painter's Servant", 'Grindstone', 'Sol Ring', 'Grizzly Bears', 'Paladin en-Vec'], 'todo es del color elegido: moler se repite hasta el final', ([p, g, s, b, pal]) => cierraCombo(() => {
+  mesaBiblio('CCC', {}, 21); const G = hay(g); activaBien(G, 'mills'); apunta(g, 'Oponente 1'); resuelve(); igual(enBib()[1], 19, 'Wastes no tiene color: no se repite');
+  mesaBiblio('CCC', {}, 21); const q = hay(p), H = hay(g), a = hay(s), o = hay(b); igual(siguienteDecision().tipo, 'color'); elegirColor(q.id, 'B'); igual([caracteristicas(a).colores, caracteristicas(o).colores, coloresDeCarta(cardByName('Wastes'))], ['B', 'GB', 'B']); cierto(descriptorVivo(a, 'black')); cierto(!descriptorVivo(a, 'colorless'));
+  activaBien(H, 'mills'); apunta(g, 'Oponente 1'); resuelve(); igual([enBib(), S.gy.opp.length], [[10, 0, 21, 21], 21], 'la última vez sale una sola');
+  mesaBiblio('CCC', {}, 21, 'Grizzly Bears'); const K = hay(g); activaBien(K, 'mills'); apunta(g, 'Oponente 2'); resuelve(); igual(enBib()[2], 0, 'todas verdes: también'); 
+}));
+carta(['Maddening Cacophony', 'Shivan Fire', 'Field Research', 'Dismantling Blow'], '«si pagaste el kicker, en vez de eso…»', ([m, s, f, d]) => cierraCombo(() => {
+  mesaBiblio('CU', { mano: [m] }, 21); lanzaBien(m); resuelve(); igual(enBib(), [10, 13, 13, 13]); mesaBiblio('CUCCCU', { mano: [m] }, 21); lanzaBien(m, { kicker: ['{3}{U}'] }); resuelve(); igual(enBib(), [10, 10, 10, 10], 'la mitad de 21, hacia arriba: 11');
+  for (const [pool, k, dano] of [['R', [], 2], ['RCCCC', ['{4}'], 4]]) { mesaBiblio(pool, { mano: [s] }); const q = hay('Darksteel Colossus', 'opp'); lanzaBien(s, { kicker: k }); apunta(s, q); resuelve(); igual(q.dano, dano); }
+  mesaBiblio('CCUCCU', {}); lanzaBien(f, { kicker: ['{2}{U}'] }); resuelve(); igual(S.hand.you.length, 3); mesaBiblio('CCWCCU', {}); const r = hay('Sol Ring', 'opp'); lanzaBien(d, { kicker: ['{2}{U}'] }); apunta(d, r); resuelve(); igual([enCampo('Sol Ring', 'opp').length, S.hand.you.length], [0, 2]);
+}));
+carta(['Boomer Scrapper', 'Hada Freeblade', 'Roxanne, Starfall Savant', 'Grizzly Bears'], '«cuando entra o ataca» y «esta u otra… entra»', ([b, h, , g]) => {
+  mesaCarta(); const q = entrar('you', b); disparar(q); igual(S.stack.length, 1, 'al entrar'); S.stack = []; q.q.sick = false; ataca(q.q); igual(S.stack.length, 1, 'al atacar');
+  mesaCarta(); const e = entrar('you', h); disparar(e); igual(S.stack.length, 1, 'ella misma'); S.stack = []; disparar(entrar('you', g)); igual(S.stack.length, 0, 'no es Ally'); disparar(entrar('opp', h)); igual(S.stack.filter(o => o.srcPerm === e.q.id).length, 0, 'la del rival no'); S.stack = []; disparar(entrar('you', h)); igual(S.stack.length, 2, 'las dos');
+});

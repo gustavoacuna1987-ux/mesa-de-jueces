@@ -314,6 +314,7 @@ function siguienteDecision() {
     for (const q of S.bf[p] || []) {
       if (q.imprintPend) return { clave: 'imp' + q.id, tipo: 'impronta', q };
       if (faltaTipo(q)) return { clave: 'tipo' + q.id, tipo: 'tipo', q };
+      if (faltaColor(q)) return { clave: 'color' + q.id, tipo: 'color', q };   // biblioteca.js
       if (esAura(q) && !q.adj && !q.unirNo) return { clave: 'unir' + q.id, tipo: 'unir', q };
     }
   }
@@ -529,7 +530,7 @@ function condicionLarga(r) {
 function manaSirve(r, card, uso = 'hechizo') {
   if (!card) return false;
   const c = String(r.cond || '').toLowerCase();
-  const incolora = !(card.c || '');
+  const incolora = !coloresDeCarta(card);
   const esDe = sub => has(card, 'changeling') || subtiposDe(card).some(s => norm(s) === norm(sub));
   if (/colorless eldrazi/.test(c)) return incolora && esDe('Eldrazi') && (uso === 'hechizo' || /activate abilities/.test(c));
   if (/^cast colorless spells?$/.test(c)) return uso === 'hechizo' && incolora;
@@ -589,6 +590,8 @@ const UNA_ES = { creature: 'una criatura', artifact: 'un artefacto', enchantment
 /** «if you control a creature with power 4 or greater» → «no controlas una criatura con poder 4 o más». */
 function faltaSiIntermedio(efecto) {
   const ef = String(efecto || '').trim();
+  const otra = otraCondicion(ef);
+  if (otra) return otra.x.falta(otra.m);
   let m = ef.match(RE_SI_CONTROLAS);
   if (m) return `no controlas ${numeroEn(m[1])} o más ${TIPO_ES[tipoSingular(m[2])] || m[2]}`;
   m = ef.match(RE_SI_CONTROLAS_UNA);
@@ -596,8 +599,23 @@ function faltaSiIntermedio(efecto) {
   const mv = m[1].match(RE_CON_VALOR), desc = (mv ? m[1].replace(mv[0], '') : m[1]).trim().toLowerCase();
   return `no controlas ${UNA_ES[desc] || desc}${mv ? ` con ${VALOR_ES[mv[1]]} ${mv[2]} o ${mv[3] === 'greater' ? 'más' : 'menos'}` : ''}`;
 }
-function cumpleSiIntermedio(ctrl, efecto) {
-  const ef = String(efecto || '').trim();
+/** Las demás condiciones que se saben revisar: { re, cumple(m, ctrl, src), falta(m) }. src: la carta de la habilidad, si sigue en el campo. */
+const vidasPerdidas = p => (S.vidaTurno && S.vidaTurno.k === claveTurno() && (S.vidaTurno.perdio || {})[p]) || 0;
+const CONDICIONES_SI = [
+  { re: /^if (?:this \w+|it) has (\w+) or more ([+-]\d+\/[+-]\d+|\w+) counters on it, /i,   // Bloodchief Ascension
+    cumple: (m, ctrl, src) => (src ? (contadoresDe(src)[contadorDe(m[2])] || 0) >= numeroEn(m[1]) : null), falta: m => `no tiene ${numeroEn(m[1])} o más contadores de ${contadorDe(m[2])}` },
+  { re: /^if (an opponent|you) lost (?:(\w+) or more )?life this turn, /i,
+    cumple: (m, ctrl) => seatList().some(p => (/^you$/i.test(m[1]) ? p === ctrl : p !== ctrl) && vidasPerdidas(p) >= (m[2] ? numeroEn(m[2]) : 1)), falta: m => `${/^you$/i.test(m[1]) ? 'no perdiste' : 'ningún oponente perdió'} ${m[2] ? `${numeroEn(m[2])} o más vidas` : 'vidas'} este turno` },
+];
+function otraCondicion(ef) {
+  for (const x of CONDICIONES_SI) { const m = ef.match(x.re); if (m && (!/or more/.test(m[0]) || numeroEn(m[1]) || numeroEn(m[2]))) return { x, m }; }
+  return null;
+}
+/** Una condición al principio de una oración que se sabe revisar: lo que calzó, o null (ficha.js). */
+const leerSi = t => t.match(RE_SI_CONTROLAS) || t.match(RE_SI_CONTROLAS_UNA) || (otraCondicion(t) || {}).m || null;
+function cumpleSiIntermedio(ctrl, efecto, src = null) {
+  const ef = String(efecto || '').trim(), otra = otraCondicion(ef);
+  if (otra) return otra.x.cumple(otra.m, ctrl, src);
   let m = ef.match(RE_SI_CONTROLAS);
   if (m) return cuantosControla(ctrl, tipoSingular(m[2])) >= numeroEn(m[1]);
   m = ef.match(RE_SI_CONTROLAS_UNA);   // «if you control a creature with power 4 or greater»

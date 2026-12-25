@@ -316,7 +316,7 @@ function cargarMesaGuardada() {
 }
 function mesaNueva() {
   Object.assign(S, {
-    contJug: {}, danoTurno: null, vidas: [], vidaTurno: null, arribaConocida: {},
+    contJug: {}, danoTurno: null, espera: [], vidaTurno: null, robosTurno: null, fin: null, vacias: {}, arribaConocida: {},
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
     pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, marcas: { you: [], opp: [] }, gratis: [], hastaFin: [], alFinal: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },

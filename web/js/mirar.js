@@ -76,7 +76,7 @@ function cumplirTomarArriba(id, k, destino) {
     f.push(...hallazgosDe(ev));
   }
   if (tomada && destino === 'hand') { f.push(F('ok', `Revelas ${tomada} y va a tu mano`, '701.20a')); }
-  if (d.resto === 'fondo') { S.lib[p].push(...S.lib[p].splice(0, vistas.length)); if (vistas.length) f.push(F('ok', `Al fondo de tu biblioteca: ${vistas.join(', ')}`, '401.4')); }
+  if (d.resto === 'fondo') { const l = S.lib[p].splice(0, vistas.length); S.lib[p].push(...(d.azar ? barajarLista(l) : l)); if (vistas.length) f.push(F('ok', `Al fondo de tu biblioteca${d.azar ? ', en orden al azar' : ''}: ${vistas.join(', ')}`, '401.4')); }
   else if (d.resto === 'hand') { moverDeArriba(p, vistas.length, 'hand'); vistas.forEach(n => f.push(F('ok', `${n} va a tu mano`, '701.20a'))); }
   else if (d.resto === 'ex') { moverDeArriba(p, vistas.length, 'ex'); if (vistas.length) f.push(F('ok', `Se exilian: ${vistas.join(', ')}`, '406.3', 'Quedan boca arriba en el exilio.')); }
   if (tomada && destino === 'arriba') { S.lib[p].unshift(tomada); f.push(F('ok', `Dejas ${tomada} arriba de tu biblioteca: la robas en tu próximo robo`, '401.4')); }

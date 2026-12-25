@@ -83,21 +83,23 @@ function effectSource(obj) {
   const modos = textoDeModos(obj);
   if (modos != null) return modos;
   // Y dentro de un instantáneo/conjuro, descartar los párrafos que sean habilidades disparadas.
-  return fichaDe(obj.card).instrucciones.join('\n');
+  const texto = fichaDe(obj.card).instrucciones.join('\n'), v = versionesKicker(texto);   // tormenta.js: «If this spell was kicked, … instead»
+  return v ? (fuePateado(obj) ? v.con : v.sin) : texto;
 }
 
 /** Ejecuta los efectos de un objeto que se está resolviendo, en el orden escrito (CR 608.2c). Devuelve hallazgos. */
 function applyEffects(obj) {
   for (const [campo, hacer] of RESOLUTORES) if (obj[campo] != null) return hacer(obj);   // cascada, custodia, evocar…
   const texto = effectSource(obj);
-  if (obj.kind !== 'spell' && cumpleSiIntermedio(obj.ctrl, texto) === false)
+  const deEsta = obj.srcPerm ? buscarPerm(obj.srcPerm) : null;
+  if (obj.kind !== 'spell' && cumpleSiIntermedio(obj.ctrl, texto, deEsta) === false)
     return [F('note', `Al resolverse ya no se cumple su condición (${faltaSiIntermedio(texto)}): no hace nada`, '603.4')];
   const plan = planDe(obj), c = { f: [], k: 0, previos: [], born: [] };
   if (plan.objetivos.length && !obj.objetivos)
     c.f.push(F('warn', 'No se eligieron objetivos: Playmat no hace la parte con «target»', '601.2c', 'Elige el objetivo cuando el objeto llega a la pila (se abre solo), o hazlo a mano.'));
   plan.pasos.forEach((paso, i) => {
     if (paso.si && i > 0) {   // «If you control…» en una oración que no es la primera
-      const vale = cumpleSiIntermedio(obj.ctrl, paso.si);
+      const vale = cumpleSiIntermedio(obj.ctrl, paso.si, deEsta);
       if (vale !== true) {
         c.f.push(vale === false ? F('note', `No se cumple la condición (${faltaSiIntermedio(paso.si)}): esa parte no hace nada`, '608.2c') : F('warn', `Revisa la condición y hazlo a mano: «${paso.s}»`, '608.2c'));
         if (paso.g && paso.g.objetivo) c.k++;
@@ -147,8 +149,8 @@ function hacerAccion(obj, a0, { f, born }) {
       a.loss ? '119.3' : '120.3', `Acumulado en esta secuencia: ${S.tally.dmg[opps[0]] || 0} a cada oponente.`));
   } else if (a.k === 'dmgAll') {
     anotar(seatList().map(s => hacerDano({ fuente, por: ctrl, jugador: s, n: a.n })), seatList(), F('ok', `${a.n} de daño a cada jugador (incluido tú)`, '120.3'));
-  } else if (a.k === 'gain') { anotar([cambiarVida(ctrl, a.n, { por: ctrl })], [], F('ok', `${pname(ctrl)} gana ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
-  else if (a.k === 'lose') { anotar([cambiarVida(ctrl, -a.n, { por: ctrl })], [ctrl], F('ok', `${pname(ctrl)} pierde ${a.n} vida(s) → ${S.life[ctrl]}`, '119.3')); }
+  } else if (a.k === 'gain') { anotar([cambiarVida(ctrl, a.n, { por: ctrl })], [], F('ok', `${quien(ctrl, 'Ganas', 'gana')} ${a.n} vida${a.n === 1 ? '' : 's'} → ${S.life[ctrl]}`, '119.3')); }
+  else if (a.k === 'lose') { anotar([cambiarVida(ctrl, -a.n, { por: ctrl })], [ctrl], F('ok', `${quien(ctrl, 'Pierdes', 'pierde')} ${a.n} vida${a.n === 1 ? '' : 's'} → ${S.life[ctrl]}`, '119.3')); }
   else if (a.k === 'draw') {
     if (hayBiblioteca(ctrl)) f.push(...robarCartas(ctrl, a.n));
     else f.push(F('note', `${pname(ctrl)} roba ${a.n} carta(s)`, '121.1', 'Sin partida en curso no hay biblioteca: apúntalo si importa.'));

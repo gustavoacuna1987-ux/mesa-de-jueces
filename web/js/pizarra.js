@@ -15,11 +15,15 @@
 /**
  * Tipos de suceso y sus datos:
  *   dano        { fuente (permanente o null), por (quién controla la fuente), a (permanente) | jugador, n, combate }
- *   vida        { p, d (con signo), motivo: 'dano' | 'efecto' | 'pago', por }  → previo; su disparo espera en S.vidas (soltarVidas)
+ *   vida        { p, d (con signo), motivo: 'dano' | 'efecto' | 'pago', por }  → previo
  *   zona        { p (el dueño), nombre, de, a, perm (si sale del campo), era (sus características justo antes), desaparece (ficha o copia) }
  *   entra       { q, p, puestos (contadores con los que entra) }
  *   contadores  { q, contador, d (con signo), alEntrar }  → antes, ahora
  *   destruir    { q }: solo se pregunta si algo lo evita; quien lo pide lo mueve
+ *   endereza    { q }: solo si estaba girado
+ *   robar       { p }: una carta  → nombre, o vacia si no quedaba ninguna
+ *   moler       { p, n, por }  → cartas (sus nombres)
+ * Lo que otras cartas ven pasar (vidas, daño, robos, cartas al cementerio…) espera en S.espera y se dispara con soltarDisparos().
  * Al volver, ev.nulo dice si no ocurrió; ev.antes y ev.despues son los hallazgos de los pasos 1 y 3.
  */
 const REEMPLAZOS = [], CONSECUENCIAS = [], DISPAROS = [];
@@ -53,7 +57,7 @@ const HECHOS = {
     if (ev.desaparece || ev.a === 'pila') return;
     if (ev.a === 'arriba') S.lib[ev.p].unshift(ev.nombre);
     else if (ev.a === 'fondo') S.lib[ev.p].push(ev.nombre);
-    else S[ev.a][ev.p].push(ev.nombre);
+    else zonaDe(ev.a, ev.p).push(ev.nombre);
   },
   entra: () => {},   // ya está puesto: se mira como sería en el campo (CR 614.12)
   contadores: ev => {
@@ -61,7 +65,12 @@ const HECHOS = {
     ev.ahora = fijarContador(ev.q, ev.contador, ev.previo + ev.d);
   },
   destruir: () => {},
+  endereza: ev => { ev.q.tapped = false; },
+  robar: ev => { const x = moverCarta(ev.p, 'lib', 0, 'hand'); if (x) ev.nombre = x.nombre; else ev.vacia = true; },
+  moler: ev => { ev.cartas = moverDeArriba(ev.p, ev.n, 'gy', ev.lote); },   // si hay menos, todas (CR 701.17b)
 };
+/** La zona de un jugador. Los oponentes 2 y 3 solo tienen las que hicieron falta (la mesa no dibuja su lado). */
+const zonaDe = (z, p) => S[z][p] || (S[z][p] = []);
 
 /** Propone un suceso y lo lleva hasta el final. Devuelve el suceso como quedó. */
 function suceso(tipo, datos) {
@@ -103,16 +112,16 @@ const sinVidas = ps => ps.filter(p => S.life[p] <= 0).map(avisoSinVidas);
  * Mueve una carta entre zonas de su dueño (CR 400.3). de: 'hand' | 'gy' | 'ex' | 'lib' | 'pila'; a: esas, 'arriba' o 'fondo'.
  * cual: posición o nombre (en el exilio, la última con ese nombre). Devuelve el suceso, o null si no estaba.
  */
-function moverCarta(p, de, cual, a) {
-  if (de === 'pila') return suceso('zona', { p, nombre: cual, de, a, i: null });
-  const l = S[de][p], son = l.map((n, i) => (norm(n) === norm(cual) ? i : -1)).filter(i => i >= 0);
+function moverCarta(p, de, cual, a, lote = null) {
+  if (de === 'pila') return suceso('zona', { p, nombre: cual, de, a, i: null, lote });
+  const l = zonaDe(de, p), son = l.map((n, i) => (norm(n) === norm(cual) ? i : -1)).filter(i => i >= 0);
   const i = typeof cual === 'number' ? cual : son.length ? son[de === 'ex' ? son.length - 1 : 0] : -1;
-  return l[i] == null ? null : suceso('zona', { p, nombre: l[i], de, a, i });
+  return l[i] == null ? null : suceso('zona', { p, nombre: l[i], de, a, i, lote });
 }
 /** Las n de arriba de la biblioteca, una por una y en orden. Devuelve sus nombres. */
-function moverDeArriba(p, n, a) {
+function moverDeArriba(p, n, a, lote = null) {
   const out = [];
-  while (out.length < n && S.lib[p].length) out.push(moverCarta(p, 'lib', 0, a).nombre);
+  while (out.length < n && zonaDe('lib', p).length) out.push(moverCarta(p, 'lib', 0, a, lote).nombre);
   return out;
 }
 /** Un permanente entra al campo de p. extra: sick, token, name, card, girada, pateado… Después de anotarlo: disparar(ev). */
@@ -131,6 +140,10 @@ function entraConContadores(entra, contador, n) {
   if (!ev.nulo && ev.ahora > ev.previo) entra.puestos.push(contador);
   return ev;
 }
+/** Endereza un permanente girado (CR 701.26b). */
+const enderezarPerm = q => (q.tapped ? suceso('endereza', { q }) : null);
+/** p muele n cartas (CR 701.17a). El lote junta las que se mueven a la vez. */
+const molerCartas = (p, n, por = null) => suceso('moler', { p, n, por, lote: uid++ });
 /** ¿Se destruye? ev.nulo si algo lo evita (indestructible); entonces ev.antes dice por qué. */
 const seDestruye = (q, datos = {}) => suceso('destruir', { q, ...datos });
 
@@ -159,24 +172,39 @@ registrarConsecuencia({ tipo: 'dano', hacer: ev => {
 /** Lo que le quitaste a cada rival en esta secuencia (lo usa el análisis de la pila). */
 registrarConsecuencia({ tipo: 'vida', hacer: ev => { if (ev.d < 0 && ev.por && ev.por !== ev.p) S.tally.dmg[ev.p] = (S.tally.dmg[ev.p] || 0) - ev.d; } });
 /**
- * «Cuando ganas / pierdes vidas» (CR 119.9): cada fuente cuenta por separado. Quien cambia una vida casi nunca es quien
- * anota la jugada (daño, vínculo vital, un coste…), así que el disparo espera en S.vidas y sale con soltarVidas().
+ * Lo que otras cartas ven pasar: quien hace el hecho casi nunca es quien anota la jugada (daño, vínculo vital, un coste…),
+ * así que espera en S.espera y sale con soltarDisparos(), cuando la jugada ya quedó anotada.
  */
+const esperar = ev => { S.espera = [...(S.espera || []), ev]; };
+/** «Cuando ganas / pierdes vidas» (CR 119.9): cada fuente cuenta por separado. */
 registrarConsecuencia({ tipo: 'vida', hacer: ev => {
   if (!ev.d || (ev.d < 0 && ev.previo <= 0)) return;   // ganar 0 no es ganar (CR 119.9); quien ya estaba en 0 salió de la partida
-  const k = claveTurno(), T = S.vidaTurno && S.vidaTurno.k === k ? S.vidaTurno : { k, ya: [] }, marca = `${ev.p}|${ev.d > 0 ? 'gana' : 'pierde'}`;
-  S.vidas = [...(S.vidas || []), { type: 'vida', ctrl: ev.p, d: ev.d, primera: !T.ya.includes(marca) }];
-  S.vidaTurno = { k, ya: [...new Set([...T.ya, marca])] };
+  const k = claveTurno(), T = S.vidaTurno && S.vidaTurno.k === k ? S.vidaTurno : { k, ya: [], perdio: {} }, marca = `${ev.p}|${ev.d > 0 ? 'gana' : 'pierde'}`;
+  esperar({ type: 'vida', ctrl: ev.p, d: ev.d, n: Math.abs(ev.d), primera: !T.ya.includes(marca) });
+  const P = T.perdio || {};
+  S.vidaTurno = { k, ya: [...new Set([...T.ya, marca])], perdio: ev.d < 0 ? { ...P, [ev.p]: (P[ev.p] || 0) - ev.d } : P };
 } });
-/** ¿Todos los oponentes quedaron sin vidas? (CR 104.2a) */
-const rivalesFuera = () => seatList().slice(1).every(p => S.life[p] <= 0);
-/** Pone en la pila lo que se disparó al cambiar las vidas. La llama revisarMuertes, cuando la jugada ya quedó anotada (CR 603.3). */
-function soltarVidas() {
-  const l = S.vidas || [];
+/** ¿Perdió? Sin vidas o por robar de una biblioteca vacía (CR 704.5a, 704.5b). */
+const estaFuera = p => S.life[p] <= 0 || !!(S.vacias || {})[p];
+/** ¿Perdieron todos los oponentes? (CR 104.2a) */
+const rivalesFuera = () => seatList().slice(1).every(estaFuera);
+registrarConsecuencia({ tipo: 'dano', hacer: ev => { if (ev.jugador && ev.fuente && ev.n > 0) esperar({ type: 'dano', perm: ev.fuente, ctrl: ev.fuente.ctrl, jugador: ev.jugador, n: ev.n, combate: ev.combate }); } });
+registrarConsecuencia({ tipo: 'endereza', hacer: ev => { esperar({ type: 'endereza', perm: ev.q, ctrl: ev.q.ctrl }); } });
+registrarConsecuencia({ tipo: 'robar', hacer: ev => {
+  if (ev.vacia) return;
+  const k = claveTurno(), T = S.robosTurno && S.robosTurno.k === k ? S.robosTurno : { k, n: {} }, van = (T.n[ev.p] || 0) + 1, enPaso = step().k === 'draw' && S.active === ev.p;
+  S.robosTurno = { k, n: { ...T.n, [ev.p]: van }, enPaso: T.enPaso || enPaso };
+  esperar({ type: 'robo', ctrl: ev.p, van, delPaso: enPaso && !T.enPaso });
+} });
+/** Una carta que va a un cementerio desde cualquier zona. Una ficha o una copia no son cartas (CR 111.1, 707.10a). */
+registrarConsecuencia({ tipo: 'zona', hacer: ev => { if (ev.a === 'gy' && !ev.desaparece) esperar({ type: 'gy', ctrl: ev.p, nombre: ev.nombre, de: ev.perm ? 'bf' : ev.de, lote: ev.lote || `${S.log.length}` }); } });
+/** Pone en la pila lo que esperaba. La llama revisarMuertes, cuando la jugada ya quedó anotada (CR 603.3). */
+function soltarDisparos() {
+  const l = S.espera || [];
   if (!l.length) return;
-  S.vidas = [];
-  if (S.life.you <= 0 || rivalesFuera()) return;   // la partida ya terminó (CR 104.2a, 704.5a)
-  for (const ev of l) fireTriggers({ ...ev, junto: l }, null);
+  S.espera = [];
+  if (S.life.you <= 0 || rivalesFuera() || S.fin) return;   // la partida ya terminó (CR 104.2, 704.5a)
+  l.forEach((ev, turno) => fireTriggers({ ...ev, ...(ev.perm ? { perm: buscarPerm(ev.perm.id) || ev.perm } : {}), junto: l, turno }, null));
 }
 registrarDisparo({ tipo: 'entra', hacer: (ev, causa) => { fireTriggers({ type: 'etb', perm: ev.q, ctrl: ev.q.ctrl }, causa); } });
 registrarDisparo({ tipo: 'entra', hacer: ev => { for (const tipo of new Set(ev.puestos)) fireTriggers({ type: 'counters', perm: ev.q, ctrl: ev.q.ctrl, tipo }, null); } });   // CR 122.6

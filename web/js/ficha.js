@@ -178,6 +178,8 @@ function leerEfecto(texto, { kind = 'trigger', lealtad = false } = {}) {
   return plan;
 }
 function armarPlan(texto, kind, lealtad) {
+  const v = kind === 'spell' ? versionesKicker(texto) : null;   // tormenta.js: para el mapa, hay que entender las dos versiones
+  if (v) { const a = armarPlan(v.sin, kind, lealtad), b = armarPlan(v.con, kind, lealtad), mas = b.faltan.filter(s => !a.faltan.includes(s)); return { ...a, faltan: [...a.faltan, ...mas], total: a.total + 1 }; }
   const plan = { pasos: [], faltan: [], total: 0, copia: false };
   let resto = texto.replace(/\([^)]*\)/g, ' ').replace(/[ \t]+/g, ' ').trim();
   const halladas = [];
@@ -209,11 +211,17 @@ function armarPlan(texto, kind, lealtad) {
     }
     if (/^[•●▪]/.test(s)) return falta(s);
     let t = s, si = '', siHizo = false;
-    const cond = t.match(RE_SI_CONTROLAS) || t.match(RE_SI_CONTROLAS_UNA);
+    const cond = leerSi(t);   // dinamicas.js
     if (cond) { si = t; t = t.slice(cond[0].length); }
     else if (RE_SI_LO_HACES.test(t) && previaEntendida && !primera) { t = t.replace(RE_SI_LO_HACES, ''); siHizo = true; }
-    const g = leerOracion(s) || (t !== s ? leerOracion(t) : null);
+    const g = leerOracion(s) || (t !== s ? leerOracion(t) : null) || (kind === 'trigger' && primera && /^you may /i.test(t) ? leerOracion(t.replace(/^you may /i, '')) : null);   // si no quieres, se decide en la pila (CR 603.5)
     if (g) {
+      if (g.ese || g.suControl || g.defensor) {   // «that player», «its controller»: el del objetivo anterior o el del disparo (biblioteca.js)
+        const ult = plan.pasos.filter(x => x.g && x.g.objetivo).map(x => x.g.objetivo.filtro.zona).pop();
+        if (ult ? (g.suControl ? ult !== 'bf' : g.defensor || ult !== 'jugador') : kind !== 'trigger') return falta(s);
+        if (ult && g.suControl) g.dePrevio = true;
+      }
+      if (g.verbo === 'repetirMoler' && !plan.pasos.some(x => x.g && x.g.verbo === 'moler')) return falta(s);
       const antes = plan.pasos.some(x => x.g && (x.g.objetivo || x.g.crea));   // «that creature», «they», «it»: el objetivo anterior
       const refiere = antes || plan.pasos.some(x => (x.g && x.g.si) || (x.acts && x.acts.some(a => a.k === 'token')));   // o la propia carta, o la ficha recién creada
       if (g.verbo === 'enderezarse' && antes && /^untap it\b/i.test(t)) g.verbo = 'enderezarEsos';
@@ -225,10 +233,19 @@ function armarPlan(texto, kind, lealtad) {
     if (kind === 'trigger' && primera) t = t.replace(/^you may (?=gain \d)/i, 'you ');   // si no quieres, se decide en la pila (CR 603.5)
     const acts = RE_CONDICION.test(t) ? [] : parseEffects(t), sobra = sobraDe(acts.sobra);
     if (!acts.length || RE_DESPUES.test(sobra) || sobraDe(acts.antes) ||   // «baraja tu mano…, then draw seven»: depende de lo anterior
-        (decidir && acts.some(a => a.k === 'draw'))) return falta(s);
+        (decidir && acts.some(a => a.k === 'draw'))) return enDos(s) || falta(s);
     plan.pasos.push({ s, acts, si, siHizo }); previaEntendida = true;
-    if (sobra) {   // «Draw a card, then discard a card»: roba, y lo otro se avisa
-      plan.total++; plan.faltan.push(sobra); }
+    if (sobra) {   // «Draw a card, then discard a card»: roba, y lo otro se lee aparte
+      leerTexto(sobra, true); previaEntendida = true; }
+  };
+  /** «Put a +1/+1 counter on this creature and you draw a card»: dos instrucciones, cada una con su sujeto. Solo si se entienden las dos. */
+  const enDos = s => {
+    const m = !RE_CONDICION.test(s) && s.match(/^(.+?),? and ((?:you|that player|each (?:player|opponent)|target (?:player|opponent)|its controller) .+)$/i);
+    if (!m) return false;
+    const antes = [plan.pasos.length, plan.faltan.length, plan.total], ya = primera;
+    leerTexto(m[1], false); if (plan.faltan.length === antes[1]) { primera = false; leerTexto(m[2], false); primera = ya; }
+    if (plan.faltan.length === antes[1] && plan.pasos.length > antes[0] + 1) return true;
+    plan.pasos.length = antes[0]; plan.faltan.length = antes[1]; plan.total = antes[2]; return false;
   };
   for (const l of lineas) for (const s of oracionesDe(l)) {
     const trozos = s.split(/(\uE000\d+\uE001)/);
@@ -246,6 +263,8 @@ function armarPlan(texto, kind, lealtad) {
   plan.objetivos = plan.pasos.map((x, i) => (x.g && x.g.objetivo ? { ...x.g.objetivo, i, verbo: x.g.verbo, texto: x.s } : null)).filter(Boolean);
   return plan;
 }
+/** ¿Muele, roba o nombra una biblioteca? La mesa de combos pone bibliotecas si alguna carta las usa (combos.js). */
+definirCampo('usaBiblioteca', (c, x) => x.parrafos.some(p => /\b(?:library|libraries|mills?|draws?)\b/i.test(p)));
 /** «Wax // Wane»: se lanza una sola mitad y Playmat no sabe cuál, así que no hace ninguna y lo avisa (CR 709.3). */
 definirCampo('dosMitades', c => !!c.f && c.f.length > 1 && c.f.every(cara => /\b(?:instant|sorcery)\b/i.test(cara.tl || '')));
 definirCampo('planDeMitades', (c, x) => ({ pasos: [], objetivos: [], copia: false, total: x.instrucciones.length, faltan: x.instrucciones }));

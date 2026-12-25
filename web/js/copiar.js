@@ -98,7 +98,7 @@ function fichasCopia(o, cards, g, f, born) {
 /* ---------- copias de un hechizo (CR 707.10) ---------- */
 /** Pone sobre la pila una copia de t con las decisiones que se tomaron al lanzarlo: modos, objetivos, kicker… */
 function copiaEnPila(t, ctrl, f) {
-  const c = { id: uid++, kind: 'spell', name: t.name + ' (copia)', card: t.card, ctrl, targets: t.targets, isCopy: true, kicker: t.kicker, multikicker: t.multikicker, evocado: t.evocado };
+  const c = { id: uid++, kind: 'spell', name: t.name + ' (copia)', card: t.card, ctrl, targets: t.targets, isCopy: true, kicker: t.kicker, multikicker: t.multikicker, evocado: t.evocado, escapado: t.escapado };
   if (t.modos) c.modos = t.modos.slice();
   if (t.modosMano) c.modosMano = true;
   if (t.objetivos) c.objetivos = t.objetivos.map(l => l.map(x => ({ ...x })));
@@ -232,7 +232,7 @@ function enderezarHasta(o, g, f) {
     f.push(F('warn', `Elige hasta ${g.n} para enderezar: tienes ${giradas.length} giradas`, '608.2d'));
     return;
   }
-  giradas.forEach(q => { q.tapped = false; });
+  giradas.forEach(enderezarPerm);
   f.push(F('ok', giradas.length ? `Se enderezan ${giradas.length}: ${giradas.map(q => q.name).join(', ')}` : 'No tienes nada girado que enderezar', '701.26b', 'No usa objetivos: se elige al resolverse. También podría enderezar permanentes de otro jugador.'));
 }
 function cumplirEnderezar(id, ids) {
@@ -241,7 +241,7 @@ function cumplirEnderezar(id, ids) {
   const qs = [...new Set(ids)].filter(x => d.ids.includes(x)).map(buscarPerm).filter(Boolean);
   if (qs.length > d.n) return push('Enderezar', 'err', [F('err', `Son hasta ${d.n}`, '608.2d')]);
   quitarPend(id);
-  qs.forEach(q => { q.tapped = false; });
+  qs.forEach(enderezarPerm);
   return push(`${d.fuente}: endereza ${qs.length}`, 'ok', [F('ok', qs.length ? `Se enderezan ${qs.map(q => q.name).join(', ')}` : 'No enderezas nada', '701.26b')]);
 }
 

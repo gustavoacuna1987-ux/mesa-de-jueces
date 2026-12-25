@@ -598,7 +598,7 @@ interpreta en 20 de 23 archivos, la vida se descuenta en cuatro).
 | Un efecto nuevo | Una entrada en el lector de texto (etapa 2) y su acción en la pizarra (etapa 3) |
 | Un formato nuevo | Una entrada en `FORMATS` |
 
-## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43; etapa 2b hecha, mdj-44; etapa 2c hecha, mdj-45; etapa 2d hecha, mdj-46)
+## Laboratorio de combos (aprobado el 25-12-2026; etapa 1 hecha, mdj-42; etapa 2a hecha, mdj-43; etapa 2b hecha, mdj-44; etapa 2c hecha, mdj-45; etapa 2d hecha, mdj-46; etapa 2e hecha, mdj-47)
 
 El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para ver la interacción y los efectos.
 
@@ -705,7 +705,33 @@ El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para v
       las Class) y las de una Spacecraft sin contadores ya no se aplican de entrada (campo `aparte` de `ficha.js`).
       Detector: con persistir o inmortal, volver con otro contador no es una vuelta (`fotoDeCombo`, `x.vuelve`).
       Queda pendiente: los **disparos** del reverso de una carta de dos caras se registran junto con los del frente (ya pasaba antes).
-   e. biblioteca y ganar de una (Thassa's Oracle + Demonic Consultation, Underworld Breach + Brain Freeze, Painter + Grindstone).
+   e. biblioteca y ganar de una (Thassa's Oracle + Demonic Consultation, Underworld Breach + Brain Freeze, Painter + Grindstone)
+      — [x] hecha el 25-12-2026 (mdj-47), aprobada ese día («sí, sigue con los de biblioteca»). Lo que se enseñó, por familias:
+      1. moler (CR 701.17a): «mills N», «that many», «half their library», y los reemplazos («mill twice that many»). Es un
+         suceso de la pizarra. Lo usan 643 párrafos de cartas;
+      2. ganar la partida (CR 104.2b) y robar sin biblioteca (CR 704.5b, 614.11: Laboratory Maniac y Jace lo reemplazan);
+      3. tres momentos nuevos: «cuando robas», «cuando hace daño (de combate) a un jugador» y «cuando una carta va a un
+         cementerio»; además «cuando se endereza»;
+      4. nombrar una carta y exiliar desde arriba (Demonic Consultation, Tainted Pact), y mirar tantas como tu devoción;
+      5. tormenta (CR 702.40a): copia el hechizo por cada otro lanzado antes ese turno;
+      6. escape (CR 702.138a), impreso o dado por Underworld Breach: se eligen las cartas que se exilian;
+      7. «descarta tu mano» como coste (Lion's Eye Diamond);
+      8. un color para todas las cartas (Painter's Servant, CR 105.3).
+      La mesa de combos: cada jugador tiene biblioteca, también los oponentes 2 y 3. Dos finales nuevos: «ganaste» por una carta, y
+      «sin biblioteca» (pierde cuando le toque robar). Un combo «de una» no da vueltas: se cuenta paso a paso y termina.
+      Combos (10, la lista queda en 50): Oracle + Demonic Consultation; Oracle + Tainted Pact; Jace, Wielder of Mysteries + Demonic
+      Consultation; Niv-Mizzet, the Firemind + Curiosity; Basalt Monolith + Mesmeric Orb; Presence of Gond + Midnight Guard + Altar
+      of the Brood; Painter's Servant + Grindstone; Bruvac + Maddening Cacophony; Mindcrank + Bloodchief Ascension; Underworld
+      Breach + Brain Freeze + Lion's Eye Diamond.
+      El detector mira también las bibliotecas y las cartas del cementerio que no son del combo: dice qué se gasta y para cuántas
+      vueltas alcanza.
+      Resultados: 534 pruebas en verde; el mazo juega igual que en mdj-46 (0 diferencias en 7.372 jugadas, salvo el texto «Ganas 3
+      vidas»); 357.128 jugadas con 35.479 cartas revisadas por tipo de cambio; cartas completas en el mapa: de 7.258 a 7.807.
+      Errores que venían de antes, corregidos: «cuando entra o ataca» (unas 190 cartas) y «esta u otra … que controlas entra» (175) no
+      se disparaban al entrar; «cuando una tierra va a un cementerio» (Centaur Vinecrasher) se disparaba con cualquier carta.
+      Queda pendiente: «cuando se gira», «cuando un jugador muele», moler X y el escape que pide otra cosa (Nethergoyf).
+      Fuera de esta etapa: Helm of Obedience + Rest in Peace (cambia a dónde van todas las cartas), Doomsday y Hermit Druid
+      (dependen de cómo armaste el mazo).
 3. [ ] **Tus mazos**: qué combos de la lista ya tienes, a cuáles les falta una carta, y en qué momento un rival podría cortarlos.
 
 **Límites**

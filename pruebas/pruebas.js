@@ -2324,10 +2324,11 @@ prueba('Ficha: lo que no se entiende de una oración se avisa, aunque el resto s
   for (const t of ['Investigate.', 'Proliferate.', 'It connives.', 'Add {C}{C}{C}.']) igual(plan(t).faltan, [t], t);
 });
 prueba('Ficha: no aplica a ti lo que es de otro, ni ahora lo que pasa después, ni lo que va entre comillas', () => {
-  for (const t of ['Target player draws two cards.', 'Each opponent discards their hand, then draw seven cards.', 'Its controller creates a 3/3 green Ox creature token.',
+  for (const t of ['Target player discards two cards.', 'Each opponent discards their hand, then draw seven cards.', 'Its controller creates a 3/3 green Ox creature token.',
     'Draw a card at the beginning of the next turn\'s upkeep.', 'You get an emblem with "At the beginning of your upkeep, draw a card."', 'It gains flying until end of turn.'])
     igual(plan(t).pasos.length, 0, t), igual(plan(t).faltan.length, 1, t);
   igual(pasosDe(plan('Each opponent loses 2 life and you gain 2 life.')), ['dmgOpp+gain']);
+  igual(plan('Target player draws two cards.').pasos.map(p => p.g && p.g.verbo), ['robaOtro'], 'roba el que apuntas, no tú');
 });
 prueba('Ficha: «Activate only…» que no sabe revisar se avisa, y no pasa por combo sin fin (CR 602.5b)', () => {
   const r = t => restriccionSinRevisar(`Draw a card. Activate only ${t}.`);
@@ -2570,17 +2571,60 @@ const SUMA_VUELTA = {
   'redcap-melira': ['3 vidas menos para el oponente que elijas'],                   // 2 de fuerza + 1
   'skeleton-altar': ['1 de maná {C}'],                                              // 2 + 1 − 2
   'guide-lark': ['2 vidas menos para el oponente que elijas'],                      // dos sacrificios
+  'guardia-altar': ['cada oponente muele 1 carta', '1 ficha de Elf Warrior'],
+  'monolito-orbe': ['1 carta más en tu cementerio'],                                // {C}{C}{C} − {3}
+  'niv-curiosidad': ['1 vida menos para el oponente que elijas', '1 carta más en la mano'],
+  'mindcrank-ascension': ['Oponente 1 pierde 2 vidas', 'Oponente 1 muele 2 cartas', '2 vidas para ti'],
+  'brecha-congelar': ['1 de maná {U}', '2 hechizos lanzados'],                      // {U}{U}{U} − {1}{U}; la primera vuelta te muele 6 y exilias 6
 };
-for (const c of COMBOS) prueba(`Combo de la lista: ${c.nombre} da la vuelta y suma lo que debe`, () => {
+/** Lo que gasta una vuelta y para cuántas más alcanza, con una biblioteca de 90. Los que no están no gastan nada. */
+const GASTO_VUELTA = {
+  'monolito-orbe': [{ biblioteca: 1 }, 89],      // 90 − 1
+  'niv-curiosidad': [{ biblioteca: 1 }, 88],     // 90 − 1 al empezar − 1
+  'brecha-congelar': [{ biblioteca: 6 }, 14],    // (90 − 6) / 6
+};
+/** Los que no dan vueltas: quién gana y cuántas cartas quedan en cada biblioteca, calculado a mano. */
+const FINAL_DE_UNA = {
+  'oraculo-consulta': ['you', [0, 90, 90, 90]],
+  'oraculo-pacto': ['you', [0, 90, 90, 90]],
+  'jace-consulta': ['you', [0, 88, 90, 90]],      // el +1 muele dos
+  'pintor-piedra': [null, [90, 0, 90, 90]],
+  'bruvac-cacofonia': [null, [90, 0, 0, 0]],      // 45 × 2
+};
+for (const c of COMBOS.filter(x => !x.vuelta)) prueba(`Combo de una: ${c.nombre} termina como debe`, () => {
+  igual(faltaDeCombo(c), [], 'Playmat hace todas sus cartas'); montarCombo(c); igual(seatList().map(s => new Set(S.lib[s]).size), [90, 90, 90, 90], 'todas distintas');
+  c.inicio.forEach((_, i) => { igual(finDeCombo(), null); cierto(pasoDeCombo().length > 20); igual(mirarCombo(), null, `no es una vuelta (paso ${i + 1})`); });
+  const [gana, libs] = FINAL_DE_UNA[c.id];
+  igual([S.fin ? S.fin.gana : null, seatList().map(s => S.lib[s].length), finDeCombo().gano, c.final], [gana, libs, c.final !== 'uno', gana ? 'ganas' : c.final]);
+  igual([S.log.filter(e => e.lvl === 'err'), COMBO.fotos.flatMap(f => f.dudas)], [[], []]); igual(S.life.you, 40);
+  let sigue = true; try { pasoDeCombo(); } catch (e) { sigue = false; } igual(sigue, false, 'no quedan pasos');
+});
+prueba('Combo de la lista: Underworld Breach vacía las tres bibliotecas en diez vueltas', () => {   // la vuelta k tiene 2k copias con el original: 2 a ti y 2k − 2 a ellos; 3 × (0 + 2 + … + 18) = 270 = 3 × 90
+  montarCombo(comboPorId('brecha-congelar')); igual(combustible('you', "Lion's Eye Diamond").at(-1), 'Brain Freeze', 'la otra pieza se ofrece al final');
+  for (let v = 1; v <= 10; v++) { igual(finDeCombo(), null, `vuelta ${v}`); for (let i = 0; i < 4; i++) pasoDeCombo(); }
+  igual([seatList().map(s => S.lib[s].length), S.gy.you.length, S.ex.you.length, S.pool.you, finDeCombo().gano], [[30, 0, 0, 0], 8, 60, 'U'.repeat(10), true]);
+});
+prueba('Un combo propio sin guardar lleva sus contadores, sus bibliotecas y sus piezas', () => {
+  const de = id => ({ id: 'mio-x', nombre: 'Mío', cartas: comboPorId(id).cartas.map(x => x.slice()), mana: '' });
+  montarCombo(de('mindcrank-ascension')); igual([contadoresDe(S.bf.you.find(q => q.name === 'Bloodchief Ascension'))[contadorDe('quest')], S.lib.opp.length], [3, 90]);
+  montarCombo(de('brecha-congelar')); moverCarta('you', 'pila', 'Opt', 'gy'); igual(combustible('you', "Lion's Eye Diamond"), ['Opt', 'Brain Freeze']);
+  montarCombo({ ...de('mindcrank-ascension'), cartas: [['Basalt Monolith', 'bf'], ['Rings of Brighthearth', 'bf']] }); igual(!!S.combo.biblioteca, false, 'sin cartas de biblioteca no hay bibliotecas');
+});
+prueba('Combo de la lista: Mindcrank y Bloodchief Ascension eliminan a un oponente de 40 en veinte golpes', () => {   // 1 + 2 × 20 = 41
+  const c = comboPorId('mindcrank-ascension'); montarCombo(c); let n = 0;
+  while (S.life.opp > 0 && n++ < 60) pasoDeCombo();
+  igual([S.life.opp, S.life.you, S.life.opp2, n], [-1, 80, 40, 2 + 2 * 19]);
+});
+for (const c of COMBOS.filter(x => x.vuelta)) prueba(`Combo de la lista: ${c.nombre} da la vuelta y suma lo que debe`, () => {
   igual(faltaDeCombo(c), [], 'Playmat hace todas sus cartas');
   montarCombo(c); igual(COMBO.vuelta, null, 'al partir no hay nada');
   const paso = () => { cierto(pasoDeCombo().length > 20); return mirarCombo(); };
   for (const _ of c.inicio || []) igual(paso(), null, 'empezar no es una vuelta');
   c.vuelta.forEach((_, i) => { if (i < c.vuelta.length - 1) igual(paso(), null, `a media vuelta (paso ${i + 1})`); });
   const v = paso();
-  cierto(v, 'no vio la vuelta'); igual(resumenVuelta(v).map(x => x.texto(x.n)), SUMA_VUELTA[c.id]); igual([v.dudas, v.gasta, v.tope === Infinity], [[], {}, true]);
+  cierto(v, 'no vio la vuelta'); igual(resumenVuelta(v).map(x => x.texto(x.n)), SUMA_VUELTA[c.id]); const [gasta, tope] = GASTO_VUELTA[c.id] || [{}, Infinity]; igual(v.dudas, []); igual(v.gasta, gasta); cierto(v.tope === tope, `alcanza para ${v.tope}`);
   for (let k = 0; k < 4 * c.vuelta.length && !rivalesFuera(); k++) {   // Reservoir elimina a un oponente por golpe: a media vuelta el objetivo ya es otro
-    const v2 = paso(); cierto(v2 || rivalesFuera() || (c.vida && (k + 1) % c.vuelta.length), 'se puede seguir');
+    const v2 = paso(); cierto(v2 || rivalesFuera() || ((c.vida || c.biblioteca) && (k + 1) % c.vuelta.length), 'se puede seguir');
   }
   igual(S.log.filter(e => e.lvl === 'err'), [], 'ninguna jugada ilegal');
 });

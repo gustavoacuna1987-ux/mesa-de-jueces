@@ -263,9 +263,9 @@ function costeRebajado(mc, n) {
  * impuesto de comandante, menos las rebajas. opts: { kicker: [costes], multikicker: n, evocar, gratis, impuesto }.
  * { base, entero, coste, rebajas, total, efectiva }: entero es antes de rebajar y coste, lo que se paga.
  */
-function costeDeLanzar(p, card, { kicker = [], multikicker = 0, evocar = false, gratis = false, impuesto = 0 } = {}) {
+function costeDeLanzar(p, card, { kicker = [], multikicker = 0, evocar = false, escape = null, gratis = false, impuesto = 0 } = {}) {
   const mk = multikicker ? costeMultikicker(card) : null;
-  const base = gratis ? '' : (evocar && costeEvocar(card)) || card.mc || '';
+  const base = gratis ? '' : escape ? escape.coste : (evocar && costeEvocar(card)) || card.mc || '';
   let entero = (base + (kicker || []).filter(Boolean).join('') + (mk ? mk.repeat(multikicker) : '')).replace(/^\{0\}(?=\{)/, '');   // «{0}{2}{2}» → «{2}{2}»
   if (impuesto) entero = costeRebajado(entero, -impuesto);
   const rebajas = entero ? rebajasDeCoste(p, card) : [], total = rebajas.reduce((s, r) => s + r.n, 0);
@@ -447,7 +447,7 @@ const CLASES_COSTE = [
   { id: 'enderezar',
     leer: t => (t === '{Q}' ? {} : null),
     falta: c => (c.q.tapped ? faltaPorMareo(c.q, '{Q}') : F('err', `${c.q.name} no está girado: {Q} pide enderezarlo`, '107.6')),
-    pagar: c => { c.q.tapped = false; c.f.push(F('ok', `Enderezas ${c.q.name}: es el coste`, '107.6')); } },
+    pagar: c => { enderezarPerm(c.q); c.f.push(F('ok', `Enderezas ${c.q.name}: es el coste`, '107.6')); } },
   { id: 'girarOtros',   // Earthcraft, Heritage Druid: se elige en c.h.girados (ids). No es {T}: sirven las que tienen mareo (CR 302.6)
     leer: t => { const m = t.match(/^tap (.*\buntapped .+?) you control$/i); return m ? leerSacrificio(m[1].replace(/\buntapped /i, '').replace(/\band\/or\b/g, 'or')) : null; },
     falta: c => {
