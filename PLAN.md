@@ -755,3 +755,5 @@ Lo encontró el dueño jugando: atacó con dos Twins of Discord y no se disparó
 1. Con atacantes marcados, el botón principal (y la barra espaciadora) seguía siendo «pasar a Bloqueadores»: el combate avanzaba sin
    declarar el ataque. Ahora lo principal es «Declarar N atacantes», y no atacar es una elección aparte. Lo mismo con los bloqueos.
 2. La elección de par o impar era una sola por turno: la segunda borraba la primera. Ahora se suman, y con las dos ya no pregunta más.
+3. (mdj-50, con su sí) Tocar «Daño» en la barra de fases cambiaba de paso sin hacer el daño de combate. Ahora lo hace igual que
+   «Nadie responde»; con algo en la pila avisa y espera.

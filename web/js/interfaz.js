@@ -150,13 +150,7 @@ function renderTurno() {
     S.active = OPP(S.active); S.priority = S.active; S.passes = 0;
     push(`Ahora el jugador activo es ${pname(S.active)}`, 'note', [F('note', 'Ajuste manual del turno', '102.1', 'El jugador activo es aquel cuyo turno está en curso.')]);
   });
-  $$('#turno [data-paso]').forEach(b => b.onclick = () => hacer(() => {
-    if (+b.dataset.paso > S.step && declararMarcadas() && (S.stack.length || S.log[S.log.length - 1].lvl === 'err')) return;   // primero se resuelve lo que se disparó
-    S.step = +b.dataset.paso; S.passes = 0; S.priority = S.active;
-    if (!PASOS_COMBATE.includes(step().k)) salirDelCombate();   // combate.js
-    if (step().k === 'cleanup') borrarDano();
-    olvidarMarcas();
-  }));
+  $$('#turno [data-paso]').forEach(b => b.onclick = () => hacer(() => irAPaso(+b.dataset.paso)));   // combate.js
   const on = $('#turno .fase.on');
   if (on && esMovil()) on.scrollIntoView({ inline: 'center', block: 'nearest' });
 }

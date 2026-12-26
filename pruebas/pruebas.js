@@ -1148,6 +1148,19 @@ prueba('Dos Twins of Discord: dos disparos por ataque, cuatro con Roaming Throne
     S.turn++; igual([!!noPuedeBloquear(par), !!noPuedeBloquear(impar)], [false, false], 'solo este turno');
   }
 });
+prueba('Tocar «Daño» en la barra de fases hace el daño de combate, una vez y con la pila vacía (CR 500.2, 510.1)', () => {
+  const D = PASO_DE('damage');
+  mesaCombate(); let a = conCriatura('you', 'Matter Reshaper'); const v = S.life.opp;   // 3/2
+  actAttack([a.id]); S.stack = []; irAPaso(D); igual([step().k, S.life.opp], ['damage', v - 3], 'desde Atacantes');
+  irAPaso(D); igual(S.life.opp, v - 3, 'tocarlo de nuevo no repite el daño');
+  mesaCombate(); a = conCriatura('you', 'Matter Reshaper'); const b = conCriatura('opp', 'Grizzly Bears');
+  actAttack([a.id]); S.stack = []; irAPaso(PASO_DE('block')); MESA.bloqueos.push([b.id, a.id]); irAPaso(D);
+  igual([S.life.opp, !!buscarPerm(a.id), !!buscarPerm(b.id)], [v, false, false], 'declara el bloqueo marcado y las dos mueren');
+  mesaCombate(); a = conCriatura('you', 'Matter Reshaper'); MESA.atacantes.add(a.id); irAPaso(D); igual([step().k, S.life.opp], ['damage', v - 3], 'marcada y sin disparos: ataca y pega');
+  mesaCombate(); a = conCriatura('you', 'Twins of Discord'); actAttack([a.id]); cierto(S.stack.length > 0);
+  igual([irAPaso(D).lvl, step().k, S.life.opp], ['err', 'attack', v], 'con el disparo en la pila, espera');
+  mesaCombate(); conCriatura('you', 'Matter Reshaper'); irAPaso(D); igual([step().k, S.life.opp], ['damage', v], 'si nadie ataca, solo cambia de paso');
+});
 prueba('Una partida guardada con una sola elección de par o impar se abre igual', () => {
   mesaCombate(); const o = JSON.parse(serializar()); o.S.noBloquean = { par: true, k: claveTurno(), fuente: 'Twins of Discord' }; restaurar(JSON.stringify(o));
   igual([!!noPuedeBloquear(conCriatura('opp', 'Grizzly Bears')), !!noPuedeBloquear(conCriatura('opp', 'Matter Reshaper'))], [true, false]);

@@ -65,6 +65,23 @@ function declararMarcadas() {
   return e;
 }
 
+/**
+ * Tocar una fase en la barra de arriba: salta a ese paso a mano. Hacia adelante no pierde un ataque: declara lo marcado y,
+ * al llegar a «Daño», hace el daño de combate igual que «Nadie responde».
+ */
+function irAPaso(i) {
+  const adelante = i > S.step, dec = adelante && declararMarcadas();
+  if (dec && (S.stack.length || dec.lvl === 'err')) return dec;   // primero se resuelve lo que se disparó
+  const pega = adelante && STEPS[i].k === 'damage' && [...S.bf.you, ...S.bf.opp].some(q => q.attacking);
+  if (pega && S.stack.length) return push('Pasar a Daño', 'err', [F('err', 'Primero resuelve lo que hay en la pila: el daño viene después', '500.2')]);
+  S.step = i; S.passes = 0; S.priority = S.active;
+  if (!PASOS_COMBATE.includes(step().k)) salirDelCombate();
+  if (step().k === 'cleanup') borrarDano();
+  olvidarMarcas();
+  DANO_PENDIENTE = pega;
+  return trasAvanzar();
+}
+
 /* ---------- al atacar ---------- */
 /** Revisa «ataca cada combate si puede» al declarar atacantes. */
 function faltaQueAtaquen(p, ids) {
