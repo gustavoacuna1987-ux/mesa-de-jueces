@@ -749,3 +749,9 @@ El dueño quiere un simulador de combos: famosos, propios y de sus mazos, para v
 - Playmat no inventa combos: muestra los de la lista y prueba los que la persona arma.
 - La lista se escribe a mano y en palabras propias. Commander Spellbook no dice bajo qué licencia se pueden copiar sus datos: no se
   suben al repositorio, solo se enlaza a su página. La muestra usada para medir queda en `mazos/` (local).
+
+## Arreglo: el ataque marcado que se perdía y los dos Twins of Discord (25-12-2026, mdj-49)
+Lo encontró el dueño jugando: atacó con dos Twins of Discord y no se disparó nada. Eran dos fallas:
+1. Con atacantes marcados, el botón principal (y la barra espaciadora) seguía siendo «pasar a Bloqueadores»: el combate avanzaba sin
+   declarar el ataque. Ahora lo principal es «Declarar N atacantes», y no atacar es una elección aparte. Lo mismo con los bloqueos.
+2. La elección de par o impar era una sola por turno: la segunda borraba la primera. Ahora se suman, y con las dos ya no pregunta más.

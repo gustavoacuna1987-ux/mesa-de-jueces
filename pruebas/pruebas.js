@@ -1132,6 +1132,32 @@ prueba('Twins of Discord: al atacar eliges par o impar y esas criaturas no bloqu
   S.turn++;
   cierto(!noPuedeBloquear(par), 'dura solo este turno');
 });
+prueba('Dos Twins of Discord: dos disparos por ataque, cuatro con Roaming Throne; par e impar se suman y nadie bloquea (CR 508.3a, 603.2)', () => {
+  for (const [trono, n] of [[false, 2], [true, 4]]) {
+    mesaCombate();
+    const a = conCriatura('you', 'Twins of Discord'), b = conCriatura('you', 'Twins of Discord'), par = conCriatura('opp', "Ulamog's Crusher"), impar = conCriatura('opp', 'Matter Reshaper'); b.token = true;   // la copia de Ulalek
+    if (trono) { const t = conCriatura('you', 'Roaming Throne'); elegirTipo(t.id, 'Eldrazi'); }
+    S.stack = []; MESA.atacantes.add(a.id); MESA.atacantes.add(b.id);
+    igual(marcadas(), { que: 'atacantes', n: 2 }); cierto(declararMarcadas().lvl !== 'err');
+    igual([S.stack.filter(o => /Twins/.test(o.name)).length, a.tapped, b.tapped, marcadas()], [n, true, true, null]);
+    const elegir = v => { S.passes = passesNeeded(); actResolve(); const d = (S.pend || []).find(x => x.tipo === 'paridad'); cierto(d, 'pregunta'); return cumplirParidad(d.id, v); };
+    elegir(false); igual([!!noPuedeBloquear(par), !!noPuedeBloquear(impar)], [false, true]);
+    cierto(elegir(true).findings.some(x => /ninguna criatura/.test(x.msg))); igual([!!noPuedeBloquear(par), !!noPuedeBloquear(impar)], [true, true], 'la segunda elección no borra la primera');
+    for (let i = S.stack.length; i > 0; i--) { S.passes = passesNeeded(); actResolve(); igual((S.pend || []).length, 0, 'con par e impar elegidos ya no pregunta'); }
+    S.step = PASO_DE('block'); for (const q of [par, impar]) cierto(actBlock([[q.id, a.id]]).findings.some(x => x.rule === '509.1b' && x.lvl === 'err'), q.name);
+    S.turn++; igual([!!noPuedeBloquear(par), !!noPuedeBloquear(impar)], [false, false], 'solo este turno');
+  }
+});
+prueba('Una partida guardada con una sola elección de par o impar se abre igual', () => {
+  mesaCombate(); const o = JSON.parse(serializar()); o.S.noBloquean = { par: true, k: claveTurno(), fuente: 'Twins of Discord' }; restaurar(JSON.stringify(o));
+  igual([!!noPuedeBloquear(conCriatura('opp', 'Grizzly Bears')), !!noPuedeBloquear(conCriatura('opp', 'Matter Reshaper'))], [true, false]);
+});
+prueba('Lo marcado para bloquear también se declara, y olvidar las marcas no ataca', () => {
+  mesaCombate(); const a = conCriatura('you', 'Matter Reshaper'), b = conCriatura('opp', 'Grizzly Bears');
+  MESA.atacantes.add(a.id); olvidarMarcas(); igual([marcadas(), declararMarcadas(), !!a.attacking], [null, null, false]);
+  actAttack([a.id]); S.stack = []; S.step = PASO_DE('block'); MESA.bloqueos.push([b.id, a.id]); igual(marcadas(), { que: 'bloqueos', n: 1 });
+  declararMarcadas(); igual([b.blocking, marcadas()], [a.id, null]);
+});
 prueba('Combate en mesa de 4: cada atacante elige a quién ataca y el daño va a ese jugador (CR 506.2)', () => {
   mesaCombate();
   S.seats = 4; S.life.opp2 = 40;

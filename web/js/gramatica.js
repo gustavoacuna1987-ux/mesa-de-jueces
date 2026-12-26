@@ -434,6 +434,7 @@ const VERBOS = {
   },
   aniquilar: (o, g, { f }) => { f.push(...resolverAniquilar(o, g.n)); },   // combate.js
   paridad: (o, g, { f }) => {
+    if (new Set(paridadesDelTurno().map(x => x.par)).size > 1) { f.push(F('note', 'Ya elegiste par e impar este turno: ninguna criatura puede bloquear, así que esta elección no cambia nada', '509.1b')); return; }
     decisionPendiente(o, { tipo: 'paridad', fuente: o.card ? o.card.n : o.name.split(' — ')[0] });
     f.push(F('warn', 'Elige par o impar: esas criaturas no podrán bloquear este turno', '608.2'));
   },

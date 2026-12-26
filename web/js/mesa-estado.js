@@ -278,7 +278,7 @@ function restaurar(txt) {
   s.gratis = s.gratis || [];
   s.hastaFin = s.hastaFin || [];
   s.alFinal = s.alFinal || [];
-  s.noBloquean = s.noBloquean || null;
+  s.noBloquean = [].concat(s.noBloquean || []);   // antes de mdj-49 era una sola elección
   s.controlHastaFin = s.controlHastaFin || [];
   s.bocaAbajo = s.bocaAbajo || [];
   s.controlJugador = s.controlJugador || null;
@@ -318,7 +318,7 @@ function mesaNueva() {
   Object.assign(S, {
     contJug: {}, danoTurno: null, espera: [], vidaTurno: null, robosTurno: null, fin: null, vacias: {}, arribaConocida: {},
     turn: 1, active: 'you', step: 3, priority: 'you', passes: 0,
-    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, marcas: { you: [], opp: [] }, gratis: [], hastaFin: [], alFinal: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
+    pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, marcas: { you: [], opp: [] }, gratis: [], hastaFin: [], alFinal: [], noBloquean: [], controlHastaFin: [], controlJugador: null, bocaAbajo: [], lands: { you: 0, opp: 0 },
     bf: { you: [], opp: [] }, hand: { you: [], opp: [] }, gy: { you: [], opp: [] }, ex: { you: [], opp: [] },
     lib: { you: [], opp: [] }, partida: null,
     stack: [], log: [], loyalty: {}, pend: [], lanzados: [], rebajaSig: null, combo: null,

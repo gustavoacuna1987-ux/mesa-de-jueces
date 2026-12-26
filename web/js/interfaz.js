@@ -116,7 +116,7 @@ document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey) return;
   if (!$('#v-mesa').classList.contains('on') || !$('#hoja').hidden) return;
   const k = e.key.toLowerCase();
-  if (e.key === ' ') { e.preventDefault(); hacer(() => actNoResponse()); }
+  if (e.key === ' ') { e.preventDefault(); hacer(() => declararMarcadas() || actNoResponse()); }
   else if (k === 'v' && S.stack.length > 1) { e.preventDefault(); hacer(() => actResolveAll(1500)); }
   else if (k === 'e') { e.preventDefault(); hacer(() => actSBA()); }
   else if (k === 'z') { e.preventDefault(); btnDeshacer(); }
@@ -151,10 +151,11 @@ function renderTurno() {
     push(`Ahora el jugador activo es ${pname(S.active)}`, 'note', [F('note', 'Ajuste manual del turno', '102.1', 'El jugador activo es aquel cuyo turno está en curso.')]);
   });
   $$('#turno [data-paso]').forEach(b => b.onclick = () => hacer(() => {
+    if (+b.dataset.paso > S.step && declararMarcadas() && (S.stack.length || S.log[S.log.length - 1].lvl === 'err')) return;   // primero se resuelve lo que se disparó
     S.step = +b.dataset.paso; S.passes = 0; S.priority = S.active;
     if (!PASOS_COMBATE.includes(step().k)) salirDelCombate();   // combate.js
     if (step().k === 'cleanup') borrarDano();
-    MESA.atacantes.clear(); MESA.atacaA.clear(); MESA.bloqueos = [];
+    olvidarMarcas();
   }));
   const on = $('#turno .fase.on');
   if (on && esMovil()) on.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -492,10 +493,13 @@ function accionesDisponibles() {
   const nTop = top ? (top.card && top.kind !== 'spell' ? top.card.n : top.name) : '';
   const L = [];
   if (enMulligan()) return [{ id: 'aMull', pri: true, principal: true, titulo: 'Decidir la mano inicial', corto: 'Mano inicial', sub: 'Quedarte con la mano o hacer mulligan (CR 103.5)', fn: () => abrirMulligan() }];
-  L.push({ id: 'aNadie', pri: true, principal: true, k: 'espacio', titulo: top ? `Nadie responde: resolver «${nTop.slice(0, 34)}»` : `Nadie responde: pasar a ${sig.n}`,
+  const marca = marcadas(), ataca = marca && marca.que === 'atacantes';   // combate.js: con algo marcado, lo principal es declararlo
+  if (marca) {
+    const que = ataca ? `atacante${marca.n > 1 ? 's' : ''}` : `bloqueo${marca.n > 1 ? 's' : ''}`;
+    L.push({ id: 'aDeclarar', pri: true, principal: true, k: 'espacio', titulo: `Declarar ${marca.n} ${que}`, corto: `${ataca ? 'Atacar' : 'Bloquear'} (${marca.n})`, sub: ataca ? 'Se giran y se dispara lo que pasa «cuando atacas» (CR 508.1)' : 'Quedan bloqueando (CR 509.1)', fn: () => hacer(() => declararMarcadas()) });
+    L.push({ id: 'aSin', sec: true, clave: true, titulo: ataca ? 'Pasar sin atacar' : 'Pasar sin bloquear', corto: ataca ? 'Sin atacar' : 'Sin bloquear', sub: 'Quita lo marcado y avanza', fn: () => hacer(() => { olvidarMarcas(); return actNoResponse(); }) });
+  } else L.push({ id: 'aNadie', pri: true, principal: true, k: 'espacio', titulo: top ? `Nadie responde: resolver «${nTop.slice(0, 34)}»` : `Nadie responde: pasar a ${sig.n}`,
     corto: top ? 'Resolver' : S.active !== 'you' ? 'Avanzar' : `Pasar a ${CORTO[sig.k]}`, sub: `Todos pasan la prioridad en sucesión (CR 117.4)`, fn: () => hacer(() => actNoResponse()) });
-  if (step().k === 'attack' && MESA.atacantes.size) L.push({ id: 'aAtacar', pri: true, clave: true, titulo: `Declarar ${MESA.atacantes.size} atacante${MESA.atacantes.size > 1 ? 's' : ''}`, fn: () => hacer(() => { actAttack([...MESA.atacantes], Object.fromEntries(MESA.atacaA)); MESA.atacantes.clear(); MESA.atacaA.clear(); }) });
-  if (step().k === 'block' && MESA.bloqueos.length) L.push({ id: 'aBloquear', pri: true, clave: true, titulo: `Declarar ${MESA.bloqueos.length} bloqueo${MESA.bloqueos.length > 1 ? 's' : ''}`, fn: () => hacer(() => { actBlock(MESA.bloqueos.map(x => [x[0], x[1]])); MESA.bloqueos = []; }) });
   if (disparosAnalizables()) L.push({ id: 'aAnalizar', clave: true, titulo: 'Analizar el orden', corto: 'Ordenar', sub: 'Prueba todos los órdenes de los disparos y aplica el mejor', fn: () => abrirAnalisis() });
   if (gratisDisponibles('you').length) L.push({ id: 'aGratis', clave: true, titulo: `Lanzar gratis desde el exilio (${gratisDisponibles('you').length})`, corto: `Gratis (${gratisDisponibles('you').length})`, sub: 'Sin pagar su coste de maná, hasta el fin del turno (CR 118.9)', fn: () => abrirGratis('you') });
   if (S.stack.length > 1) L.push({ id: 'aVaciar', k: 'V', titulo: `Vaciar la pila (${S.stack.length})`, sub: 'Resuelve todo suponiendo que nadie responde', fn: () => hacer(() => actResolveAll(1500)) });
@@ -883,10 +887,11 @@ function abrirParidad(id) {
     const d = (S.pend || []).find(x => x.id === id);
     if (!d) return cerrarHoja();
     const cuenta = par => (S.bf[OPP(d.p)] || []).filter(q => tipoVivo(q, 'creature') && ((q.card && q.card.cmc) || 0) % 2 === (par ? 0 : 1)).length;
+    const ya = paridadesDelTurno()[0], yaVa = par => (ya && ya.par === par ? 'Ya la elegiste este turno · ' : ''), falta = par => (ya ? ya.par !== par : par === (cuenta(true) >= cuenta(false)));
     pintarConOpciones(cuerpo, cardByName(d.fuente), d.fuente, [
-      { id: 'pPar', grupo: 'Esas criaturas no pueden bloquear este turno', titulo: 'Par', pri: cuenta(true) >= cuenta(false), sub: `El 0 es par · ${cuenta(true)} criatura(s) del rival`, fn: () => cumplirParidad(id, true) },
-      { id: 'pImpar', titulo: 'Impar', pri: cuenta(false) > cuenta(true), sub: `${cuenta(false)} criatura(s) del rival`, fn: () => cumplirParidad(id, false) },
-    ], { arriba: `<p class="chica" style="margin:0 0 10px">Se mira el valor de maná de cada criatura ${reglaHTML('202.3')}.</p>` });
+      { id: 'pPar', grupo: 'Esas criaturas no pueden bloquear este turno', titulo: 'Par', pri: falta(true), sub: `${yaVa(true)}El 0 es par · ${cuenta(true)} criatura(s) del rival`, fn: () => cumplirParidad(id, true) },
+      { id: 'pImpar', titulo: 'Impar', pri: falta(false), sub: `${yaVa(false)}${cuenta(false)} criatura(s) del rival`, fn: () => cumplirParidad(id, false) },
+    ], { arriba: `<p class="chica" style="margin:0 0 10px">Se mira el valor de maná de cada criatura ${reglaHTML('202.3')}.${ya ? ` Ya elegiste <b>${ya.par ? 'par' : 'impar'}</b>: con ${ya.par ? 'impar' : 'par'} no podrá bloquear ninguna.` : ''}</p>` });
   }, { nueva: true });
 }
 
@@ -1235,9 +1240,9 @@ function abrirPermanente(ids) {
       const rivales = oponentesAtacables(p);
       if (libres.length && rivales.length > 1) {
         rivales.forEach((s, i) => ops.push({ id: 'at' + s, grupo: i === 0 ? '¿A quién ataca? (CR 506.2)' : '', titulo: `Atacar a ${esc(pname(s))}${n > 1 ? ' con una' : ''}`, pri: i === 0, v: probar(() => actAttack([libres[0].id], { [libres[0].id]: s }, { parcial: true })),
-          sub: `${S.life[s] ?? '?'} vidas · se declara con «Declarar atacantes»`, fn: () => { MESA.atacantes.add(libres[0].id); MESA.atacaA.set(libres[0].id, s); } }));
+          sub: `${S.life[s] ?? '?'} vidas · se declara con «Declarar»`, fn: () => { MESA.atacantes.add(libres[0].id); MESA.atacaA.set(libres[0].id, s); } }));
       } else if (libres.length) {
-        ops.push({ id: 'at1', titulo: n > 1 ? 'Atacar con una' : 'Atacar con esta', v: probar(() => actAttack([libres[0].id], null, { parcial: true })), pri: true, fn: () => MESA.atacantes.add(libres[0].id), sub: 'Se declara con «Declarar atacantes» en la barra de abajo' });
+        ops.push({ id: 'at1', titulo: n > 1 ? 'Atacar con una' : 'Atacar con esta', v: probar(() => actAttack([libres[0].id], null, { parcial: true })), pri: true, fn: () => MESA.atacantes.add(libres[0].id), sub: 'Se declara con «Declarar» en la barra de abajo' });
         if (libres.length > 1) ops.push({ id: 'atN', titulo: `Atacar con todas (${libres.length})`, v: probar(() => actAttack(libres.map(x => x.id), null, { parcial: true })), fn: () => libres.forEach(x => MESA.atacantes.add(x.id)) });
       } else if (!libres.length) ops.push({ id: 'noat', titulo: 'No atacar', fn: () => vivos.forEach(x => { MESA.atacantes.delete(x.id); MESA.atacaA.delete(x.id); }) });
     }

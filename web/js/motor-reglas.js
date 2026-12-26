@@ -78,7 +78,7 @@ const S = {
   cmdTaken: { you: 0 },                    // daño de comandante que tú has recibido
   cmdCast: { you: 0, opp: 0 },             // veces lanzado desde la zona de mando
   commander: { you: '', opp: '' },
-  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], alFinal: [], noBloquean: null, controlHastaFin: [], controlJugador: null, bocaAbajo: [],
+  pool: { you: '', opp: '' }, poolR: { you: [], opp: [] }, gratis: [], hastaFin: [], alFinal: [], noBloquean: [], controlHastaFin: [], controlJugador: null, bocaAbajo: [],
   lands: { you: 0, opp: 0 },
   bf: { you: [], opp: [] },
   hand: { you: [], opp: [] },

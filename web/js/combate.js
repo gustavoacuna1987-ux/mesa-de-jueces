@@ -47,6 +47,24 @@ function trasAvanzar() {
   return danoDeCombate();
 }
 
+/* ---------- lo marcado en la mesa y todavía sin declarar ---------- */
+/** Qué hay marcado para el paso actual: { que: 'atacantes' | 'bloqueos', n } o null. */
+function marcadas() {
+  const k = step().k;
+  if (k === 'attack' && MESA.atacantes.size) return { que: 'atacantes', n: MESA.atacantes.size };
+  if (k === 'block' && MESA.bloqueos.length) return { que: 'bloqueos', n: MESA.bloqueos.length };
+  return null;
+}
+function olvidarMarcas() { MESA.atacantes.clear(); MESA.atacaA.clear(); MESA.bloqueos = []; }
+/** Declara lo marcado. Pasar de paso nunca debe perder un ataque sin avisar: «Nadie responde» lo llama primero. */
+function declararMarcadas() {
+  const m = marcadas();
+  if (!m) return null;
+  const e = m.que === 'atacantes' ? actAttack([...MESA.atacantes], Object.fromEntries(MESA.atacaA)) : actBlock(MESA.bloqueos.map(x => [x[0], x[1]]));
+  olvidarMarcas();
+  return e;
+}
+
 /* ---------- al atacar ---------- */
 /** Revisa «ataca cada combate si puede» al declarar atacantes. */
 function faltaQueAtaquen(p, ids) {
@@ -101,17 +119,18 @@ function cumplirParidad(id, par) {
   const d = (S.pend || []).find(x => x.id === id);
   if (!d) return push('Par o impar', 'err', [F('err', 'Esa decisión ya se resolvió', '608.2')]);
   quitarPend(id);
-  S.noBloquean = { par, k: claveTurno(), fuente: d.fuente };
-  return push(`${d.fuente}: eliges ${par ? 'par' : 'impar'}`, 'ok', [F('ok', `Las criaturas con valor de maná ${par ? 'par (el 0 es par)' : 'impar'} no pueden bloquear este turno`, '509.1b')]);
+  const ya = paridadesDelTurno();   // cada disparo suma: con par e impar no bloquea nadie
+  S.noBloquean = [...ya, { par, k: claveTurno(), fuente: d.fuente }];
+  return push(`${d.fuente}: eliges ${par ? 'par' : 'impar'}`, 'ok', [F('ok', `Las criaturas con valor de maná ${par ? 'par (el 0 es par)' : 'impar'} no pueden bloquear este turno`, '509.1b'), ...(ya.some(x => x.par !== par) ? [F('ok', 'Ya elegiste par e impar: ninguna criatura puede bloquear este turno', '509.1b')] : [])]);
 }
+/** Las elecciones de par o impar que valen este turno. */
+const paridadesDelTurno = () => (S.noBloquean || []).filter(x => x.k === claveTurno());
 registrarLinea('noBloquea', /^(.+?) can't block\.?$/i, { activa: true, si: (m, card) => nombraA(m[1], card.n) });   // Gravecrawler
 /** ¿Algo le impide bloquear? Devuelve el motivo o null. */
 function noPuedeBloquear(q) {
   if (lineaViva(q, 'noBloquea')) return 'lo dice su texto';
-  const nb = S.noBloquean;
-  if (!nb || nb.k !== claveTurno()) return null;
-  const v = (q.card && q.card.cmc) || 0;
-  return (v % 2 === 0) === nb.par ? `${nb.fuente}: las de valor ${nb.par ? 'par' : 'impar'} no bloquean este turno` : null;
+  const v = (q.card && q.card.cmc) || 0, nb = paridadesDelTurno().find(x => (v % 2 === 0) === x.par);
+  return nb ? `${nb.fuente}: las de valor ${nb.par ? 'par' : 'impar'} no bloquean este turno` : null;
 }
 
 /**
